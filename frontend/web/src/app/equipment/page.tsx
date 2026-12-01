@@ -199,17 +199,17 @@ function EquipmentCard({ eq, onEdit, onDelete }: { eq: Equipment; onEdit: () => 
             </div>
 
             {showEvent && (
-              <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3 text-xs space-y-2">
+              <div className="bg-muted border border-border rounded p-3 mb-3 text-xs space-y-2">
                 <div className="grid grid-cols-2 gap-2">
-                  <select className="border rounded px-2 py-1 w-full text-xs" value={eForm.event_type} onChange={e => setEForm(f => ({ ...f, event_type: e.target.value }))}>
+                  <select className="border border-border bg-background text-foreground rounded px-2 py-1 w-full text-xs" value={eForm.event_type} onChange={e => setEForm(f => ({ ...f, event_type: e.target.value }))}>
                     {Object.entries(EVENT_CFG).map(([v, c]) => <option key={v} value={v}>{c.label}</option>)}
                   </select>
-                  <input type="date" className="border rounded px-2 py-1 w-full" value={eForm.event_date} onChange={e => setEForm(f => ({ ...f, event_date: e.target.value }))} />
-                  <input placeholder="Realizado por" className="border rounded px-2 py-1 w-full" value={eForm.performed_by} onChange={e => setEForm(f => ({ ...f, performed_by: e.target.value }))} />
-                  <input placeholder="Empresa / Entidad" className="border rounded px-2 py-1 w-full" value={eForm.entity} onChange={e => setEForm(f => ({ ...f, entity: e.target.value }))} />
-                  <input placeholder="Descripción" className="border rounded px-2 py-1 w-full col-span-2" value={eForm.description} onChange={e => setEForm(f => ({ ...f, description: e.target.value }))} />
-                  <input type="date" placeholder="Próxima fecha" className="border rounded px-2 py-1 w-full" value={eForm.next_due} onChange={e => setEForm(f => ({ ...f, next_due: e.target.value }))} />
-                  <input type="number" placeholder="Costo ($)" className="border rounded px-2 py-1 w-full" value={eForm.cost} onChange={e => setEForm(f => ({ ...f, cost: e.target.value }))} />
+                  <input type="date" className="border border-border bg-background text-foreground rounded px-2 py-1 w-full" value={eForm.event_date} onChange={e => setEForm(f => ({ ...f, event_date: e.target.value }))} />
+                  <input placeholder="Realizado por" className="border border-border bg-background text-foreground rounded px-2 py-1 w-full" value={eForm.performed_by} onChange={e => setEForm(f => ({ ...f, performed_by: e.target.value }))} />
+                  <input placeholder="Empresa / Entidad" className="border border-border bg-background text-foreground rounded px-2 py-1 w-full" value={eForm.entity} onChange={e => setEForm(f => ({ ...f, entity: e.target.value }))} />
+                  <input placeholder="Descripción" className="border border-border bg-background text-foreground rounded px-2 py-1 w-full col-span-2" value={eForm.description} onChange={e => setEForm(f => ({ ...f, description: e.target.value }))} />
+                  <input type="date" placeholder="Próxima fecha" className="border border-border bg-background text-foreground rounded px-2 py-1 w-full" value={eForm.next_due} onChange={e => setEForm(f => ({ ...f, next_due: e.target.value }))} />
+                  <input type="number" placeholder="Costo ($)" className="border border-border bg-background text-foreground rounded px-2 py-1 w-full" value={eForm.cost} onChange={e => setEForm(f => ({ ...f, cost: e.target.value }))} />
                 </div>
                 <div className="flex gap-2">
                   <button onClick={addEvent} className="text-xs px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700">Guardar</button>
@@ -284,7 +284,7 @@ function EquipmentForm({ initial, onSave, onClose }: {
   }
 
   const lbl = "block text-xs font-medium text-muted-foreground mb-1";
-  const inp = "w-full border border-border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
+  const inp = "w-full border border-border bg-background text-foreground rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -509,12 +509,12 @@ export default function EquipmentPage() {
       {/* Filtros */}
       <div className="flex flex-wrap gap-3 mb-5">
         <select value={filterCat} onChange={e => setFilterCat(e.target.value)}
-          className="border border-border rounded-lg px-3 py-2 text-sm bg-background">
+          className="border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground">
           <option value="">Todas las categorías</option>
           {Object.entries(CAT_CFG).map(([v, c]) => <option key={v} value={v}>{c.label}</option>)}
         </select>
         <select value={filterSt} onChange={e => setFilterSt(e.target.value)}
-          className="border border-border rounded-lg px-3 py-2 text-sm bg-background">
+          className="border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground">
           <option value="">Todos los estados</option>
           {Object.entries(STATUS_CFG).map(([v, s]) => <option key={v} value={v}>{s.label}</option>)}
         </select>
