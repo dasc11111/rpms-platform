@@ -141,7 +141,7 @@ export default function LinacRadiationPage() {
                 <th className="px-3 py-3"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
+            <tbody className="divide-y divide-border">
               {records.slice(0, 50).map(rec => (
                 <>
                   <tr key={rec.id} className="hover:bg-muted/50 cursor-pointer" onClick={() => setExpanded(expanded === rec.id ? null : rec.id)}>

@@ -127,7 +127,7 @@ export default function I131SuggestionsPage() {
             <p className="text-xs mt-1 text-gray-300">Las sugerencias se acumulan automáticamente al crear o editar registros I-131</p>
           </div>
         ) : (
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-border">
             {suggestions.map((s, i) => (
               <div key={i} className="px-5 py-3 flex items-center justify-between hover:bg-muted/50">
                 <div className="flex items-center gap-3">

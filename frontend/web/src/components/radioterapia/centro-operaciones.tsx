@@ -130,7 +130,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
               <div className="border-b border-border/50 px-4 py-2">
                 <h3 className="text-sm font-semibold text-foreground/80">Alertas recientes</h3>
               </div>
-              <ul className="divide-y divide-gray-50">
+              <ul className="divide-y divide-border">
                 {recentAlerts.slice(0, 6).map((al: any, i: number) => (
                   <li key={i} className="flex items-start gap-3 px-4 py-2">
                     <span className={`mt-0.5 inline-block h-2 w-2 flex-shrink-0 rounded-full ${
@@ -208,7 +208,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
                         <th className="px-4 py-2 text-left">Estado</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50">
+                    <tbody className="divide-y divide-border">
                       {authorizations.map((a: any, i: number) => (
                         <tr key={i} className="hover:bg-muted/50">
                           <td className="px-4 py-2 font-medium text-foreground/80">{a.doc_type}</td>
@@ -230,7 +230,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
                 <div className="border-b border-border/50 px-4 py-2">
                   <h3 className="text-sm font-semibold text-foreground/80">Riesgos principales</h3>
                 </div>
-                <ul className="divide-y divide-gray-50">
+                <ul className="divide-y divide-border">
                   {topRisks.map((r: any, i: number) => (
                     <li key={i} className="flex items-start gap-3 px-4 py-3">
                       <span className={`mt-1 inline-block h-2 w-2 flex-shrink-0 rounded-full ${
@@ -330,7 +330,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
                         <th className="px-4 py-2 text-right">Horas paro</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50">
+                    <tbody className="divide-y divide-border">
                       {maintenanceStats.map((m: any, i: number) => (
                         <tr key={i} className="hover:bg-muted/50">
                           <td className="px-4 py-2 font-medium text-foreground/80">{m.maintenance_type}</td>

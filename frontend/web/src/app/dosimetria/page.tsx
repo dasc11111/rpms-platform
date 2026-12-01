@@ -805,7 +805,7 @@ function TabImportarXLS() {
                     <thead className="bg-muted sticky top-0">
                       <tr>{Object.keys(sheet.rows[0]).map(k => <th key={k} className="px-2 py-1.5 text-left font-medium text-muted-foreground whitespace-nowrap">{k}</th>)}</tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100">
+                    <tbody className="divide-y divide-border">
                       {sheet.rows.map((row, i) => (
                         <tr key={i} className="hover:bg-muted/50">
                           {Object.values(row).map((v, j) => (

@@ -123,7 +123,7 @@ export default function LinacDocumentsPage() {
         {Object.entries(groups).map(([cat, items]) => (
           <div key={cat} className="bg-background rounded-xl border border-border shadow-sm">
             <div className="px-5 py-3 border-b border-border/50 font-semibold text-foreground/80 capitalize">{cat} <span className="text-xs text-muted-foreground ml-1">({items.length})</span></div>
-            <div className="divide-y divide-gray-50">
+            <div className="divide-y divide-border">
               {items.map(doc => (
                 <div key={doc.id}>
                   <button className="w-full flex items-center justify-between px-5 py-3 hover:bg-muted/50 text-left" onClick={() => setExpanded(expanded === doc.id ? null : doc.id)}>

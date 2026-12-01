@@ -117,7 +117,7 @@ export default function LinacHistoryPage() {
             {search ? `Sin coincidencias para "${search}"` : "Sin eventos en el historial"}
           </div>
         ) : (
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-border">
             {filtered.map(e => {
               const details = typeof e.details === "string" ? JSON.parse(e.details || "{}") : (e.details ?? {});
               return (

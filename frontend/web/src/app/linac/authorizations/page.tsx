@@ -127,7 +127,7 @@ export default function LinacAuthorizationsPage() {
         {Object.entries(groups).map(([docType, items]) => (
           <div key={docType} className="bg-background rounded-xl border border-border shadow-sm">
             <div className="px-5 py-3 border-b border-border/50 font-semibold text-foreground/80 capitalize">{docType.replace(/_/g, " ")} <span className="text-xs text-muted-foreground ml-1">({items.length})</span></div>
-            <div className="divide-y divide-gray-50">
+            <div className="divide-y divide-border">
               {items.map(auth => (
                 <div key={auth.id}>
                   <button className="w-full flex items-center justify-between px-5 py-3 hover:bg-muted/50" onClick={() => setExpanded(expanded === auth.id ? null : auth.id)}>

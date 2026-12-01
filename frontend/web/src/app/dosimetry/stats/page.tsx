@@ -568,7 +568,7 @@ export default function DosimetryStatsPage() {
                       <th className="pb-2 w-32"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-border">
                     {data.at_risk.map((w) => (
                       <tr key={`${w.worker_rut ?? w.worker_name}`} className="hover:bg-muted/50">
                         <td className="py-2 font-medium text-foreground max-w-[180px] truncate">

@@ -76,7 +76,7 @@ export default function DosimetryDocumentsPage() {
                 <th className="text-right px-5 py-3">Fecha</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
+            <tbody className="divide-y divide-border">
               {docs.map(doc => (
                 <tr key={doc.id} className="hover:bg-muted/50">
                   <td className="px-5 py-3">

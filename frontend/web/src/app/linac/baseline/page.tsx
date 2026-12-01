@@ -168,7 +168,7 @@ export default function LinacBaselinePage() {
       )}
 
       {/* Baselines list */}
-      <div className="bg-background rounded-xl border border-border divide-y divide-gray-100">
+      <div className="bg-background rounded-xl border border-border divide-y divide-border">
         {loading ? (
           <div className="p-8 text-center text-muted-foreground">Cargando…</div>
         ) : baselines.length === 0 ? (

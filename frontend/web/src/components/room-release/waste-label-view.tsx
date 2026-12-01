@@ -773,7 +773,7 @@ if (loading) {
         {history.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
         ) : (
-        <ul className="divide-y divide-gray-100 text-sm">
+        <ul className="divide-y divide-border text-sm">
           {history.map((h) => (
           <li key={h.id} className="flex items-center justify-between py-2">
           <span className="font-medium text-foreground">{h.action}</span>
