@@ -135,16 +135,28 @@ function ModuleCard({ icon: Icon, label, kpis, href, hasIssue }: {
 export default function DashboardPage() {
   const [data, setData] = useState<DashData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await fetch("/api/dashboard");
       if (res.ok) setData(await res.json());
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
+  // Carga inicial
   useEffect(() => { load(); }, [load]);
+
+  // Auto-refresh cada 5 minutos
+  useEffect(() => {
+    const interval = setInterval(() => load(true), 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [load]);
 
   if (loading) return (
     <div className="flex h-full items-center justify-center">
