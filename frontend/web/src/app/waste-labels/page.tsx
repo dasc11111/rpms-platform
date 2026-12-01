@@ -54,7 +54,7 @@ interface StatsData {
 }
 
 const DIS_CFG: Record<DisStateKey, { label: string; cls: string; dot: string }> = {
-  pendiente:            { label: "Pendiente",             cls: "bg-muted text-foreground/80 border border-border",     dot: "bg-gray-500" },
+  pendiente:            { label: "Pendiente",             cls: "bg-muted text-foreground/80 border border-border",     dot: "bg-muted-foreground" },
   en_decaimiento:       { label: "En decaimiento",        cls: "bg-blue-100 text-blue-700 border border-blue-200",     dot: "bg-blue-500" },
   listo_para_liberar:   { label: "Listo para liberar",    cls: "bg-green-100 text-green-700 border border-green-200",  dot: "bg-green-500" },
   liberado:             { label: "Liberado",               cls: "bg-teal-100 text-teal-700 border border-teal-200",    dot: "bg-teal-500" },

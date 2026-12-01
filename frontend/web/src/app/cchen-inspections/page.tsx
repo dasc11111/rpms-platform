@@ -105,7 +105,7 @@ function FindingTypeBadge({ type }: { type: string }) {
   const colors: Record<string, string> = {
     critical: "bg-red-600 text-white", major: "bg-orange-500 text-white",
     minor: "bg-yellow-500 text-white", recommendation: "bg-blue-500 text-white",
-    observation: "bg-gray-500 text-white"
+    observation: "bg-muted text-muted-foreground"
   };
   return (
     <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${colors[type] ?? "bg-muted text-foreground/80"}`}>

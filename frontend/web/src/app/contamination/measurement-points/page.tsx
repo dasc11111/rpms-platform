@@ -184,7 +184,7 @@ export default function MeasurementPointsPage() {
         <div className="flex flex-wrap gap-2 items-center">
           <button
             onClick={() => setFilterCat("")}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${!filterCat ? "bg-gray-800 text-white" : "bg-background border border-border text-muted-foreground"}`}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${!filterCat ? "bg-foreground text-background" : "bg-background border border-border text-muted-foreground"}`}
           >
             Todas ({displayed.length})
           </button>
@@ -192,7 +192,7 @@ export default function MeasurementPointsPage() {
             <button
               key={c}
               onClick={() => setFilterCat(fc => fc === c ? "" : c)}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${filterCat === c ? "bg-gray-800 text-white" : "bg-background border border-border text-muted-foreground"}`}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${filterCat === c ? "bg-foreground text-background" : "bg-background border border-border text-muted-foreground"}`}
             >
               {CAT_LABELS[c]}
             </button>

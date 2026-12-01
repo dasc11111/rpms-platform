@@ -187,7 +187,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
             onClick={() => setDashTab(t.id)}
             className={`px-4 py-2 text-sm font-medium rounded-t transition-colors ${
               dashTab === t.id
-                ? "border border-b-white border-border bg-white text-foreground -mb-px"
+                ? "border border-b-background border-border bg-background text-foreground -mb-px"
                 : "text-muted-foreground hover:text-foreground/80"
             }`}
           >
@@ -256,7 +256,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
             )}
 
             {/* Equipos y baseline */}
-            <div className="border border-border rounded-xl p-4 bg-white">
+            <div className="border border-border rounded-xl p-4 bg-background">
               <h3 className="text-sm font-semibold text-foreground/80 mb-3">Equipos y estado de baseline</h3>
               {data.equipment.length === 0 ? (
                 <p className="text-xs text-muted-foreground">No hay equipos activos registrados.</p>
@@ -307,7 +307,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
         return (
           <div className="space-y-5">
             {/* Distribución global */}
-            <div className="border border-border rounded-xl p-4 bg-white">
+            <div className="border border-border rounded-xl p-4 bg-background">
               <h3 className="text-sm font-semibold text-foreground/80 mb-3">Distribución global de resultados</h3>
               <div className="flex h-5 rounded-full overflow-hidden mb-3">
                 {complianceItems.map((item) => (
@@ -332,7 +332,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
             </div>
 
             {/* Por tipo de prueba */}
-            <div className="border border-border rounded-xl p-4 bg-white">
+            <div className="border border-border rounded-xl p-4 bg-background">
               <h3 className="text-sm font-semibold text-foreground/80 mb-3">Cumplimiento por tipo de prueba</h3>
               {data.testsByType.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Aún no hay pruebas registradas.</p>
@@ -368,7 +368,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
 
             {/* Tabla detallada */}
             {data.testsByType.length > 0 && (
-              <div className="border border-border rounded-xl p-4 bg-white">
+              <div className="border border-border rounded-xl p-4 bg-background">
                 <h3 className="text-sm font-semibold text-foreground/80 mb-3">Tabla detallada por tipo</h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
@@ -426,7 +426,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
 
             {/* Inspecciones y servicio técnico */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="border border-border rounded-xl p-4 bg-white">
+              <div className="border border-border rounded-xl p-4 bg-background">
                 <h3 className="text-sm font-semibold text-foreground/80 mb-3">Inspecciones físico-funcionales (ACTIV-01)</h3>
                 {data.inspectionsByResult.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Sin inspecciones registradas.</p>
@@ -455,7 +455,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
                 )}
               </div>
 
-              <div className="border border-border rounded-xl p-4 bg-white">
+              <div className="border border-border rounded-xl p-4 bg-background">
                 <h3 className="text-sm font-semibold text-foreground/80 mb-3">Eventos de servicio técnico</h3>
                 {data.serviceEventsByStatus.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Sin eventos registrados.</p>
@@ -486,7 +486,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
             </div>
 
             {/* Todos los avisos */}
-            <div className="border border-border rounded-xl p-4 bg-white">
+            <div className="border border-border rounded-xl p-4 bg-background">
               <h3 className="text-sm font-semibold text-foreground/80 mb-3">
                 Todos los avisos de vencimiento y retraso
                 {data.dueAlerts.length > 0 && (
@@ -522,7 +522,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
             </div>
 
             {/* Auditoría reciente */}
-            <div className="border border-border rounded-xl p-4 bg-white">
+            <div className="border border-border rounded-xl p-4 bg-background">
               <h3 className="text-sm font-semibold text-foreground/80 mb-3">
                 Últimos movimientos de auditoría
                 <span className="ml-2 text-xs text-muted-foreground font-normal">(30 días)</span>
@@ -557,7 +557,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
       {dashTab === "tendencias" && (
         <div className="space-y-5">
           {/* Cumplimiento por prueba — BarChart */}
-          <div className="border border-border rounded-xl p-4 bg-white">
+          <div className="border border-border rounded-xl p-4 bg-background">
             <h3 className="text-sm font-semibold text-foreground/80 mb-4">Cumplimiento por tipo de prueba</h3>
             {data.testsByType.length === 0 ? (
               <p className="text-xs text-muted-foreground">Sin datos disponibles.</p>
@@ -585,7 +585,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Inspecciones — PieChart */}
-            <div className="border border-border rounded-xl p-4 bg-white">
+            <div className="border border-border rounded-xl p-4 bg-background">
               <h3 className="text-sm font-semibold text-foreground/80 mb-3">Inspecciones por resultado (ACTIV-01)</h3>
               {data.inspectionsByResult.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Sin datos.</p>
@@ -612,7 +612,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
             </div>
 
             {/* Servicio técnico — PieChart */}
-            <div className="border border-border rounded-xl p-4 bg-white">
+            <div className="border border-border rounded-xl p-4 bg-background">
               <h3 className="text-sm font-semibold text-foreground/80 mb-3">Eventos de servicio por estado</h3>
               {data.serviceEventsByStatus.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Sin datos.</p>
@@ -640,7 +640,7 @@ export default function ActivimetroDashboardApp({ initialData }: { initialData: 
           </div>
 
           {/* Alertas por estado — BarChart horizontal */}
-          <div className="border border-border rounded-xl p-4 bg-white">
+          <div className="border border-border rounded-xl p-4 bg-background">
             <h3 className="text-sm font-semibold text-foreground/80 mb-4">Distribución de alertas de vencimiento</h3>
             {(() => {
               const alertCounts = [

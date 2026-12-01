@@ -126,7 +126,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
           {/* Recent alerts */}
           {recentAlerts.length > 0 && (
-            <div className="rounded-lg border border-border/50 bg-white">
+            <div className="rounded-lg border border-border/50 bg-background">
               <div className="border-b border-border/50 px-4 py-2">
                 <h3 className="text-sm font-semibold text-foreground/80">Alertas recientes</h3>
               </div>
@@ -169,7 +169,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
           <div className="space-y-4">
             {/* CQ compliance bars */}
             {qcStats.length > 0 && (
-              <div className="rounded-lg border border-border/50 bg-white">
+              <div className="rounded-lg border border-border/50 bg-background">
                 <div className="border-b border-border/50 px-4 py-2">
                   <h3 className="text-sm font-semibold text-foreground/80">Cumplimiento de Control de Calidad</h3>
                 </div>
@@ -195,7 +195,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
             {/* Authorizations table */}
             {authorizations.length > 0 && (
-              <div className="rounded-lg border border-border/50 bg-white">
+              <div className="rounded-lg border border-border/50 bg-background">
                 <div className="border-b border-border/50 px-4 py-2">
                   <h3 className="text-sm font-semibold text-foreground/80">Autorizaciones</h3>
                 </div>
@@ -226,7 +226,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
             {/* Top risks */}
             {topRisks.length > 0 && (
-              <div className="rounded-lg border border-border/50 bg-white">
+              <div className="rounded-lg border border-border/50 bg-background">
                 <div className="border-b border-border/50 px-4 py-2">
                   <h3 className="text-sm font-semibold text-foreground/80">Riesgos principales</h3>
                 </div>
@@ -285,7 +285,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
             {/* Monthly hours bars */}
             {monthlyOps.length > 0 && (
-              <div className="rounded-lg border border-border/50 bg-white">
+              <div className="rounded-lg border border-border/50 bg-background">
                 <div className="border-b border-border/50 px-4 py-2">
                   <h3 className="text-sm font-semibold text-foreground/80">Horas por mes</h3>
                 </div>
@@ -317,7 +317,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
             {/* Maintenance stats table */}
             {maintenanceStats.length > 0 && (
-              <div className="rounded-lg border border-border/50 bg-white">
+              <div className="rounded-lg border border-border/50 bg-background">
                 <div className="border-b border-border/50 px-4 py-2">
                   <h3 className="text-sm font-semibold text-foreground/80">Estadísticas de mantenimiento</h3>
                 </div>
@@ -352,7 +352,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
         <div className="space-y-4">
           {/* Patients by month bar chart */}
           {monthlyOps.length > 0 && (
-            <div className="rounded-lg border border-border/50 bg-white p-4">
+            <div className="rounded-lg border border-border/50 bg-background p-4">
               <h3 className="mb-3 text-sm font-semibold text-foreground/80">Pacientes por mes</h3>
               <ResponsiveContainer width="100%" height={200}>
                 <BarChart data={monthlyOps} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
@@ -368,7 +368,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
           {/* Operating vs downtime line chart */}
           {monthlyOps.length > 0 && (
-            <div className="rounded-lg border border-border/50 bg-white p-4">
+            <div className="rounded-lg border border-border/50 bg-background p-4">
               <h3 className="mb-3 text-sm font-semibold text-foreground/80">Horas operación vs paro</h3>
               <ResponsiveContainer width="100%" height={200}>
                 <LineChart data={monthlyOps} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
@@ -385,7 +385,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
           {/* Treatment type pie chart */}
           {treatmentTypes.length > 0 && (
-            <div className="rounded-lg border border-border/50 bg-white p-4">
+            <div className="rounded-lg border border-border/50 bg-background p-4">
               <h3 className="mb-3 text-sm font-semibold text-foreground/80">Tipos de tratamiento</h3>
               <div className="flex items-center gap-4">
                 <ResponsiveContainer width="50%" height={160}>
@@ -413,7 +413,7 @@ export function CentroOperaciones({ dashboard, facilityName }: { dashboard: any;
 
           {/* Maintenance by type horizontal bar chart */}
           {maintenanceStats.length > 0 && (
-            <div className="rounded-lg border border-border/50 bg-white p-4">
+            <div className="rounded-lg border border-border/50 bg-background p-4">
               <h3 className="mb-3 text-sm font-semibold text-foreground/80">Órdenes de mantenimiento por tipo</h3>
               <ResponsiveContainer width="100%" height={maintenanceStats.length * 36 + 20}>
                 <BarChart layout="vertical" data={maintenanceStats} margin={{ top: 0, right: 8, left: 8, bottom: 0 }}>

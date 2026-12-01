@@ -154,7 +154,7 @@ export default function PetctAlertsPage() {
                       key={sev}
                       onClick={() => setFilterSev(sev)}
                       className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                        filterSev === sev ? "bg-gray-800 text-white" : "bg-background border border-border text-muted-foreground hover:border-gray-400"
+                        filterSev === sev ? "bg-foreground text-background" : "bg-background border border-border text-muted-foreground hover:border-gray-400"
                       }`}
                     >
                       {sev === "all" ? `Todas (${alerts.length})` : sev === "critical" ? `Críticas (${critical.length})` : sev === "warning" ? `Avisos (${warning.length})` : `Info (${info.length})`}

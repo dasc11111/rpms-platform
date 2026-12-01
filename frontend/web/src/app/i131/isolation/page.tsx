@@ -143,7 +143,7 @@ export default function I131IsolationPage() {
                 <button
                   key={s}
                   onClick={() => setFilterStatus(s)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${filterStatus === s ? "bg-gray-800 text-white" : "bg-background border border-border text-muted-foreground"}`}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${filterStatus === s ? "bg-foreground text-background" : "bg-background border border-border text-muted-foreground"}`}
                 >
                   {s === "all" ? `Todos (${records.length})` : statusCfg(s).label + ` (${records.filter(r => r.isolation_status === s).length})`}
                 </button>

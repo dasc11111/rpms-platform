@@ -388,7 +388,7 @@ if (loading) {
     }
     `}</style>
     
-    <div className="no-print border-b bg-white px-6 py-4 flex items-center justify-between">
+    <div className="no-print border-b bg-background px-6 py-4 flex items-center justify-between">
     <div>
     <h1 className="text-lg font-semibold text-foreground">Rótulo {row.label_number}</h1>
     <p className="text-sm text-muted-foreground">Gestión de Residuos Radiactivos</p>
@@ -410,7 +410,7 @@ if (loading) {
     </div>
     </div>
     
-    <div className="no-print border-b bg-white px-6">
+    <div className="no-print border-b bg-background px-6">
     <nav className="flex gap-4">
       {TABS.map((t) => (
       <button
@@ -431,7 +431,7 @@ if (loading) {
     <div className="mx-auto max-w-3xl p-6">
       {tab === "rotulo" && (
       <>
-      <div className="print-label mx-auto flex flex-col gap-3 rounded-lg border-2 border-border bg-white p-5 shadow-lg">
+      <div className="print-label mx-auto flex flex-col gap-3 rounded-lg border-2 border-border bg-background p-5 shadow-lg">
       <div className="flex items-start justify-between border-b border-border pb-2">
       <div>
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">RPMS · Medicina Nuclear</p>
@@ -479,7 +479,7 @@ if (loading) {
       </p>
       </div>
       
-      <div className="no-print mx-auto mt-4 max-w-md rounded-lg border bg-white p-4 shadow-sm">
+      <div className="no-print mx-auto mt-4 max-w-md rounded-lg border bg-background p-4 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">Editar rótulo</h3>
       <div className="space-y-3">
       <div>
@@ -538,7 +538,7 @@ if (loading) {
       )}
     
       {tab === "acta" && (
-      <div className="rounded-lg border bg-white p-5 shadow-sm">
+      <div className="rounded-lg border bg-background p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">Acta de Liberación de Sala</h3>
         {!roomRelease ? (
         <p className="text-sm text-muted-foreground">
@@ -569,7 +569,7 @@ if (loading) {
     
       {tab === "resultados" && (
       <div className="space-y-4">
-      <div className="rounded-lg border bg-white p-5 shadow-sm">
+      <div className="rounded-lg border bg-background p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">
       Criterio universal de dispensa
       </h3>
@@ -628,7 +628,7 @@ if (loading) {
         </div>
       )}
       
-      <div className="rounded-lg border bg-white p-5 shadow-sm">
+      <div className="rounded-lg border bg-background p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">Historial de mediciones</h3>
         {measurements.length === 0 ? (
         <p className="text-sm text-muted-foreground">Aún no se han registrado mediciones para este residuo.</p>
@@ -666,7 +666,7 @@ if (loading) {
       )}
       </div>
       
-      <div className="rounded-lg border bg-white p-5 shadow-sm">
+      <div className="rounded-lg border bg-background p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">Registrar nueva medición</h3>
       <div className="grid grid-cols-2 gap-3">
       <div>
@@ -758,7 +758,7 @@ if (loading) {
     
     
       {tab === "fotografias" && (
-      <div className="rounded-lg border bg-white p-5 shadow-sm">
+      <div className="rounded-lg border bg-background p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">Fotografías</h3>
       <p className="text-sm text-muted-foreground">
       No hay fotografías asociadas a este residuo. Esta sección queda preparada para integrarse con el
@@ -768,7 +768,7 @@ if (loading) {
     )}
     
       {tab === "historial" && (
-      <div className="rounded-lg border bg-white p-5 shadow-sm">
+      <div className="rounded-lg border bg-background p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">Historial del rótulo</h3>
         {history.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
@@ -787,7 +787,7 @@ if (loading) {
     )}
     
       {tab === "estado" && (
-      <div className="rounded-lg border bg-white p-5 shadow-sm">
+      <div className="rounded-lg border bg-background p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold text-foreground">Estado del residuo</h3>
       <div className="flex items-center gap-3">
       <label className="text-sm text-muted-foreground">Cambiar estado:</label>

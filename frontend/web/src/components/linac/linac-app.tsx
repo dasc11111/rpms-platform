@@ -330,7 +330,7 @@ return (
 <p className="text-xs text-muted-foreground">{kpi.label}</p>
 <p className={"mt-1 text-xl font-bold " + c.text}>{String(kpi.value)}</p>
 {kpi.pct != null && (
-<div className="mt-2 h-1.5 w-full rounded-full bg-white/60">
+<div className="mt-2 h-1.5 w-full rounded-full bg-muted/60">
 <div className={"h-1.5 rounded-full " + (kpi.pct >= 90 ? "bg-green-500" : kpi.pct >= 70 ? "bg-yellow-400" : "bg-red-400")} style={{ width: Math.min(kpi.pct, 100) + "%" }} />
 </div>
 )}

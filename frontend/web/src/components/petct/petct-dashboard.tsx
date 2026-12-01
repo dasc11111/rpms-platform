@@ -481,7 +481,7 @@ export function PetctDashboard({ initialData }: { initialData: DashboardData }) 
                             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{item.label}</span>
                           </div>
                           <div className={`text-3xl font-bold mb-1 ${c.text}`}>{item.value}{item.unit}</div>
-                          <div className="w-full h-2 rounded-full bg-white/60 overflow-hidden mt-2">
+                          <div className="w-full h-2 rounded-full bg-muted/60 overflow-hidden mt-2">
                             <div
                               className={`h-full rounded-full ${c.bg.replace("bg-", "bg-").replace("-50", "-400")}`}
                               style={{ width: `${Math.min(item.value, 100)}%` }}

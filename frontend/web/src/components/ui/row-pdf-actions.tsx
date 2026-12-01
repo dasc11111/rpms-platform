@@ -62,7 +62,7 @@ function PreviewModal({ doc, onClose }: { doc: Doc; onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="relative bg-white rounded-xl shadow-2xl flex flex-col max-w-4xl w-full max-h-[90vh] overflow-hidden"
+        className="relative bg-background rounded-xl shadow-2xl flex flex-col max-w-4xl w-full max-h-[90vh] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* header */}
@@ -98,7 +98,7 @@ function PreviewModal({ doc, onClose }: { doc: Doc; onClose: () => void }) {
             <iframe
               src={previewUrl}
               title={doc.original_name}
-              className="w-full rounded shadow bg-white"
+              className="w-full rounded shadow bg-background"
               style={{ height: "70vh" }}
             />
           )}
@@ -149,7 +149,7 @@ function EditModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
       <div
-        className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-4"
+        className="bg-background rounded-xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-4"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -227,7 +227,7 @@ function UploadModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-4" onClick={e => e.stopPropagation()}>
+      <div className="bg-background rounded-xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-4" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-sm text-foreground">Subir documento</h3>
           <button onClick={onClose} className="p-1 rounded hover:bg-muted text-muted-foreground"><X size={14} /></button>
@@ -375,7 +375,7 @@ export function RowPdfActions({
 
       {/* expandable doc list */}
       {showList && docs.length > 0 && (
-        <div className="mt-1 border border-border rounded-lg bg-white shadow-sm text-xs divide-y divide-gray-100 max-w-xs">
+        <div className="mt-1 border border-border rounded-lg bg-background shadow-sm text-xs divide-y divide-border max-w-xs">
           {docs.map(doc => (
             <div key={doc.id} className="flex items-center gap-1 px-2 py-1.5">
               <FileText size={12} className="text-muted-foreground shrink-0" />
