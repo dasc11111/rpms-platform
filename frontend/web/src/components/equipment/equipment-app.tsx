@@ -5,7 +5,7 @@ import { EquipmentList } from './equipment-list';
 import { EquipmentDetailModal } from './equipment-detail-modal';
 import EquipmentSearchFilters, { FilterState } from './equipment-search-filters';
 import EquipmentAlertsPanel, { Alert as AlertItem } from './equipment-alerts-panel';
-import { Plus } from 'lucide-react';
+import { Plus, Download } from 'lucide-react';
 
 export interface Equipment {
     id: string;
@@ -252,8 +252,8 @@ export function EquipmentApp() {
               <div className="max-w-7xl mx-auto p-6 space-y-6">
                       <div className="flex flex-col gap-4">
                                 <div>
-                                            <h1 className="text-4xl font-bold text-foreground mb-2">Gestion de Equipos Radiologicos</h1>
-                                            <p className="text-muted-foreground">Sistema integral de gestion de equipos generadores de radiacion</p>
+                                            <h1 className="text-4xl font-bold text-foreground mb-2">Gestión de Equipos Radiológicos</h1>
+                                            <p className="text-muted-foreground">Sistema integral de gestión de equipos generadores de radiación</p>
                                 </div>
                                 <div className="flex justify-between items-center">
                                             <div className="text-sm text-muted-foreground">
@@ -263,13 +263,23 @@ export function EquipmentApp() {
                                                             <>Total de equipos: <span className="font-semibold text-foreground">{equipment.length}</span></>
                                                           )}
                                             </div>
-                                            <button
+                                            <div className="flex items-center gap-2">
+                                                          <a
+                                                            href="/api/equipment/export/xls/"
+                                                            download
+                                                            className="flex items-center gap-2 bg-secondary hover:bg-secondary/80 text-secondary-foreground px-4 py-2 rounded-md text-sm font-medium"
+                                                          >
+                                                            <Download className="w-4 h-4" />
+                                                            Exportar XLS
+                                                          </a>
+                                                          <button
                                                             onClick={handleAddEquipment}
                                                             className="flex items-center gap-2 bg-accent hover:bg-accent/90 text-accent-foreground px-4 py-2 rounded-md text-sm font-medium"
                                                           >
-                                                          <Plus className="w-4 h-4" />
-                                                          Nuevo Equipo
-                                            </button>
+                                                            <Plus className="w-4 h-4" />
+                                                            Nuevo Equipo
+                                                          </button>
+                                            </div>
                                 </div>
                       </div>
               

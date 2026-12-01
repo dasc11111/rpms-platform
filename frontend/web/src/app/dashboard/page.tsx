@@ -301,7 +301,7 @@ export default function DashboardPage() {
             ]} />
 
           {/* Equipos */}
-          <ModuleCard icon={Stethoscope} label="Equipos" href="/equipment"
+          <ModuleCard icon={Stethoscope} label="Equipos Radiológicos" href="/equipment"
             hasIssue={d.equipment.auth_vencida > 0 || d.equipment.out_of_service > 0}
             kpis={[
               { label: "Total equipos",     value: d.equipment.total },

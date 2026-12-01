@@ -72,7 +72,7 @@ const NAV = [
   { href: "/internal-dosimetry", label: "Dosimetría Interna", icon: Atom },
   { href: "/encargado-pr", label: "Portal Encargado PR", icon: Shield },
   { href: "/environmental-monitoring", label: "Monitoreo Ambiental", icon: MapPin },
-  { href: "/equipment", label: "Equipos", icon: Radio },
+  { href: "/equipment", label: "Equipos Radiológicos", icon: Radio },
   { href: "/medical-exams", label: "Exámenes Médicos POE", icon: Stethoscope },
   { href: "/i131/export", label: "Exportar Registros I-131", icon: Download },
   { href: "/dosimetry/export", label: "Exportar Informe Dosis", icon: Download },
