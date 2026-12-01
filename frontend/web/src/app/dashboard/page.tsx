@@ -6,16 +6,10 @@ import {
   Activity, AlertTriangle, Atom, Award, Bell, Biohazard, ChevronRight,
   Flame, GraduationCap, Radio, RefreshCw, ShieldCheck, Tag, Trash2,
   TrendingDown, Users, Wrench, CheckCircle2, XCircle, AlertCircle,
+  Radiation, Stethoscope, Zap,
 } from "lucide-react";
 
 // ── types ──────────────────────────────────────────────────────────────────
-interface Alert {
-  level: "critical" | "warning" | "info";
-  module: string;
-  message: string;
-  count: number;
-  href: string;
-}
 interface DosePoint { month: string; avg_dose: number; max_dose: number; records: number }
 interface IncidentPoint { month: string; count: number; ines_1_plus: number }
 interface DashData {
@@ -23,18 +17,24 @@ interface DashData {
   year: number;
   program_score: number;
   program_status: "good" | "attention" | "warning" | "critical";
-  critical_alerts: Alert[];
-  modules: {
-    dosimetry: { total_records:number; this_month:number; over_limit:number; approaching_limit:number; avg_dose_msv:number; max_dose_msv:number; collective_dose_msv:number };
-    workers:   { total:number; oer:number; oer_b:number; with_dosimetry:number; medical_expired:number; medical_expiring:number };
-    sources:   { total:number; in_use:number; stored:number; auth_expired:number; auth_expiring:number; leak_test_overdue:number; leak_test_failed:number };
-    incidents: { total_year:number; open:number; ines_1_plus:number; cchen_pending:number; this_month:number };
-    reports:   { in_progress:number; submitted:number; approved:number; overdue:number };
-    training:  { total_year:number; completed:number; planned:number; total_participants:number; overdue:number };
-    equipment: { total:number; calibration_overdue:number; calibration_soon:number; out_of_service:number };
-    waste:     { total:number; stored:number; transferred:number; total_activity_gbq:number };
-  };
-  trends: { dose_history: DosePoint[]; incident_history: IncidentPoint[] };
+  health: { status: "danger" | "warning" | "ok"; danger_signals: number; warning_signals: number };
+  critical_alerts: { type: string; message: string; severity: string }[];
+  workers: { active: number; suspended: number; inactive: number; expired_auth: number; expiring_soon: number };
+  dosimetry: { workers_this_month: number; collective_dose: number; avg_dose: number; max_dose: number; above_annual_limit: number };
+  instruments: { total: number; calibrated: number; expired: number; expiring_soon: number };
+  incidents: { last_30_days: number; high_severity: number; open: number; high_severity_30d: number };
+  compliance: { total: number; compliant: number; overdue: number; pending: number; critical_pending: number; pct: number };
+  training: { pending_renewals: number; completed_this_year: number; workers_with_pending: number };
+  sources: { total: number; in_use: number; stored: number; decommissioned: number; isotopes: number };
+  waste: { total: number; pending_auth: number; in_storage: number; regulated: number };
+  notifications: { unread: number; danger: number; warning: number };
+  i131: { last_24h: number; last_30_days: number; hospitalized_now: number };
+  emergency: { active_plans: number; overdue_drills: number };
+  equipment: { total: number; radiodiagnostico: number; medicina_nuclear: number; auth_vigente: number; auth_vencida: number; auth_expiring_soon: number; out_of_service: number };
+  alara: { total_evaluations: number; completed: number; in_progress: number; pending: number; high_priority_pending: number; avg_dose_reduction_pct: number };
+  contamination: { total_checks: number; contaminated: number; clean: number; last_30_days: number; contaminated_last_7d: number; last_check_date: string | null };
+  dose_history: DosePoint[];
+  incident_history: IncidentPoint[];
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -141,7 +141,7 @@ export default function DashboardPage() {
     if (silent) setRefreshing(true);
     else setLoading(true);
     try {
-      const res = await fetch("/api/dashboard");
+      const res = await fetch("/api/dashboard/summary");
       if (res.ok) setData(await res.json());
     } finally {
       setLoading(false);
@@ -149,7 +149,6 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Carga inicial
   useEffect(() => { load(); }, [load]);
 
   // Auto-refresh cada 5 minutos
@@ -165,9 +164,9 @@ export default function DashboardPage() {
   );
   if (!data) return <p className="p-8 text-muted-foreground">Error cargando datos.</p>;
 
-  const { modules: m, critical_alerts, trends, program_score, program_status, year } = data;
-  const criticalCount = critical_alerts.filter(a => a.level === "critical").length;
-  const warningCount  = critical_alerts.filter(a => a.level === "warning").length;
+  const d = data;
+  const criticalCount = d.critical_alerts.filter(a => a.severity === "critical").length;
+  const warningCount  = d.critical_alerts.filter(a => a.severity === "warning").length;
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -176,10 +175,11 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-xl font-bold">Dashboard Ejecutivo PR</h1>
           <p className="text-sm text-muted-foreground">
-            Año {year} · Actualizado {fmtTs(data.generated_at)}
+            Año {d.year} · Actualizado {fmtTs(d.generated_at)}
+            {refreshing && <span className="ml-2 text-accent animate-pulse">actualizando…</span>}
           </p>
         </div>
-        <button onClick={load} className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
+        <button onClick={() => load()} className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
           <RefreshCw className="h-4 w-4" />
           Actualizar
         </button>
@@ -190,20 +190,20 @@ export default function DashboardPage() {
         {/* Dial */}
         <div className="sm:col-span-1 flex flex-col items-center justify-center rounded-lg border border-border bg-surface p-4">
           <p className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Score Programa PR</p>
-          <ScoreDial score={program_score} status={program_status} />
+          <ScoreDial score={d.program_score} status={d.program_status} />
         </div>
 
         {/* KPIs rápidos */}
         <div className="sm:col-span-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { label: "Alertas críticas",   value: criticalCount, sub: "requieren acción inmediata", alert: criticalCount > 0 },
-            { label: "Advertencias",        value: warningCount,  sub: "revisar en breve",           alert: warningCount > 0  },
-            { label: "Trabajadores OER",    value: m.workers.oer, sub: `de ${m.workers.total} activos`                        },
-            { label: "Incidentes año",      value: m.incidents.total_year, sub: `${m.incidents.open} abiertos`                },
-            { label: "Dosis prom. trim.",   value: `${m.dosimetry.avg_dose_msv} mSv`, sub: `máx ${m.dosimetry.max_dose_msv} mSv` },
-            { label: "Fuentes activas",     value: m.sources.total, sub: `${m.sources.in_use} en uso`                        },
-            { label: "Capacitaciones año",  value: m.training.completed, sub: `${m.training.planned} planificadas`           },
-            { label: "Residuos activos",    value: m.waste.stored,  sub: `${m.waste.total_activity_gbq.toFixed(1)} GBq total`},
+            { label: "Alertas críticas",   value: criticalCount,            sub: "requieren acción inmediata", alert: criticalCount > 0 },
+            { label: "Advertencias",        value: warningCount,             sub: "revisar en breve",           alert: warningCount > 0  },
+            { label: "Trabajadores activos",value: d.workers.active,         sub: `${d.workers.expired_auth} auth. vencida`              },
+            { label: "Incidentes 30d",      value: d.incidents.last_30_days, sub: `${d.incidents.open} abiertos`, alert: d.incidents.high_severity_30d > 0 },
+            { label: "Dosis prom.",         value: `${d.dosimetry.avg_dose.toFixed(2)} mSv`, sub: `máx ${d.dosimetry.max_dose.toFixed(2)} mSv` },
+            { label: "Fuentes activas",     value: d.sources.total,          sub: `${d.sources.in_use} en uso`                          },
+            { label: "Capacitaciones año",  value: d.training.completed_this_year, sub: `${d.training.pending_renewals} renovaciones pendientes` },
+            { label: "Residuos en bodega",  value: d.waste.in_storage,       sub: `${d.waste.pending_auth} pendientes autorización`,   alert: d.waste.pending_auth > 0 },
           ].map(k => (
             <div key={k.label} className={`rounded-lg border p-3 ${k.alert ? "border-red-300 bg-red-50" : "border-border bg-surface"}`}>
               <p className={`text-2xl font-bold ${k.alert ? "text-red-600" : ""}`}>{k.value}</p>
@@ -215,32 +215,32 @@ export default function DashboardPage() {
       </div>
 
       {/* Alertas críticas */}
-      {critical_alerts.length > 0 && (
+      {d.critical_alerts.length > 0 && (
         <div className="rounded-lg border border-border bg-surface p-4">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
             <Bell className="h-4 w-4 text-accent" />
-            Alertas del Programa ({critical_alerts.length})
+            Alertas del Programa ({d.critical_alerts.length})
             {criticalCount > 0 && <span className="ml-1 rounded-full bg-red-100 px-1.5 text-[10px] font-bold text-red-700">{criticalCount} críticas</span>}
           </h2>
           <div className="flex flex-col gap-2">
-            {critical_alerts.map((a, i) => {
-              const cfg = ALERT_CFG[a.level];
+            {d.critical_alerts.map((a, i) => {
+              const sev = (a.severity === "critical" || a.severity === "warning") ? a.severity : "info";
+              const cfg = ALERT_CFG[sev as keyof typeof ALERT_CFG];
               const Icon = cfg.icon;
               return (
-                <Link key={i} href={a.href} className={`flex items-center gap-3 rounded-md border px-3 py-2 hover:opacity-80 transition-opacity ${cfg.bg}`}>
+                <div key={i} className={`flex items-center gap-3 rounded-md border px-3 py-2 ${cfg.bg}`}>
                   <Icon className={`h-4 w-4 shrink-0 ${cfg.text}`} />
                   <div className="flex-1 min-w-0">
                     <span className={`text-xs font-medium ${cfg.text}`}>{a.message}</span>
                   </div>
-                  <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${cfg.badge}`}>{a.module}</span>
-                  <ChevronRight className={`h-3 w-3 shrink-0 ${cfg.text}`} />
-                </Link>
+                  <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${cfg.badge}`}>{a.type}</span>
+                </div>
               );
             })}
           </div>
         </div>
       )}
-      {critical_alerts.length === 0 && (
+      {d.critical_alerts.length === 0 && (
         <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
           <CheckCircle2 className="h-5 w-5 text-emerald-600" />
           <p className="text-sm text-emerald-700 font-medium">Sin alertas activas — Programa PR en estado óptimo</p>
@@ -251,70 +251,133 @@ export default function DashboardPage() {
       <div>
         <h2 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">Estado por Módulo</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <ModuleCard icon={Activity}     label="Dosimetría"        href="/dosimetry"
-            hasIssue={m.dosimetry.over_limit > 0}
+
+          {/* ALARA */}
+          <ModuleCard icon={TrendingDown} label="ALARA" href="/alara"
+            hasIssue={d.alara.high_priority_pending > 0}
             kpis={[
-              { label: "Registros trim.", value: m.dosimetry.total_records },
-              { label: "Sobre límite",    value: m.dosimetry.over_limit, alert: m.dosimetry.over_limit > 0 },
-              { label: "Dosis prom.",     value: `${m.dosimetry.avg_dose_msv} mSv` },
-              { label: "Dosis colect.",   value: `${m.dosimetry.collective_dose_msv.toFixed(1)} mSv` },
+              { label: "Evaluaciones",      value: d.alara.total_evaluations },
+              { label: "Alta prioridad pend.", value: d.alara.high_priority_pending, alert: d.alara.high_priority_pending > 0 },
+              { label: "En progreso",       value: d.alara.in_progress },
+              { label: "Red. dosis prom.",  value: `${d.alara.avg_dose_reduction_pct.toFixed(1)}%` },
             ]} />
-          <ModuleCard icon={Users}        label="Trabajadores"      href="/workers"
-            hasIssue={m.workers.medical_expired > 0}
+
+          {/* Contaminación */}
+          <ModuleCard icon={Biohazard} label="Contaminación" href="/contamination"
+            hasIssue={d.contamination.contaminated_last_7d > 0}
             kpis={[
-              { label: "Total activos",   value: m.workers.total },
-              { label: "OER",             value: m.workers.oer },
-              { label: "Examen vencido",  value: m.workers.medical_expired, alert: m.workers.medical_expired > 0 },
-              { label: "Vence 90 días",   value: m.workers.medical_expiring, alert: m.workers.medical_expiring > 0 },
+              { label: "Controles 30d",     value: d.contamination.last_30_days },
+              { label: "Contaminados 7d",   value: d.contamination.contaminated_last_7d, alert: d.contamination.contaminated_last_7d > 0 },
+              { label: "Total contaminados",value: d.contamination.contaminated, alert: d.contamination.contaminated > 0 },
+              { label: "Limpios",           value: d.contamination.clean },
             ]} />
-          <ModuleCard icon={Atom}         label="Fuentes Radiact."  href="/sources"
-            hasIssue={m.sources.auth_expired > 0 || m.sources.leak_test_failed > 0}
+
+          {/* Cumplimiento NS-06 */}
+          <ModuleCard icon={ShieldCheck} label="Cumplimiento NS-06" href="/compliance"
+            hasIssue={d.compliance.overdue > 0 || d.compliance.critical_pending > 0}
             kpis={[
-              { label: "Total fuentes",   value: m.sources.total },
-              { label: "Auth. vencida",   value: m.sources.auth_expired, alert: m.sources.auth_expired > 0 },
-              { label: "Fuga fallida",    value: m.sources.leak_test_failed, alert: m.sources.leak_test_failed > 0 },
-              { label: "Auth. próxima",   value: m.sources.auth_expiring, alert: m.sources.auth_expiring > 0 },
+              { label: "Cumplimiento",      value: `${d.compliance.pct}%` },
+              { label: "Vencidos",          value: d.compliance.overdue, alert: d.compliance.overdue > 0 },
+              { label: "Críticos pend.",    value: d.compliance.critical_pending, alert: d.compliance.critical_pending > 0 },
+              { label: "Total ítems",       value: d.compliance.total },
             ]} />
-          <ModuleCard icon={Flame}        label="Incidentes"        href="/incidents"
-            hasIssue={m.incidents.cchen_pending > 0 || m.incidents.ines_1_plus > 0}
+
+          {/* Dosimetría */}
+          <ModuleCard icon={Activity} label="Dosimetría" href="/dosimetry"
+            hasIssue={d.dosimetry.above_annual_limit > 0}
             kpis={[
-              { label: "Total año",       value: m.incidents.total_year },
-              { label: "Abiertos",        value: m.incidents.open, alert: m.incidents.open > 0 },
-              { label: "INES ≥ 1",        value: m.incidents.ines_1_plus, alert: m.incidents.ines_1_plus > 0 },
-              { label: "CCHEN pendiente", value: m.incidents.cchen_pending, alert: m.incidents.cchen_pending > 0 },
+              { label: "Trabajadores mes",  value: d.dosimetry.workers_this_month },
+              { label: "Sobre límite anual",value: d.dosimetry.above_annual_limit, alert: d.dosimetry.above_annual_limit > 0 },
+              { label: "Dosis prom.",       value: `${d.dosimetry.avg_dose.toFixed(2)} mSv` },
+              { label: "Dosis colect.",     value: `${d.dosimetry.collective_dose.toFixed(1)} mSv` },
             ]} />
-          <ModuleCard icon={Radio}        label="Reportes CCHEN"    href="/regulatory-reports"
-            hasIssue={m.reports.overdue > 0}
+
+          {/* Emergencias */}
+          <ModuleCard icon={Zap} label="Emergencias" href="/emergency"
+            hasIssue={d.emergency.overdue_drills > 0}
             kpis={[
-              { label: "En elaboración",  value: m.reports.in_progress },
-              { label: "Enviados",        value: m.reports.submitted },
-              { label: "Aprobados",       value: m.reports.approved },
-              { label: "Vencidos",        value: m.reports.overdue, alert: m.reports.overdue > 0 },
+              { label: "Planes activos",    value: d.emergency.active_plans },
+              { label: "Simulacros atras.", value: d.emergency.overdue_drills, alert: d.emergency.overdue_drills > 0 },
             ]} />
-          <ModuleCard icon={GraduationCap} label="Capacitaciones"   href="/training"
-            hasIssue={m.training.overdue > 0}
+
+          {/* Equipos */}
+          <ModuleCard icon={Stethoscope} label="Equipos" href="/equipment"
+            hasIssue={d.equipment.auth_vencida > 0 || d.equipment.out_of_service > 0}
             kpis={[
-              { label: "Completadas",     value: m.training.completed },
-              { label: "Planificadas",    value: m.training.planned },
-              { label: "Participantes",   value: m.training.total_participants },
-              { label: "Atrasadas",       value: m.training.overdue, alert: m.training.overdue > 0 },
+              { label: "Total equipos",     value: d.equipment.total },
+              { label: "Auth. vencida",     value: d.equipment.auth_vencida, alert: d.equipment.auth_vencida > 0 },
+              { label: "Auth. por vencer",  value: d.equipment.auth_expiring_soon, alert: d.equipment.auth_expiring_soon > 0 },
+              { label: "Fuera servicio",    value: d.equipment.out_of_service, alert: d.equipment.out_of_service > 0 },
             ]} />
-          <ModuleCard icon={Wrench}       label="Instrumentos"      href="/instruments"
-            hasIssue={m.equipment.calibration_overdue > 0 || m.equipment.out_of_service > 0}
-            kpis={[
-              { label: "Total",           value: m.equipment.total },
-              { label: "Calib. vencida",  value: m.equipment.calibration_overdue, alert: m.equipment.calibration_overdue > 0 },
-              { label: "Calib. próxima",  value: m.equipment.calibration_soon },
-              { label: "Fuera servicio",  value: m.equipment.out_of_service, alert: m.equipment.out_of_service > 0 },
-            ]} />
-          <ModuleCard icon={Trash2}       label="Residuos"          href="/waste-management"
+
+          {/* Fuentes Radiactivas */}
+          <ModuleCard icon={Atom} label="Fuentes Radiact." href="/sources"
             hasIssue={false}
             kpis={[
-              { label: "Total activos",   value: m.waste.total },
-              { label: "Almacenados",     value: m.waste.stored },
-              { label: "Transferidos",    value: m.waste.transferred },
-              { label: "Actividad total", value: `${m.waste.total_activity_gbq.toFixed(1)} GBq` },
+              { label: "Total fuentes",     value: d.sources.total },
+              { label: "En uso",            value: d.sources.in_use },
+              { label: "Almacenadas",       value: d.sources.stored },
+              { label: "Isótopos distintos",value: d.sources.isotopes },
             ]} />
+
+          {/* I-131 */}
+          <ModuleCard icon={Radiation} label="I-131" href="/i131"
+            hasIssue={d.i131.hospitalized_now > 0}
+            kpis={[
+              { label: "Tratamientos 24h",  value: d.i131.last_24h },
+              { label: "Hospitalizados",    value: d.i131.hospitalized_now, alert: d.i131.hospitalized_now > 0 },
+              { label: "Tratamientos 30d",  value: d.i131.last_30_days },
+            ]} />
+
+          {/* Incidentes */}
+          <ModuleCard icon={Flame} label="Incidentes" href="/incidents"
+            hasIssue={d.incidents.high_severity_30d > 0 || d.incidents.open > 0}
+            kpis={[
+              { label: "Últimos 30 días",   value: d.incidents.last_30_days },
+              { label: "Alta gravedad 30d", value: d.incidents.high_severity_30d, alert: d.incidents.high_severity_30d > 0 },
+              { label: "Abiertos",          value: d.incidents.open, alert: d.incidents.open > 0 },
+              { label: "Total alta grav.",  value: d.incidents.high_severity, alert: d.incidents.high_severity > 0 },
+            ]} />
+
+          {/* Instrumentos */}
+          <ModuleCard icon={Wrench} label="Instrumentos" href="/instruments"
+            hasIssue={d.instruments.expired > 0}
+            kpis={[
+              { label: "Total",             value: d.instruments.total },
+              { label: "Calibrados",        value: d.instruments.calibrated },
+              { label: "Vencidos",          value: d.instruments.expired, alert: d.instruments.expired > 0 },
+              { label: "Por vencer",        value: d.instruments.expiring_soon, alert: d.instruments.expiring_soon > 0 },
+            ]} />
+
+          {/* Capacitaciones */}
+          <ModuleCard icon={GraduationCap} label="Capacitaciones" href="/training"
+            hasIssue={d.training.pending_renewals > 0}
+            kpis={[
+              { label: "Completadas año",   value: d.training.completed_this_year },
+              { label: "Reno. pendientes",  value: d.training.pending_renewals, alert: d.training.pending_renewals > 0 },
+              { label: "Trab. con pend.",   value: d.training.workers_with_pending, alert: d.training.workers_with_pending > 0 },
+            ]} />
+
+          {/* Trabajadores */}
+          <ModuleCard icon={Users} label="Trabajadores" href="/workers"
+            hasIssue={d.workers.expired_auth > 0}
+            kpis={[
+              { label: "Activos",           value: d.workers.active },
+              { label: "Auth. vencida",     value: d.workers.expired_auth, alert: d.workers.expired_auth > 0 },
+              { label: "Por vencer 30d",    value: d.workers.expiring_soon, alert: d.workers.expiring_soon > 0 },
+              { label: "Suspendidos",       value: d.workers.suspended, alert: d.workers.suspended > 0 },
+            ]} />
+
+          {/* Residuos */}
+          <ModuleCard icon={Trash2} label="Residuos" href="/waste-management"
+            hasIssue={d.waste.pending_auth > 0}
+            kpis={[
+              { label: "Total activos",     value: d.waste.total },
+              { label: "En bodega",         value: d.waste.in_storage },
+              { label: "Pend. autorización",value: d.waste.pending_auth, alert: d.waste.pending_auth > 0 },
+              { label: "Regulados",         value: d.waste.regulated },
+            ]} />
+
         </div>
       </div>
 
@@ -327,7 +390,7 @@ export default function DashboardPage() {
             Dosis últimos 6 meses
           </h3>
           <p className="mb-3 text-[10px] text-muted-foreground">Promedio y máximo mensual (mSv)</p>
-          <MiniBar data={trends.dose_history} keys={["avg_dose","max_dose"]} colors={["bg-accent/70","bg-orange-400/80"]} />
+          <MiniBar data={d.dose_history} keys={["avg_dose","max_dose"]} colors={["bg-accent/70","bg-orange-400/80"]} />
           <div className="mt-2 flex gap-3 text-[10px] text-muted-foreground">
             <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm bg-accent/70 inline-block" />Promedio</span>
             <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm bg-orange-400/80 inline-block" />Máximo</span>
@@ -341,7 +404,7 @@ export default function DashboardPage() {
             Incidentes últimos 6 meses
           </h3>
           <p className="mb-3 text-[10px] text-muted-foreground">Total e INES ≥1 por mes</p>
-          <MiniBar data={trends.incident_history} keys={["count","ines_1_plus"]} colors={["bg-orange-400/70","bg-red-500/80"]} />
+          <MiniBar data={d.incident_history} keys={["count","ines_1_plus"]} colors={["bg-orange-400/70","bg-red-500/80"]} />
           <div className="mt-2 flex gap-3 text-[10px] text-muted-foreground">
             <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm bg-orange-400/70 inline-block" />Total</span>
             <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm bg-red-500/80 inline-block" />INES ≥1</span>
@@ -354,20 +417,23 @@ export default function DashboardPage() {
         <h2 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">Accesos Rápidos</h2>
         <div className="flex flex-wrap gap-2">
           {[
-            { href: "/dosimetry",          label: "Dosimetría",          icon: Activity      },
-            { href: "/workers",            label: "Trabajadores",         icon: Users         },
-            { href: "/sources",            label: "Fuentes",              icon: Atom          },
+            { href: "/alara",              label: "ALARA",                icon: TrendingDown  },
+            { href: "/alerts",             label: "Alertas",              icon: Bell          },
+            { href: "/compliance",         label: "Cumplimiento NS-06",   icon: ShieldCheck   },
+            { href: "/contamination",      label: "Contaminación",        icon: Biohazard     },
+            { href: "/dosimetry",          label: "Dosimetría",           icon: Activity      },
+            { href: "/emergency",          label: "Emergencias",          icon: Zap           },
+            { href: "/equipment",          label: "Equipos",              icon: Stethoscope   },
+            { href: "/expiries",           label: "Vencimientos",         icon: Award         },
+            { href: "/sources",            label: "Fuentes Radiact.",     icon: Atom          },
+            { href: "/i131",               label: "I-131",                icon: Radiation     },
             { href: "/incidents",          label: "Incidentes",           icon: Flame         },
+            { href: "/instruments",        label: "Instrumentos",         icon: Wrench        },
+            { href: "/logbook",            label: "Libro Novedades",      icon: Tag           },
             { href: "/regulatory-reports", label: "Reportes CCHEN",       icon: Radio         },
             { href: "/training",           label: "Capacitación",         icon: GraduationCap },
-            { href: "/instruments",        label: "Instrumentos",         icon: Wrench        },
+            { href: "/workers",            label: "Trabajadores",         icon: Users         },
             { href: "/waste-management",   label: "Residuos",             icon: Trash2        },
-            { href: "/alara",              label: "ALARA",                icon: TrendingDown  },
-            { href: "/compliance",         label: "Cumplimiento",         icon: ShieldCheck   },
-            { href: "/contamination",      label: "Contaminación",        icon: Biohazard     },
-            { href: "/expiries",           label: "Vencimientos",         icon: Award         },
-            { href: "/alerts",             label: "Alertas",              icon: Bell          },
-            { href: "/logbook",            label: "Libro Novedades",      icon: Tag           },
           ].map(l => {
             const Icon = l.icon;
             return (
