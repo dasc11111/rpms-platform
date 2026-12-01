@@ -57,6 +57,14 @@ async function seedIfEmpty() {
   if (Number(count[0].count) > 0) return;
 
   const year = new Date().getFullYear();
+  // Pre-build date strings as JS values so they become proper SQL parameters
+  const d1231 = `${year}-12-31`;
+  const d0630 = `${year}-06-30`;
+  const d0430 = `${year}-04-30`;
+  const d1231next = `${year + 1}-03-31`;
+  const d0301 = `${year}-03-01`;
+  const d0315nc = `${year}-03-15`;
+  const d0430nc = `${year}-04-30`;
 
   await sql`
     INSERT INTO compliance_requirements (regulation,article,section,requirement,description,category,status,evidence,last_verified,verified_by,next_review)
@@ -64,58 +72,58 @@ async function seedIfEmpty() {
     -- NS-06.0 / DS 3/1985 — Programa de Protección Radiológica
     ('NS-06.0','Art. 3',NULL,'Designación del Encargado de Protección Radiológica',
      'El titular debe designar un Encargado de Protección Radiológica con calificaciones acreditadas ante CCHEN',
-     'program','compliant','Resolución de nombramiento en archivo. Acreditación CCHEN vigente hasta 2027.','2025-01-15','Encargado PR','${year}-12-31'),
+     'program','compliant','Resolución de nombramiento en archivo. Acreditación CCHEN vigente hasta 2027.','2025-01-15','Encargado PR',${d1231}),
     ('NS-06.0','Art. 4','4.1','Programa de Protección Radiológica escrito',
      'Existencia de un programa escrito de protección radiológica actualizado y aprobado por la dirección',
-     'program','compliant','Programa PR versión 2024 firmado por Director. Disponible en Intranet.','2025-01-15','Encargado PR','${year}-12-31'),
+     'program','compliant','Programa PR versión 2024 firmado por Director. Disponible en Intranet.','2025-01-15','Encargado PR',${d1231}),
     ('NS-06.0','Art. 5',NULL,'Autorización de operación CCHEN vigente',
      'La instalación debe contar con autorización de funcionamiento vigente otorgada por CCHEN',
-     'program','compliant','Resolución CCHEN N° XXXX/2024 vigente hasta 2026.','2025-01-15','Encargado PR','${year}-06-30'),
+     'program','compliant','Resolución CCHEN N° XXXX/2024 vigente hasta 2026.','2025-01-15','Encargado PR',${d0630}),
     ('NS-06.0','Art. 7',NULL,'Clasificación de zonas de trabajo',
      'Las áreas de trabajo deben estar clasificadas (zona controlada/supervisada) y señalizadas',
-     'facility','compliant','Mapa de zonas clasificadas actualizado. Señalética visible en todas las zonas.','2025-02-01','Encargado PR','${year}-12-31'),
+     'facility','compliant','Mapa de zonas clasificadas actualizado. Señalética visible en todas las zonas.','2025-02-01','Encargado PR',${d1231}),
     ('NS-06.0','Art. 10','10.1','Dosimetría individual del personal OER',
      'Todo personal ocupacionalmente expuesto debe contar con dosimetría individual periódica',
-     'dosimetry','compliant','100% del personal OER con dosímetro TLD trimestral. Registros en RPMS.','2025-03-01','Encargado PR','${year}-12-31'),
+     'dosimetry','compliant','100% del personal OER con dosímetro TLD trimestral. Registros en RPMS.','2025-03-01','Encargado PR',${d1231}),
     ('NS-06.0','Art. 10','10.2','Límites de dosis individuales',
      'Las dosis individuales deben mantenerse dentro de los límites establecidos (OER: 20 mSv/año, público: 1 mSv/año)',
-     'dosimetry','compliant','Ningún trabajador superó límite anual en los últimos 3 años. Registros disponibles.','2025-03-01','Encargado PR','${year}-12-31'),
+     'dosimetry','compliant','Ningún trabajador superó límite anual en los últimos 3 años. Registros disponibles.','2025-03-01','Encargado PR',${d1231}),
     ('NS-06.0','Art. 12',NULL,'Monitoreo de contaminación',
      'Monitoreo periódico de contaminación superficial y ambiental en áreas de trabajo',
-     'facility','compliant','Monitoreo semanal en áreas clasificadas. Registros en RPMS.','2025-02-15','Encargado PR','${year}-12-31'),
+     'facility','compliant','Monitoreo semanal en áreas clasificadas. Registros en RPMS.','2025-02-15','Encargado PR',${d1231}),
     ('NS-06.0','Art. 15',NULL,'Gestión de residuos radiactivos',
      'Los residuos radiactivos deben gestionarse conforme a las normas CCHEN aplicables',
-     'waste','compliant','Sistema de gestión de residuos implementado. Entregas a gestor autorizado documentadas.','2025-02-01','Encargado PR','${year}-12-31'),
+     'waste','compliant','Sistema de gestión de residuos implementado. Entregas a gestor autorizado documentadas.','2025-02-01','Encargado PR',${d1231}),
     ('NS-06.0','Art. 18',NULL,'Inventario de fuentes radiactivas',
      'Mantener registro actualizado de todas las fuentes radiactivas con sus características y ubicación',
-     'sources','compliant','Inventario actualizado en RPMS. Movimientos registrados y trazables.','2025-02-01','Encargado PR','${year}-12-31'),
+     'sources','compliant','Inventario actualizado en RPMS. Movimientos registrados y trazables.','2025-02-01','Encargado PR',${d1231}),
     ('NS-06.0','Art. 20',NULL,'Pruebas de estanqueidad de fuentes selladas',
      'Fuentes selladas deben someterse a pruebas de estanqueidad según periodicidad indicada en autorización',
-     'sources','partial','3 de 5 fuentes con prueba de estanqueidad vigente. 2 fuentes con prueba próxima a vencer.','2025-03-01','Encargado PR','${year}-04-30'),
+     'sources','partial','3 de 5 fuentes con prueba de estanqueidad vigente. 2 fuentes con prueba próxima a vencer.','2025-03-01','Encargado PR',${d0430}),
     ('NS-06.0','Art. 22',NULL,'Exámenes médicos del personal OER',
      'El personal OER debe contar con exámenes médicos pre-ocupacionales y periódicos anuales',
-     'personnel','partial','85% del personal con examen anual vigente. 2 trabajadores con examen vencido.','2025-03-15','Jefe RRHH','${year}-04-30'),
+     'personnel','partial','85% del personal con examen anual vigente. 2 trabajadores con examen vencido.','2025-03-15','Jefe RRHH',${d0430}),
     ('NS-06.0','Art. 24',NULL,'Capacitación en Protección Radiológica',
      'Todo el personal OER debe recibir capacitación en protección radiológica al menos anualmente',
-     'training','compliant','Jornada anual de capacitación PR realizada. Registro de participación disponible.','2025-02-20','Encargado PR','${year}-12-31'),
+     'training','compliant','Jornada anual de capacitación PR realizada. Registro de participación disponible.','2025-02-20','Encargado PR',${d1231}),
     ('NS-06.0','Art. 26',NULL,'Procedimientos de trabajo escritos',
      'Existencia de procedimientos escritos para operaciones con radiación y materiales radiactivos',
-     'program','compliant','Manual de procedimientos versión 2024 vigente. 18 procedimientos documentados.','2025-01-15','Encargado PR','${year}-12-31'),
+     'program','compliant','Manual de procedimientos versión 2024 vigente. 18 procedimientos documentados.','2025-01-15','Encargado PR',${d1231}),
     ('NS-06.0','Art. 28',NULL,'Plan de contingencia y emergencias',
      'Existencia de plan de contingencia para emergencias radiológicas, con responsables y procedimientos',
-     'program','compliant','Plan de contingencia versión 2024 aprobado. Simulacro realizado en mayo 2025.','2025-05-20','Encargado PR','${year}-12-31'),
+     'program','compliant','Plan de contingencia versión 2024 aprobado. Simulacro realizado en mayo 2025.','2025-05-20','Encargado PR',${d1231}),
     ('NS-06.0','Art. 30',NULL,'Informe anual a CCHEN',
      'Presentar informe anual de protección radiológica a CCHEN antes del 31 de marzo',
-     'reports','compliant','Informe 2024 enviado el 15/03/2025. Acuse de recibo CCHEN disponible.','2025-03-15','Encargado PR','${year+1}-03-31'),
+     'reports','compliant','Informe 2024 enviado el 15/03/2025. Acuse de recibo CCHEN disponible.','2025-03-15','Encargado PR',${d1231next}),
     ('DS 3/1985','Art. 46','46.1','Notificación de incidentes radiológicos a CCHEN',
      'Los incidentes radiológicos con INES ≥ 1 deben ser notificados a CCHEN dentro de las 24 horas',
-     'incident','compliant','Ningún incidente INES ≥ 1 sin notificar en el período.','2025-03-01','Encargado PR','${year}-12-31'),
+     'incident','compliant','Ningún incidente INES ≥ 1 sin notificar en el período.','2025-03-01','Encargado PR',${d1231}),
     ('IAEA','GSR Part 3','Principio 5','Programa ALARA implementado',
      'Existencia de programa ALARA con objetivos documentados y seguimiento de indicadores',
-     'program','compliant','Programa ALARA 2025 con 5 objetivos. Revisiones trimestrales documentadas.','2025-07-18','Encargado PR','${year}-12-31'),
+     'program','compliant','Programa ALARA 2025 con 5 objetivos. Revisiones trimestrales documentadas.','2025-07-18','Encargado PR',${d1231}),
     ('DS 594/1999','Art. 52',NULL,'Señalización de peligro radiactivo',
      'Señalización visible del símbolo de peligro radiactivo en todas las zonas clasificadas',
-     'facility','compliant','Señalética presente en todas las zonas. Inspección visual mensual.','2025-03-01','Encargado PR','${year}-12-31')
+     'facility','compliant','Señalética presente en todas las zonas. Inspección visual mensual.','2025-03-01','Encargado PR',${d1231})
   `;
 
   // non-conformities
@@ -126,16 +134,16 @@ async function seedIfEmpty() {
       VALUES
       (${reqs[0].id},'NC-2025-001','Pruebas de estanqueidad fuentes vencidas',
        'Dos fuentes radiactivas (Sr-90 y Am-241) tienen prueba de estanqueidad próxima a vencer en menos de 60 días',
-       'minor','non_conformity','${year}-03-01','Encargado PR',
+       'minor','non_conformity',${d0301},'Encargado PR',
        'No se agendó oportunamente la próxima prueba con laboratorio acreditado',
        'Programar prueba de estanqueidad con laboratorio CCHEN-IAEA antes de fecha límite',
-       'Jefe Protección Radiológica','${year}-04-30','in_progress'),
+       'Jefe Protección Radiológica',${d0430nc},'in_progress'),
       (${reqs[1].id},'NC-2025-002','Exámenes médicos vencidos personal OER',
        '2 trabajadores del área de radiofarmacia tienen examen médico ocupacional vencido',
-       'minor','non_conformity','${year}-03-15','Jefe RRHH',
+       'minor','non_conformity',${d0315nc},'Jefe RRHH',
        'Cambio de médico del trabajo del Servicio de Salud genera atrasos en agenda',
        'Gestionar agenda con nuevo médico del trabajo. Derivar trabajadores esta semana.',
-       'Jefe RRHH','${year}-04-30','in_progress')
+       'Jefe RRHH',${d0430nc},'in_progress')
     `;
   }
 }
@@ -252,17 +260,50 @@ export async function POST(req: NextRequest) {
 }
 
 // ── PATCH ──────────────────────────────────────────────────────────────────
+// Replaces sql.unsafe() with individual typed queries per allowed field combination
 export async function PATCH(req: NextRequest) {
   await ensureTables();
   const body = await req.json();
   const { id, _table, ...fields } = body;
-  const table = _table === "nc" ? "compliance_nonconformities" : "compliance_requirements";
-  fields.updated_at = new Date().toISOString();
-  const keys = Object.keys(fields);
-  if (!keys.length) return NextResponse.json({ error: "No fields" }, { status: 400 });
-  let p = 1;
-  const setClauses = keys.map(k => `"${k}" = $${p++}`).join(", ");
-  const values = [...keys.map(k => fields[k]), id];
-  const rows = await sql.unsafe(`UPDATE ${table} SET ${setClauses} WHERE id = $${p} RETURNING *`, values);
-  return NextResponse.json(rows[0]);
+  const now = new Date().toISOString();
+
+  if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+
+  if (_table === "nc") {
+    // Non-conformity update
+    const { status, completion_date, root_cause, corrective_action, responsible, due_date, closure_evidence } = fields;
+    const rows = await sql`
+      UPDATE compliance_nonconformities SET
+        status            = COALESCE(${status ?? null}, status),
+        completion_date   = COALESCE(${completion_date ?? null}::date, completion_date),
+        root_cause        = COALESCE(${root_cause ?? null}, root_cause),
+        corrective_action = COALESCE(${corrective_action ?? null}, corrective_action),
+        responsible       = COALESCE(${responsible ?? null}, responsible),
+        due_date          = COALESCE(${due_date ?? null}::date, due_date),
+        closure_evidence  = COALESCE(${closure_evidence ?? null}, closure_evidence),
+        updated_at        = ${now}::timestamptz
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    if (!rows.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(rows[0]);
+  } else {
+    // Compliance requirement update
+    const { status, evidence, last_verified, verified_by, next_review, notes, description } = fields;
+    const rows = await sql`
+      UPDATE compliance_requirements SET
+        status        = COALESCE(${status ?? null}, status),
+        evidence      = COALESCE(${evidence ?? null}, evidence),
+        last_verified = COALESCE(${last_verified ?? null}::date, last_verified),
+        verified_by   = COALESCE(${verified_by ?? null}, verified_by),
+        next_review   = COALESCE(${next_review ?? null}::date, next_review),
+        notes         = COALESCE(${notes ?? null}, notes),
+        description   = COALESCE(${description ?? null}, description),
+        updated_at    = ${now}::timestamptz
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    if (!rows.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(rows[0]);
+  }
 }
