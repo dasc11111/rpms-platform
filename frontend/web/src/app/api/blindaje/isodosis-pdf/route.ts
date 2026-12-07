@@ -45,8 +45,14 @@ export async function POST(request: NextRequest) {
     if (!res.ok) {
       const detalle = await res.text().catch(() => "");
       console.error("[blindaje/isodosis-pdf] gateway", res.status, detalle.slice(0, 500));
+      let tipo = "";
+      try {
+        tipo = String(JSON.parse(detalle)?.error?.type || "");
+      } catch {}
       const msg =
-        res.status === 401 || res.status === 403
+        tipo === "customer_verification_required"
+          ? "Vercel AI Gateway pide registrar una tarjeta de crédito en la cuenta de Vercel para usar el crédito gratuito (Vercel → AI Gateway → Add credit card). Mientras tanto, ingrese los puntos a mano."
+          : res.status === 401 || res.status === 403
           ? "Vercel AI Gateway rechazó la autenticación. Revise que AI Gateway esté habilitado para el proyecto."
           : res.status === 402
             ? "Vercel AI Gateway no tiene créditos disponibles."
