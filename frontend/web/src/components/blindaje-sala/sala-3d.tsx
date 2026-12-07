@@ -118,6 +118,24 @@ function equipo(d: DisenoSala, g: THREE.Group, dim: { x: number; z: number; alto
     return;
   }
   if (d.modalidad === "mn") {
+    if (d.mn.tipoSala === "lab_i131") {
+      g.add(caja(1.6, 0.9, 0.7, C.oscuro, 0, 0.45, 0)); // mesa / campana
+      g.add(caja(1.6, 1.0, 0.08, C.equipo, 0, 1.4, -0.31)); // panel trasero de la campana
+      g.add(caja(0.5, 0.35, 0.08, C.equipo, 0, 1.08, 0.2)); // castillo de plomo
+      const vial = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 16), new THREE.MeshBasicMaterial({ color: C.fuente }));
+      vial.position.set(0, 1.0, 0);
+      g.add(vial);
+      g.add(etiqueta("Fuente I-131", `${d.mn.actividadMCi ?? "—"} mCi`, 0, 2.15, 0));
+      return;
+    }
+    if (d.mn.tipoSala === "desechos_i131") {
+      g.add(caja(0.7, 0.9, 0.7, C.equipo, 0, 0.45, 0)); // contenedor
+      const dep = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), new THREE.MeshBasicMaterial({ color: C.fuente }));
+      dep.position.set(0, 1.0, 0);
+      g.add(dep);
+      g.add(etiqueta("Desechos I-131", `${d.mn.actividadMCi ?? "—"} mCi`, 0, 1.5, 0));
+      return;
+    }
     if (d.mn.tipoSala === "captacion") {
       g.add(caja(0.8, 0.45, 0.8, C.oscuro, 0, 0.225, 0)); // asiento
       g.add(caja(0.8, 0.8, 0.15, C.oscuro, 0, 0.75, -0.35)); // respaldo

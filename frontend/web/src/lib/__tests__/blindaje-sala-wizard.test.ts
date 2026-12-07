@@ -189,3 +189,40 @@ describe("lectura del mapa de isodosis desde PDF", () => {
     expect(r.secundaria.kermaSinBlindajeMGy).toBeCloseTo(1, 6);
   });
 });
+
+describe("medicina nuclear I-131 (laboratorio y desechos)", () => {
+  it("laboratorio: 150 mCi, 5 operaciones de 10 min por semana, 2 m, zona no controlada", () => {
+    const d = disenoSalaVacio("mn");
+    d.mn = { ...d.mn, tipoSala: "lab_i131", actividadMCi: 150, operacionesSemana: 5, tiempoOperacionMin: 10 };
+    const carga = calcularCargaMn(d)!;
+    // 0,071 × 5550 MBq = 394,05 µSv·m²/h × 50/60 h = 328,4 µSv·m²/sem
+    expect(carga.tasaUSvM2H).toBeCloseTo(394.05, 2);
+    expect(carga.fuenteSemanal).toBeCloseTo(328.375, 2);
+    const r = calcularBarreraMn({ ...barreraSalaVacia("mn", "norte"), factorT: 1, distanciaM: 2, zona: "no_controlada", material: "plomo" }, carga)!;
+    // D = 82,09 µSv/sem; B = 20/82,09 = 0,2436 → n = 0,613 TVL → 6,75 mm Pb
+    expect(r.b).toBeCloseTo(0.2436, 3);
+    expect(r.plomoMm).toBeCloseTo(11 * Math.log10(1 / r.b), 6);
+    expect(r.espesorMaterialMm).toBeCloseTo(6.74, 1);
+    expect(r.tasaSinBlindajeUSvH).toBeCloseTo(98.51, 1);
+  });
+
+  it("desechos: 168 h, con y sin decaimiento", () => {
+    const d = disenoSalaVacio("mn");
+    d.mn = { ...d.mn, tipoSala: "desechos_i131", actividadMCi: 10, horasSemana: 168, decaimientoDesechos: false };
+    const sin = calcularCargaMn(d)!;
+    expect(sin.fuenteSemanal).toBeCloseTo(0.071 * 370 * 168, 6);
+    d.mn.decaimientoDesechos = true;
+    const con = calcularCargaMn(d)!;
+    // T½ = 192,5 h: R_t = 1,443 × 192,5/168 × (1 − e^(−0,693×168/192,5)) ≈ 0,77
+    expect(con.rt).toBeGreaterThan(0.75);
+    expect(con.rt).toBeLessThan(0.79);
+    const r = calcularBarreraMn({ ...barreraSalaVacia("mn", "norte"), factorT: 1, distanciaM: 3, zona: "controlada", material: "hormigon" }, sin)!;
+    expect(r.espesorMaterialMm).toBeCloseTo(186 * Math.log10(1 / r.b), 6);
+  });
+
+  it("devuelve null si falta la actividad", () => {
+    const d = disenoSalaVacio("mn");
+    d.mn = { ...d.mn, tipoSala: "lab_i131", actividadMCi: null, operacionesSemana: 5, tiempoOperacionMin: 10 };
+    expect(calcularCargaMn(d)).toBeNull();
+  });
+});

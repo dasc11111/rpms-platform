@@ -24,7 +24,7 @@ interface FilaDiseno {
 const TIPOS: { valor: Modalidad; titulo: string; texto: string; norma: string; pasos: number }[] = [
   { valor: "linac", titulo: "Búnker de acelerador lineal", texto: "Barreras primarias y secundarias, laberinto, puerta y neutrones.", norma: "NCRP 151 · IAEA SRS 47", pasos: 7 },
   { valor: "rx", titulo: "Rayos X y tomografía", texto: "Radiología general, tórax, R&F, mamografía, angiografía y TC (CTDI₁₀₀, DLP o isodosis).", norma: "NCRP 147", pasos: 6 },
-  { valor: "mn", titulo: "Medicina nuclear PET", texto: "Sala de captación y sala del tomógrafo PET/CT a 511 keV.", norma: "AAPM TG-108", pasos: 6 },
+  { valor: "mn", titulo: "Medicina nuclear", texto: "PET (captación y tomógrafo, 511 keV) y I-131 (laboratorio y sala de desechos).", norma: "AAPM TG-108 · TVL I-131", pasos: 6 },
   { valor: "braqui", titulo: "Braquiterapia", texto: "Alta y baja tasa con cobalto-60 o iridio-192, criterio semanal e instantáneo.", norma: "IAEA SRS 47 · NCRP 151", pasos: 6 },
 ];
 

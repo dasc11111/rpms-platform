@@ -51,9 +51,9 @@ export const ENCABEZADO_SALA: Record<ModalidadSala, { norma: string; titulo: str
     texto: "Calcule el blindaje de una sala de radiodiagnóstico paso a paso: carga de trabajo por tipo de sala, recintos vecinos, haz primario, radiación secundaria y espesor de plomo, hormigón o yeso. En tomografía elija el método: CTDI₁₀₀, DLP o mapa de isodosis.",
   },
   mn: {
-    norma: "Protección radiológica · Diseño de instalaciones · AAPM TG-108",
-    titulo: "Diseño de blindaje: medicina nuclear PET",
-    texto: "Calcule el blindaje de las salas de captación y del tomógrafo PET/CT: dosis semanal del paciente inyectado, transmisión requerida por cada recinto vecino y espesor de plomo, hormigón o acero a 511 keV.",
+    norma: "Protección radiológica · Diseño de instalaciones · AAPM TG-108 · I-131",
+    titulo: "Diseño de blindaje: medicina nuclear",
+    texto: "Calcule el blindaje de las salas PET (captación y tomógrafo, 511 keV) y de las salas con I-131 (laboratorio y sala de desechos): dosis semanal de la fuente, transmisión requerida por cada recinto vecino y espesor de plomo, hormigón o acero.",
   },
   braqui: {
     norma: "Protección radiológica · Diseño de instalaciones · IAEA SRS 47 · NCRP 151",

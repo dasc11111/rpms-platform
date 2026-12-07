@@ -35,6 +35,8 @@ import {
   type ResultadoSala,
   type TipoSalaMn,
   type TipoSalaRx,
+  esI131,
+  I131,
 } from "@/lib/blindaje-sala-wizard";
 import { RADIONUCLIDOS_PET } from "@/lib/blindaje-calc-engine";
 import { TABLA_4_5_KERMA_PRIMARIO_NO_BLINDADO, TABLA_4_7_KERMA_SECUNDARIO_NO_BLINDADO } from "@/lib/ncrp147-diagnostic-calc-engine";
@@ -377,7 +379,91 @@ function CargaBraqui({ diseno, actualizar, resultado }: PasoSalaProps) {
   );
 }
 
-function CargaMn({ diseno, actualizar, resultado }: PasoSalaProps) {
+function CargaMn(props: PasoSalaProps) {
+  return esI131(props.diseno.mn.tipoSala) ? <CargaI131 {...props} /> : <CargaPet {...props} />;
+}
+
+function SelectorTipoMn({ diseno, actualizar }: PasoSalaProps) {
+  return (
+    <CampoSelect<TipoSalaMn>
+      etiqueta="Tipo de sala"
+      valor={diseno.mn.tipoSala}
+      opciones={(Object.keys(TIPOS_SALA_MN) as TipoSalaMn[]).map((k) => ({ valor: k, etiqueta: TIPOS_SALA_MN[k] }))}
+      onCambio={(v) =>
+        actualizar((d) => ({
+          ...d,
+          mn: { ...d.mn, tipoSala: v },
+          // El material por defecto de I-131 y PET es plomo; no se cambia lo ya elegido.
+        }))
+      }
+    />
+  );
+}
+
+function CargaI131(props: PasoSalaProps) {
+  const { diseno, actualizar, resultado } = props;
+  const m = diseno.mn;
+  const setMn = (c: Partial<DisenoSala["mn"]>) => actualizar((d) => ({ ...d, mn: { ...d.mn, ...c } }));
+  const c = resultado.cargaMn;
+  const lab = m.tipoSala === "lab_i131";
+  const mbq = m.actividadMCi && m.actividadMCi > 0 ? m.actividadMCi * I131.mBqPorMCi : null;
+  return (
+    <>
+      <p className="text-sm">
+        {lab
+          ? "En el laboratorio de I-131 la fuente es el vial o la jeringa que se manipula al fraccionar y preparar las dosis. Se trata como una fuente puntual: la dosis semanal depende de la actividad manipulada, de cuántas veces por semana se hace y de cuánto dura cada operación."
+          : "En la sala de desechos la fuente es el contenedor con los residuos de I-131 (material contaminado, viales, ropa). Se trata como una fuente puntual que permanece almacenada durante la semana; su semivida de 8 días hace que el inventario decaiga poco en una semana."}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <SelectorTipoMn {...props} />
+        <CampoNumero
+          etiqueta={lab ? "Actividad manipulada por operación (A)" : "Actividad almacenada (A)"}
+          unidad="mCi"
+          valor={m.actividadMCi}
+          onCambio={(v) => setMn({ actividadMCi: v })}
+          ayuda={mbq !== null ? `= ${fmt(mbq, 0)} MBq (1 mCi = 37 MBq)` : lab ? "Ej. 150 mCi para una dosis de terapia." : "Actividad máxima esperada en el contenedor."}
+        />
+        {lab ? (
+          <>
+            <CampoNumero etiqueta="Operaciones por semana (N)" valor={m.operacionesSemana} onCambio={(v) => setMn({ operacionesSemana: v })} ayuda="Fraccionamientos, preparaciones o controles de actividad." />
+            <CampoNumero etiqueta="Duración de cada operación (t)" unidad="min" valor={m.tiempoOperacionMin} onCambio={(v) => setMn({ tiempoOperacionMin: v })} ayuda="Tiempo con la fuente fuera de su contenedor blindado." />
+          </>
+        ) : (
+          <>
+            <CampoNumero etiqueta="Horas almacenada por semana (t)" unidad="h" valor={m.horasSemana} onCambio={(v) => setMn({ horasSemana: v })} ayuda="168 h = la actividad está toda la semana." />
+            <div className="self-end pb-2">
+              <Casilla etiqueta="Considerar el decaimiento durante la semana (no se agregan desechos nuevos)" valor={m.decaimientoDesechos} onCambio={(v) => setMn({ decaimientoDesechos: v })} />
+            </div>
+          </>
+        )}
+      </div>
+      <Formula>Ḋ(1 m) = Γ × A = 0,071 µSv·m²/(MBq·h) × A[mCi] × 37</Formula>
+      {lab ? (
+        <Formula>D(d) = Ḋ(1 m) × N × t / d²</Formula>
+      ) : (
+        <>
+          <Formula>D(d) = Ḋ(1 m) × t × R_t / d²</Formula>
+          {m.decaimientoDesechos && <Formula>R_t = 1,443 × (T½ / t) × (1 − e^(−0,693 × t / T½)), T½ = 8,02 d</Formula>}
+        </>
+      )}
+      {c ? (
+        <Resultado estado="ok">
+          Tasa a 1 m sin blindaje {fmt(c.tasaUSvM2H ?? 0, 1)} µSv/h · tiempo semanal {fmt(c.tiempoH, 2)} h{!lab && m.decaimientoDesechos ? ` · R_t = ${fmt(c.rt, 3)}` : ""} ·{" "}
+          <b>D × d² = {fmt(c.fuenteSemanal, 0)} µSv·m²/semana</b>
+          <div className="mt-1 font-mono text-xs">{c.detalle}</div>
+        </Resultado>
+      ) : (
+        <Resultado estado="info">{lab ? "Complete actividad, operaciones por semana y duración." : "Complete la actividad almacenada."}</Resultado>
+      )}
+      <Nota>
+        Γ = 0,071 µSv·m²/(MBq·h) es la constante de tasa de dosis H*(10) del I-131 como fuente puntual sin autoabsorción (INRS, ficha ED 4300), un valor
+        conservador para viales, jeringas y contenedores. Las distancias del paso 2 se miden desde la fuente ({lab ? "punto de trabajo en la campana o mesa" : "contenedor de desechos"}) hasta 0,3 m más allá de cada barrera.
+      </Nota>
+    </>
+  );
+}
+
+function CargaPet({ diseno, actualizar, resultado }: PasoSalaProps) {
   const m = diseno.mn;
   const setMn = (c: Partial<DisenoSala["mn"]>) => actualizar((d) => ({ ...d, mn: { ...d.mn, ...c } }));
   const c = resultado.cargaMn;
@@ -389,12 +475,7 @@ function CargaMn({ diseno, actualizar, resultado }: PasoSalaProps) {
         la dosis semanal a partir de la actividad administrada, el tiempo que el paciente permanece en la sala y el decaimiento del radionúclido durante ese tiempo.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <CampoSelect<TipoSalaMn>
-          etiqueta="Tipo de sala"
-          valor={m.tipoSala}
-          opciones={(Object.keys(TIPOS_SALA_MN) as TipoSalaMn[]).map((k) => ({ valor: k, etiqueta: TIPOS_SALA_MN[k] }))}
-          onCambio={(v) => setMn({ tipoSala: v })}
-        />
+        <SelectorTipoMn diseno={diseno} actualizar={actualizar} resultado={resultado} />
         <CampoSelect etiqueta="Radionúclido" valor={m.nuclido} opciones={RADIONUCLIDOS_PET.map((x) => ({ valor: x.nuclido, etiqueta: `${x.nuclido} (T½ ${fmt(x.semividaMin, 1)} min)` }))} onCambio={(v) => setMn({ nuclido: v })} />
         <CampoNumero etiqueta="Actividad administrada por paciente (A₀)" unidad="MBq" valor={m.actividadMBq} onCambio={(v) => setMn({ actividadMBq: v })} ayuda="Ej. 370 a 555 MBq de FDG." />
         <CampoNumero etiqueta="Pacientes por semana (N)" valor={m.pacientesSemana} onCambio={(v) => setMn({ pacientesSemana: v })} />
@@ -449,7 +530,7 @@ export function PasoSalaColindancias({ diseno, actualizar }: PasoSalaProps) {
     <div className="space-y-4">
       <QueHacer>Cree las barreras de la sala y, para cada una, indique qué hay al otro lado, el tipo de zona, el factor de ocupación T y la distancia desde la fuente.</QueHacer>
       <p className="text-sm">
-        La distancia d se mide desde {rx ? (diseno.rx.tipoSala === "tc" ? "el isocentro del tomógrafo" : "el tubo de rayos X (o el paciente, para la radiación dispersa)") : diseno.modalidad === "mn" ? "el paciente inyectado" : "la posición de tratamiento de la fuente"} hasta el punto protegido,
+        La distancia d se mide desde {rx ? (diseno.rx.tipoSala === "tc" ? "el isocentro del tomógrafo" : "el tubo de rayos X (o el paciente, para la radiación dispersa)") : diseno.modalidad === "mn" ? (esI131(diseno.mn.tipoSala) ? (diseno.mn.tipoSala === "lab_i131" ? "el punto de trabajo con I-131 (campana o mesa)" : "el contenedor de desechos de I-131") : "el paciente inyectado") : "la posición de tratamiento de la fuente"} hasta el punto protegido,
         a <b>0,3 m más allá de la barrera</b>. Para el piso use un punto a 0,5 m sobre el piso inferior; para el techo, a 1,7 m sobre el piso superior.
         {rx
           ? ` Objetivos P de NCRP 147: ${fmt(P_RX_MGY_SEMANA.controlada)} mGy/semana (controlada) y ${fmt(P_RX_MGY_SEMANA.no_controlada)} mGy/semana (no controlada), en kerma en aire.`
@@ -664,8 +745,8 @@ function DosisMn({ diseno, resultado }: PasoSalaProps) {
       <QueHacer>Revise la dosis semanal que llegaría a cada recinto si no hubiera blindaje y la transmisión B que debe lograr cada barrera.</QueHacer>
       <Formula>D(d) = (D × d²) / d² · B = P / (T × D(d))</Formula>
       <p className="text-sm">
-        Si B es mayor o igual a 1, la distancia y la ocupación bastan y esa barrera no necesita blindaje adicional. Recuerde que en PET la dosis cae
-        con el cuadrado de la distancia, por lo que ubicar al paciente lejos de los muros críticos reduce mucho el blindaje.
+        Si B es mayor o igual a 1, la distancia y la ocupación bastan y esa barrera no necesita blindaje adicional. La dosis cae con el cuadrado de la
+        distancia, por lo que ubicar la fuente lejos de los muros críticos reduce mucho el blindaje.
       </p>
       {!c && <Resultado estado="info">Complete el paso 1 para calcular la dosis.</Resultado>}
       <div className="overflow-x-auto">
@@ -833,14 +914,28 @@ function EspesoresBraqui({ diseno, actualizar, resultado }: PasoSalaProps) {
 }
 
 function EspesoresMn({ diseno, actualizar, resultado }: PasoSalaProps) {
+  const i131 = esI131(diseno.mn.tipoSala);
   return (
     <div className="space-y-4">
-      <QueHacer>Para cada barrera elija el material con que se construirá. El sistema entrega el espesor necesario de plomo, hormigón y acero para 511 keV.</QueHacer>
-      <Formula>x = [1 / (α γ)] × ln[(B^(−γ) − β/α) / (1 + β/α)] (coeficientes de 511 keV, TG-108)</Formula>
-      <p className="text-sm">
-        A 511 keV el plomo necesario es mucho mayor que en rayos X: una décima parte de la dosis requiere unos 17 mm de plomo o unos 17 cm de hormigón.
-        Por eso en PET conviene aprovechar el hormigón de los muros y la distancia.
-      </p>
+      {i131 ? (
+        <>
+          <QueHacer>Para cada barrera elija el material con que se construirá. El sistema entrega el espesor necesario de plomo, hormigón y acero para el I-131 (364 keV).</QueHacer>
+          <Formula>n = log₁₀(1 / B) · x = n × TVL (plomo {I131.tvlMm.plomo} mm · hormigón {I131.tvlMm.hormigon} mm · acero {I131.tvlMm.hierro} mm)</Formula>
+          <p className="text-sm">
+            El I-131 emite fotones de 364 keV: cada 11 mm de plomo reducen la dosis a la décima parte. También se muestra la tasa de dosis instantánea detrás
+            de la barrera, útil para revisar puertas y ventanas de zonas con público.
+          </p>
+        </>
+      ) : (
+        <>
+          <QueHacer>Para cada barrera elija el material con que se construirá. El sistema entrega el espesor necesario de plomo, hormigón y acero para 511 keV.</QueHacer>
+          <Formula>x = [1 / (α γ)] × ln[(B^(−γ) − β/α) / (1 + β/α)] (coeficientes de 511 keV, TG-108)</Formula>
+          <p className="text-sm">
+            A 511 keV el plomo necesario es mucho mayor que en rayos X: una décima parte de la dosis requiere unos 17 mm de plomo o unos 17 cm de hormigón.
+            Por eso en PET conviene aprovechar el hormigón de los muros y la distancia.
+          </p>
+        </>
+      )}
       <div className="space-y-3">
         {diseno.barreras.map((b) => {
           const r = resultado.barreras.find((x) => x.barrera.id === b.id)?.mn;
@@ -859,6 +954,11 @@ function EspesoresMn({ diseno, actualizar, resultado }: PasoSalaProps) {
                     {r.espesorMaterialMm === 0 && " (no requiere blindaje)"}
                     {r.cumpleProyectado === true && ` · el proyectado de ${fmt(b.espesorProyectadoMm)} mm cumple.`}
                     {r.cumpleProyectado === false && ` · el proyectado de ${fmt(b.espesorProyectadoMm)} mm NO alcanza.`}
+                    {r.nTvl !== undefined && (
+                      <div className="mt-1 text-xs">
+                        {fmt(r.nTvl, 2)} TVL · tasa instantánea sin blindaje {fmt(r.tasaSinBlindajeUSvH ?? 0, 2)} µSv/h → con {b.espesorProyectadoMm ? "el espesor proyectado" : "el espesor calculado"} {fmt(r.tasaConBlindajeUSvH ?? 0, 3)} µSv/h
+                      </div>
+                    )}
                   </Resultado>
                 ) : (
                   <Resultado estado="info">Complete los pasos 1 y 2.</Resultado>
@@ -868,7 +968,14 @@ function EspesoresMn({ diseno, actualizar, resultado }: PasoSalaProps) {
           );
         })}
       </div>
-      <Nota>Coeficientes de Archer para 511 keV en geometría de haz ancho (AAPM TG-108, Tabla 3). El hormigón se supone de densidad normal (2,35 g/cm³).</Nota>
+      {i131 ? (
+        <Nota>
+          TVL de haz ancho para I-131: plomo 11 mm (INRS, ficha ED 4300); hormigón normal 186 mm y acero 50,2 mm (simulación Monte Carlo GATE, J Appl Clin Med Phys
+          2025). Son valores conservadores frente a los de haz estrecho; el hormigón se supone de densidad normal.
+        </Nota>
+      ) : (
+        <Nota>Coeficientes de Archer para 511 keV en geometría de haz ancho (AAPM TG-108, Tabla 3). El hormigón se supone de densidad normal (2,35 g/cm³).</Nota>
+      )}
     </div>
   );
 }
@@ -977,7 +1084,7 @@ export function construirFilasResumenSala(d: DisenoSala, r: ResultadoSala): Fila
     });
   } else {
     filas.push({
-      elemento: `${TIPOS_SALA_MN[d.mn.tipoSala]} · ${d.mn.nuclido}`,
+      elemento: esI131(d.mn.tipoSala) ? `${TIPOS_SALA_MN[d.mn.tipoSala]} · ${fmt(d.mn.actividadMCi)} mCi` : `${TIPOS_SALA_MN[d.mn.tipoSala]} · ${d.mn.nuclido}`,
       resultado: r.cargaMn ? `D × d² = ${fmt(r.cargaMn.fuenteSemanal, 0)} µSv·m²/sem` : "—",
       estado: r.cargaMn ? "Calculada" : "Pendiente",
     });

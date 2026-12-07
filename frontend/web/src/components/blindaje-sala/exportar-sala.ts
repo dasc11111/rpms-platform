@@ -42,6 +42,11 @@ function datosGenerales(d: DisenoSala, r: ResultadoSala): (string | number)[][] 
     } else {
       f.push(["Pacientes por semana (N)", fmt(d.rx.pacientesSemana)]);
     }
+  } else if (d.modalidad === "mn" && (d.mn.tipoSala === "lab_i131" || d.mn.tipoSala === "desechos_i131")) {
+    f.push(["Tipo de sala", TIPOS_SALA_MN[d.mn.tipoSala]], ["Radionúclido", "I-131 (T½ 8,02 d, Γ 0,071 µSv·m²/MBq·h)"], ["Actividad (mCi)", fmt(d.mn.actividadMCi)], ["Actividad (MBq)", fmt(d.mn.actividadMCi ? d.mn.actividadMCi * 37 : null, 0)]);
+    if (d.mn.tipoSala === "lab_i131") f.push(["Operaciones por semana", fmt(d.mn.operacionesSemana)], ["Duración por operación (min)", fmt(d.mn.tiempoOperacionMin)]);
+    else f.push(["Horas almacenada por semana", fmt(d.mn.horasSemana)], ["Decaimiento durante la semana", d.mn.decaimientoDesechos ? "Sí" : "No"]);
+    if (r.cargaMn) f.push(["D × d² (µSv·m²/semana)", fmt(r.cargaMn.fuenteSemanal, 0)], ["Espesores", "n TVL × TVL (Pb 11 mm, hormigón 186 mm, acero 50,2 mm)"]);
   } else if (d.modalidad === "mn") {
     f.push(
       ["Tipo de sala", TIPOS_SALA_MN[d.mn.tipoSala]],

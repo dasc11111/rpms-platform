@@ -214,10 +214,27 @@ export type GeometriaSecundaria = "lateral" | "frontal";
 // Medicina nuclear PET (TG-108)
 // ----------------------------------------------------------------------------
 
-export type TipoSalaMn = "captacion" | "imagen";
+export type TipoSalaMn = "captacion" | "imagen" | "lab_i131" | "desechos_i131";
 export const TIPOS_SALA_MN: Record<TipoSalaMn, string> = {
-  captacion: "Sala de captación (inyección y reposo)",
-  imagen: "Sala del tomógrafo PET/CT",
+  captacion: "PET: sala de captación (inyección y reposo)",
+  imagen: "PET: sala del tomógrafo PET/CT",
+  lab_i131: "I-131: laboratorio (fraccionamiento y preparación de dosis)",
+  desechos_i131: "I-131: sala de desechos radiactivos",
+};
+
+export function esI131(t: TipoSalaMn): boolean {
+  return t === "lab_i131" || t === "desechos_i131";
+}
+
+/** I-131: datos para fuente puntual (vial, jeringa o contenedor de desechos). */
+export const I131 = {
+  /** Semivida fisica: 8,02 dias, en minutos. */
+  semividaMin: 8.02 * 24 * 60,
+  /** Constante de tasa de dosis H*(10) de fuente puntual: uSv·m²/(MBq·h) (INRS, ficha ED 4300). */
+  constanteUSvM2MBqH: 0.071,
+  /** Capas decimorreductoras en haz ancho (mm). Plomo: INRS ED 4300; hormigon (2,3 g/cm³) y acero: simulacion GATE, J Appl Clin Med Phys 2025 (PMC12059296). */
+  tvlMm: { plomo: 11, hormigon: 186, hierro: 50.2 } as Record<MaterialMn, number>,
+  mBqPorMCi: 37,
 };
 export type MaterialMn = "plomo" | "hormigon" | "hierro";
 export const MATERIALES_MN: { valor: MaterialMn; etiqueta: string }[] = [
@@ -279,6 +296,16 @@ export interface DisenoSala {
     pacientesSemana: number | null;
     tiempoCaptacionMin: number | null;
     tiempoImagenMin: number | null;
+    /** I-131: actividad manipulada por operacion (laboratorio) o almacenada (desechos), en mCi. */
+    actividadMCi: number | null;
+    /** I-131 laboratorio: operaciones por semana. */
+    operacionesSemana: number | null;
+    /** I-131 laboratorio: duracion de cada operacion (min). */
+    tiempoOperacionMin: number | null;
+    /** I-131 desechos: horas por semana que la actividad permanece almacenada (168 = continuo). */
+    horasSemana: number | null;
+    /** I-131 desechos: considerar el decaimiento durante la semana (si no se repone el inventario). */
+    decaimientoDesechos: boolean;
   };
   braqui: {
     tipo: TipoBraqui;
@@ -323,7 +350,7 @@ export function etiquetaUbicacionSala(u: UbicacionBarrera): string {
   return { norte: "Muro norte", sur: "Muro sur", este: "Muro este", oeste: "Muro oeste", techo: "Techo", piso: "Piso" }[u];
 }
 
-export const NOMBRE_NUEVO: Record<ModalidadSala, string> = { rx: "Nueva sala de rayos X", mn: "Nueva sala PET/CT", braqui: "Nueva sala de braquiterapia" };
+export const NOMBRE_NUEVO: Record<ModalidadSala, string> = { rx: "Nueva sala de rayos X", mn: "Nueva sala de medicina nuclear", braqui: "Nueva sala de braquiterapia" };
 
 export function disenoSalaVacio(modalidad: ModalidadSala): DisenoSala {
   return {
@@ -341,7 +368,7 @@ export function disenoSalaVacio(modalidad: ModalidadSala): DisenoSala {
       },
     },
     braqui: { tipo: "hdr", nuclido: "Ir-192", actividadGBq: 370, actividadMaxGBq: null, tiempoTratamientoH: null, tratamientosSemana: null },
-    mn: { tipoSala: "captacion", nuclido: "F-18", actividadMBq: null, pacientesSemana: null, tiempoCaptacionMin: 60, tiempoImagenMin: 30 },
+    mn: { tipoSala: "captacion", nuclido: "F-18", actividadMBq: null, pacientesSemana: null, tiempoCaptacionMin: 60, tiempoImagenMin: 30, actividadMCi: null, operacionesSemana: null, tiempoOperacionMin: null, horasSemana: 168, decaimientoDesechos: false },
     barreras: [],
     verificacion: { fecha: "", instrumentos: "", mediciones: [] },
     proceso: { colindancias: false, calculos: false, planos: false, construccion: false, verificacion: false, autorizacion: false },
@@ -658,6 +685,31 @@ export interface ResultadoCargaMn {
   /** Producto N * A0 * factor * t * Rt (uSv m2 / semana antes de dividir por d^2). */
   fuenteSemanal: number;
   detalle: string;
+  /** "archer511" (PET) o "tvl_i131" (I-131, capas decimorreductoras). */
+  metodo: "archer511" | "tvl_i131";
+  /** Tasa de dosis a 1 m sin blindaje (uSv·m²/h), solo I-131. */
+  tasaUSvM2H?: number;
+}
+
+function calcularCargaI131(m: DisenoSala["mn"]): ResultadoCargaMn | null {
+  if (!positivo(m.actividadMCi)) return null;
+  const aMBq = m.actividadMCi * I131.mBqPorMCi;
+  const g = I131.constanteUSvM2MBqH;
+  const tasa = g * aMBq;
+  if (m.tipoSala === "lab_i131") {
+    if (!positivo(m.operacionesSemana) || !positivo(m.tiempoOperacionMin)) return null;
+    const tH = (m.operacionesSemana * m.tiempoOperacionMin) / 60;
+    return {
+      semividaMin: I131.semividaMin, constantePaciente: g, rt: 1, fu: 1, tiempoH: tH, fuenteSemanal: tasa * tH, metodo: "tvl_i131", tasaUSvM2H: tasa,
+      detalle: `D·d² = ${g} × ${m.actividadMCi} mCi × 37 = ${tasa.toFixed(1)} µSv·m²/h × ${m.operacionesSemana} × ${m.tiempoOperacionMin} min = ${tH.toFixed(2)} h`,
+    };
+  }
+  const horas = positivo(m.horasSemana) ? Math.min(m.horasSemana, 168) : 168;
+  const rt = m.decaimientoDesechos ? calcularFactorReduccionDecaimiento(horas * 60, I131.semividaMin).valor : 1;
+  return {
+    semividaMin: I131.semividaMin, constantePaciente: g, rt, fu: 1, tiempoH: horas, fuenteSemanal: tasa * horas * rt, metodo: "tvl_i131", tasaUSvM2H: tasa,
+    detalle: `D·d² = ${g} × ${m.actividadMCi} mCi × 37 = ${tasa.toFixed(1)} µSv·m²/h × ${horas} h${m.decaimientoDesechos ? ` × R_t ${rt.toFixed(3)}` : ""}`,
+  };
 }
 
 /**
@@ -666,6 +718,7 @@ export interface ResultadoCargaMn {
  */
 export function calcularCargaMn(d: DisenoSala): ResultadoCargaMn | null {
   const m = d.mn;
+  if (esI131(m.tipoSala)) return calcularCargaI131(m);
   const nuc = RADIONUCLIDOS_PET.find((x) => x.nuclido === m.nuclido);
   if (!nuc || !positivo(m.actividadMBq) || !positivo(m.pacientesSemana) || !positivo(m.tiempoCaptacionMin)) return null;
   const constantePaciente = m.nuclido === "F-18" ? 0.092 : nuc.constanteDosisSvM2MBqH * (1 - FACTOR_ABSORCION_CORPORAL_F18);
@@ -674,7 +727,7 @@ export function calcularCargaMn(d: DisenoSala): ResultadoCargaMn | null {
     const tH = m.tiempoCaptacionMin / 60;
     const fuente = constantePaciente * m.pacientesSemana * m.actividadMBq * tH * rt;
     return {
-      semividaMin: nuc.semividaMin, constantePaciente, rt, fu: 1, tiempoH: tH, fuenteSemanal: fuente,
+      semividaMin: nuc.semividaMin, constantePaciente, rt, fu: 1, tiempoH: tH, fuenteSemanal: fuente, metodo: "archer511",
       detalle: `D·d² = ${constantePaciente.toFixed(3)} × ${m.pacientesSemana} × ${m.actividadMBq} × ${tH.toFixed(2)} h × R_t ${rt.toFixed(3)}`,
     };
   }
@@ -684,7 +737,7 @@ export function calcularCargaMn(d: DisenoSala): ResultadoCargaMn | null {
   const tH = m.tiempoImagenMin / 60;
   const fuente = constantePaciente * m.pacientesSemana * m.actividadMBq * FACTOR_VACIADO_VESICAL * fu * tH * rt;
   return {
-    semividaMin: nuc.semividaMin, constantePaciente, rt, fu, tiempoH: tH, fuenteSemanal: fuente,
+    semividaMin: nuc.semividaMin, constantePaciente, rt, fu, tiempoH: tH, fuenteSemanal: fuente, metodo: "archer511",
     detalle: `D·d² = ${constantePaciente.toFixed(3)} × ${m.pacientesSemana} × ${m.actividadMBq} × 0,85 × F_U ${fu.toFixed(3)} × ${tH.toFixed(2)} h × R_t ${rt.toFixed(3)}`,
   };
 }
@@ -699,6 +752,10 @@ export interface ResultadoBarreraMn {
   /** Espesor del material elegido, en mm. */
   espesorMaterialMm: number;
   cumpleProyectado: boolean | null;
+  /** I-131: numero de capas decimorreductoras y tasa de dosis instantanea sin/con blindaje (uSv/h). */
+  nTvl?: number;
+  tasaSinBlindajeUSvH?: number;
+  tasaConBlindajeUSvH?: number;
 }
 
 function espesor511(b: number, material: MaterialMn): number {
@@ -712,10 +769,25 @@ export function calcularBarreraMn(b: BarreraSala, carga: ResultadoCargaMn | null
   const dosis = carga.fuenteSemanal / (b.distanciaM * b.distanciaM);
   const p = P_MN_USV_SEMANA[b.zona];
   const tr = p / (b.factorT * dosis);
+  const mat = (["plomo", "hormigon", "hierro"].includes(b.material) ? b.material : "plomo") as MaterialMn;
+  if (carga.metodo === "tvl_i131") {
+    const nTvl = tr >= 1 ? 0 : Math.log10(1 / tr);
+    const mm = (x: MaterialMn) => nTvl * I131.tvlMm[x];
+    const esp = mm(mat);
+    const tasaSin = (carga.tasaUSvM2H ?? 0) / (b.distanciaM * b.distanciaM);
+    return {
+      dosisSinBlindajeUSv: dosis, pUSv: p, b: tr,
+      plomoMm: mm("plomo"), hormigonCm: mm("hormigon") / 10, hierroCm: mm("hierro") / 10,
+      espesorMaterialMm: esp,
+      cumpleProyectado: esNum(b.espesorProyectadoMm) ? b.espesorProyectadoMm >= esp : null,
+      nTvl,
+      tasaSinBlindajeUSvH: tasaSin,
+      tasaConBlindajeUSvH: tasaSin * Math.pow(10, -(esNum(b.espesorProyectadoMm) ? b.espesorProyectadoMm : esp) / I131.tvlMm[mat]),
+    };
+  }
   const plomoCm = espesor511(tr, "plomo");
   const hormigonCm = espesor511(tr, "hormigon");
   const hierroCm = espesor511(tr, "hierro");
-  const mat = (["plomo", "hormigon", "hierro"].includes(b.material) ? b.material : "plomo") as MaterialMn;
   const espesorMaterialMm = 10 * (mat === "plomo" ? plomoCm : mat === "hormigon" ? hormigonCm : hierroCm);
   return {
     dosisSinBlindajeUSv: dosis,
