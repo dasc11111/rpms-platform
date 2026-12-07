@@ -23,3 +23,6 @@ yarn-error.log*
 # Misc
 .DS_Store
 *.pem
+
+# Archivos del OCR copiados desde node_modules (scripts/copiar-tesseract.mjs)
+public/tesseract/

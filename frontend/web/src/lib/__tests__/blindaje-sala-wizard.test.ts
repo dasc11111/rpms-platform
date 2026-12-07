@@ -278,3 +278,78 @@ describe("lectura gratuita del texto del PDF", () => {
     expect(distanciaDigitalizada({ x: 100, y: 100 }, { x: 400, y: 500 }, 250)).toBeCloseTo(2, 6);
   });
 });
+
+import { parsearGrillaScatter, ubicarTablasScatter, mapaDesdeGrillas, quitarLineas } from "@/lib/blindaje-isodosis-ocr";
+import grilla1 from "@/lib/__tests__/fixtures/somatom-grilla1.json";
+import grilla2 from "@/lib/__tests__/fixtures/somatom-grilla2.json";
+
+describe("OCR de la grilla 'Radiation scatter' (plano Siemens SOMATOM go)", () => {
+  const val = (r: ReturnType<typeof parsearGrillaScatter>, x: number, y: number) => r.nodos.find((n) => Math.abs(n.x - x) < 1 && Math.abs(n.y - y) < 1)?.valor;
+
+  it("vista superior: ejes en pulgadas y valores por nodo", () => {
+    const r = parsearGrillaScatter(grilla1 as never);
+    expect(r.paso).toBeCloseTo(19.7, 1);
+    expect(r.nodos.length).toBeGreaterThanOrEqual(70);
+    expect(val(r, -59.1, 78.7)).toBe(0.027);
+    expect(val(r, 0, -19.7)).toBe(0.84);
+    expect(val(r, -19.7, -19.7)).toBe(0.453);
+    expect(val(r, 59.1, -137.8)).toBe(0.013);
+  });
+
+  it("vista lateral: rótulos pegados y signos mal leídos no desplazan la grilla", () => {
+    const r = parsearGrillaScatter(grilla2 as never);
+    expect(val(r, -78.7, 59.1)).toBe(0.03);
+    expect(val(r, 137.8, 59.1)).toBe(0.015);
+    expect(val(r, -19.7, 0)).toBe(0.828);
+    expect(val(r, 19.7, 19.7)).toBe(0.418);
+  });
+
+  it("arma el mapa: distancia en metros, por mA·s, 140 kV", () => {
+    const r = parsearGrillaScatter(grilla1 as never);
+    const m = mapaDesdeGrillas([{ resultado: r, contexto: "RADIATION SCATTER INCHES MEASUREMENT IN uGy/1 mAs 140 kV 32 CM", pagina: 1 }], "");
+    expect(m.mAsReferencia).toBe(1);
+    expect(m.kvpReferencia).toBe(140);
+    expect(m.fantoma).toBe("cuerpo");
+    const p = m.puntos.find((x) => x.kermaUGy === 0.84)!;
+    expect(p.distanciaM).toBeCloseTo(0.5, 2);
+  });
+
+  it("ubica las dos grillas por sus títulos y rótulos INCHES", () => {
+    const w = (t: string, x0: number, y0: number, x1: number, y1: number) => ({ t, b: { x0, y0, x1, y1 } });
+    const pal = [
+      w("RADIATION", 2105, 225, 2303, 255), w("SCATTER", 2336, 225, 2504, 255), w("INCHES", 1981, 277, 2050, 292), w("INCHES", 2571, 989, 2640, 1004),
+      w("RADIATION", 3261, 875, 3459, 904), w("SCATTER", 3492, 875, 3660, 904), w("INCHES", 2773, 926, 2841, 941), w("INCHES", 3530, 1375, 3599, 1390),
+    ];
+    const t = ubicarTablasScatter(pal);
+    expect(t).toHaveLength(2);
+    expect(t[0]!.caja.x0).toBeLessThan(1981);
+    expect(t[0]!.caja.y1).toBeGreaterThan(1004);
+    expect(t[0]!.caja.y1).toBeLessThan(1100);
+    expect(t[1]!.caja.x0).toBeLessThan(2773);
+    expect(t[1]!.caja.y1).toBeGreaterThan(1390);
+  });
+
+  it("borra las líneas largas antes del OCR", () => {
+    const w = 60, h = 10, d = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let x = 0; x < w; x++) d[(5 * w + x) * 4] = d[(5 * w + x) * 4 + 1] = d[(5 * w + x) * 4 + 2] = 0;
+    d[(2 * w + 3) * 4] = d[(2 * w + 3) * 4 + 1] = d[(2 * w + 3) * 4 + 2] = 0;
+    quitarLineas(d, w, h, 40);
+    expect(d[(5 * w + 10) * 4]).toBe(255);
+    expect(d[(2 * w + 3) * 4]).toBe(0);
+  });
+});
+
+describe("OCR: grilla sin título legible", () => {
+  it("la ubica por sus rótulos INCHES", () => {
+    const w = (t: string, x0: number, y0: number, x1: number, y1: number) => ({ t, b: { x0, y0, x1, y1 } });
+    const pal = [
+      w("INCHES", 1981, 277, 2050, 292), w("(INCHES)", 3821, 281, 3908, 303), w("RADIATION", 3261, 874, 3459, 905), w("SCATTER", 3492, 874, 3660, 905),
+      w("INCHES", 2772, 926, 2841, 941), w("INCHES", 2571, 989, 2640, 1004), w("INCHES", 3530, 1375, 3599, 1390),
+    ];
+    const t = ubicarTablasScatter(pal);
+    expect(t).toHaveLength(2);
+    const sinTitulo = t.find((x) => x.caja.x0 < 1981)!;
+    expect(sinTitulo.caja.y1).toBeGreaterThan(1004);
+    expect(sinTitulo.caja.x1).toBeGreaterThan(2640);
+  });
+});
