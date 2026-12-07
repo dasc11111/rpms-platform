@@ -226,3 +226,10 @@ describe("medicina nuclear I-131 (laboratorio y desechos)", () => {
     expect(calcularCargaMn(d)).toBeNull();
   });
 });
+
+describe("selección de páginas por título de sección", () => {
+  it("prioriza la sección 'Radiation scatter' frente a páginas con muchas unidades", () => {
+    const textos = ["Dose report µGy mGy µSv uGy kerma mGy/", "4.3 Radiation scatter (head phantom)", "Specifications"];
+    expect(elegirPaginas(textos, 1)).toEqual([1]);
+  });
+});

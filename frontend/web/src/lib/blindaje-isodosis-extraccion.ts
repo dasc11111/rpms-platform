@@ -34,7 +34,7 @@ export interface MapaExtraido {
   avisos: string[];
 }
 
-export const PROMPT_EXTRACCION_ISODOSIS = `Eres un fisico medico. Recibes paginas del manual de un tomografo computado que contienen el mapa de radiacion dispersa (isodosis, "scatter", "stray radiation"), su texto y la tecnica de referencia.
+export const PROMPT_EXTRACCION_ISODOSIS = `Eres un fisico medico. Recibes paginas del manual de un tomografo computado que contienen el mapa de radiacion dispersa (en manuales de fabricantes suele estar en la seccion "Radiation scatter"; tambien "Scatter radiation", "isodose", "stray radiation"), su texto y la tecnica de referencia.
 Extrae SOLO lo que se lee en el documento; no inventes valores. Si un dato no aparece, usa null.
 Para cada curva o valor de isodosis, da la distancia al isocentro en metros y el valor del kerma (o dosis) disperso. Si el mapa es un diagrama con curvas, entrega para cada curva la distancia a la que cruza el eje lateral (perpendicular a la mesa) y, si se ve, la distancia en el eje de la mesa; un punto por cruce, con direccion "lateral" o "eje de la mesa" (o el angulo si el mapa lo indica).
 Convierte cada valor a microgray (uGy): 1 mGy = 1000 uGy; 1 mR = 8,77 uGy de kerma en aire; 1 uSv ~ 1 uGy; 1 mrem ~ 10 uGy. Guarda el valor original en "original".
@@ -102,7 +102,11 @@ const CLAVES = /isodos|isodose|scatter|stray|dispers|radiaci[oó]n\s+(dispersa|d
  * primeras si el PDF no tiene texto (escaneado).
  */
 export function elegirPaginas(textos: string[], max = 5): number[] {
-  const con = textos.map((t, i) => ({ i, n: (t.match(new RegExp(CLAVES, "gi")) || []).length })).filter((x) => x.n > 0);
+  // Los títulos de sección del mapa ("Radiation scatter", "Scatter radiation", "Isodose") pesan mucho más que una mención suelta.
+  const TITULOS = /radiation\s+scatter|scatter(ed)?\s+radiation|stray\s+radiation|isodos[ei]s?|radiaci[oó]n\s+dispersa/gi;
+  const con = textos
+    .map((t, i) => ({ i, n: (t.match(new RegExp(CLAVES, "gi")) || []).length + 10 * (t.match(TITULOS) || []).length }))
+    .filter((x) => x.n > 0);
   con.sort((a, b) => b.n - a.n || a.i - b.i);
   const elegidas = con.slice(0, max).map((x) => x.i).sort((a, b) => a - b);
   if (elegidas.length) return elegidas;
