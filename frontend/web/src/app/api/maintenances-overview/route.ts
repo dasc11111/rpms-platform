@@ -27,7 +27,9 @@ export async function GET(request: Request) {
     )
   `;
 
-  // Columnas de frecuencia que no existen en instalaciones creadas con /api/init
+  // Columnas que no existen en instalaciones creadas con /api/init
+  await sql`ALTER TABLE instrument_maintenances ADD COLUMN IF NOT EXISTS next_maintenance_date DATE`;
+  await sql`ALTER TABLE instrument_maintenances ADD COLUMN IF NOT EXISTS created_by TEXT DEFAULT 'Sistema'`;
   await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS requires_calibration BOOLEAN DEFAULT false`;
   await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS calibration_frequency_months INTEGER`;
   await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS maintenance_frequency_months INTEGER`;
