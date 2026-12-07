@@ -5,6 +5,8 @@ import { ensureBlindajeLinacDesignsTable, getBlindajeLinacDesign, listBlindajeLi
 export const dynamic = "force-dynamic";
 
 const ESTADOS = new Set(["borrador", "en_revision", "aprobado"]);
+const MODALIDADES = new Set(["linac", "rx", "mn", "braqui"]);
+const NOMBRE_POR_MODALIDAD: Record<string, string> = { linac: "Nuevo búnker LINAC", rx: "Nueva sala de rayos X", mn: "Nueva sala PET/CT", braqui: "Nueva sala de braquiterapia" };
 
 function texto(v: unknown, max = 300): string | null {
   if (typeof v !== "string") return null;
@@ -32,11 +34,12 @@ export async function POST(request: NextRequest) {
   try {
     await ensureBlindajeLinacDesignsTable();
     const body = await request.json().catch(() => ({}));
-    const name = texto(body.name) || "Nuevo búnker LINAC";
+    const modality = typeof body.modality === "string" && MODALIDADES.has(body.modality) ? body.modality : "linac";
+    const name = texto(body.name) || NOMBRE_POR_MODALIDAD[modality]!;
     const data = body.data && typeof body.data === "object" ? body.data : {};
     const { rows } = await sql`
-      INSERT INTO blindaje_linac_designs (project_id, name, energy_mv, data, created_by, updated_by)
-      VALUES (${Number(body.project_id) || null}, ${name}, ${texto(body.energy_mv, 10)}, ${JSON.stringify(data)}::jsonb,
+      INSERT INTO blindaje_linac_designs (project_id, name, modality, energy_mv, data, created_by, updated_by)
+      VALUES (${Number(body.project_id) || null}, ${name}, ${modality}, ${texto(body.energy_mv, 10)}, ${JSON.stringify(data)}::jsonb,
               ${texto(body.user_name)}, ${texto(body.user_name)})
       RETURNING *
     `;

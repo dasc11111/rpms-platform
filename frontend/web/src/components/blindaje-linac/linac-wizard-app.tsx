@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { clsx } from "clsx";
 import { Button, Card, CardContent } from "@/components/ui";
-import { calcularDiseno, disenoVacio, esAltaEnergia, normalizarDiseno, type DisenoLinac, type ResultadoDiseno } from "@/lib/blindaje-linac-wizard";
+import { calcularDiseno, esAltaEnergia, normalizarDiseno, type DisenoLinac, type ResultadoDiseno } from "@/lib/blindaje-linac-wizard";
 import dynamic from "next/dynamic";
 import { PlanoBunker } from "./plano-bunker";
 
@@ -14,15 +13,6 @@ const Bunker3D = dynamic(() => import("./bunker-3d").then((m) => m.Bunker3D), {
 });
 import { PasoCarga, PasoColindancias, PasoLaberinto, PasoLevantamiento, PasoPrimaria, PasoRegistro, PasoSecundaria } from "./pasos";
 import { exportarExcel, exportarPdf } from "./exportar";
-
-interface FilaDiseno {
-  id: number;
-  name: string;
-  energy_mv: string | null;
-  status: string;
-  current_step: number;
-  updated_at: string;
-}
 
 const PASOS = [
   { n: 1, titulo: "Carga de trabajo" },
@@ -49,73 +39,29 @@ function pasoCompleto(n: number, d: DisenoLinac, r: ResultadoDiseno): boolean {
   }
 }
 
-export function LinacWizardApp() {
-  const [lista, setLista] = React.useState<FilaDiseno[] | null>(null);
-  const [errorLista, setErrorLista] = React.useState<string | null>(null);
-  const [actualId, setActualId] = React.useState<number | null>(null);
+export function LinacWizardApp({ disenoId, onVolver }: { disenoId: number; onVolver: () => void }) {
+  const [actualId] = React.useState<number>(disenoId);
   const [diseno, setDiseno] = React.useState<DisenoLinac | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
   const [estado, setEstado] = React.useState("borrador");
   const [paso, setPaso] = React.useState(1);
   const [guardado, setGuardado] = React.useState<"guardado" | "pendiente" | "guardando" | "error">("guardado");
   const [exportando, setExportando] = React.useState(false);
-  const [creando, setCreando] = React.useState(false);
   const sucio = React.useRef(false);
 
-  const cargarLista = React.useCallback(() => {
-    fetch("/api/blindaje/linac-designs")
+  React.useEffect(() => {
+    fetch(`/api/blindaje/linac-designs?id=${disenoId}`)
       .then((r) => r.json())
       .then((j) => {
         if (!j.ok) throw new Error(j.error);
-        setLista(j.designs);
-        setErrorLista(null);
+        const d = normalizarDiseno(j.design.data);
+        if (!d.general.nombre) d.general.nombre = j.design.name;
+        setDiseno(d);
+        setEstado(j.design.status || "borrador");
+        setPaso(j.design.current_step || 1);
       })
-      .catch((e) => setErrorLista(e?.message || "No se pudieron cargar los diseños."));
-  }, []);
-
-  React.useEffect(() => { cargarLista(); }, [cargarLista]);
-
-  const abrir = async (id: number) => {
-    const j = await fetch(`/api/blindaje/linac-designs?id=${id}`).then((r) => r.json());
-    if (!j.ok) { setErrorLista(j.error); return; }
-    const d = normalizarDiseno(j.design.data);
-    if (!d.general.nombre) d.general.nombre = j.design.name;
-    setDiseno(d);
-    setEstado(j.design.status || "borrador");
-    setPaso(j.design.current_step || 1);
-    setActualId(id);
-    sucio.current = false;
-    setGuardado("guardado");
-  };
-
-  const crear = async () => {
-    setCreando(true);
-    const d = disenoVacio();
-    d.general.nombre = "Nuevo búnker LINAC";
-    try {
-      const j = await fetch("/api/blindaje/linac-designs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: d.general.nombre, energy_mv: d.general.energiaMV, data: d }),
-      }).then((r) => r.json());
-      if (!j.ok) throw new Error(j.error);
-      setDiseno(d);
-      setEstado("borrador");
-      setPaso(1);
-      setActualId(j.design.id);
-      sucio.current = false;
-      setGuardado("guardado");
-    } catch (e) {
-      setErrorLista((e as Error)?.message || "No se pudo crear el diseño.");
-    } finally {
-      setCreando(false);
-    }
-  };
-
-  const eliminar = async (id: number, nombre: string) => {
-    if (!window.confirm(`¿Eliminar el diseño «${nombre}»? Esta acción no se puede deshacer.`)) return;
-    await fetch(`/api/blindaje/linac-designs?id=${id}`, { method: "DELETE" });
-    cargarLista();
-  };
+      .catch((e) => setError(e?.message || "No se pudo abrir el diseño."));
+  }, [disenoId]);
 
   const actualizar = React.useCallback((fn: (d: DisenoLinac) => DisenoLinac) => {
     setDiseno((d) => (d ? fn(d) : d));
@@ -153,45 +99,12 @@ export function LinacWizardApp() {
 
   const resultado = React.useMemo(() => (diseno ? calcularDiseno(diseno) : null), [diseno]);
 
-  // ---------------------------------------------------------------- Lista
-  if (!diseno || !resultado || actualId === null) {
+  if (!diseno || !resultado) {
     return (
       <div className="space-y-5">
         <Encabezado />
-        <Card>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">Diseños de búnker</h2>
-              <Button onClick={crear} loading={creando}>+ Nuevo diseño de búnker</Button>
-            </div>
-            {errorLista && <p className="text-sm text-danger">{errorLista}</p>}
-            {lista === null && !errorLista && <p className="text-sm text-muted-foreground">Cargando…</p>}
-            {lista && lista.length === 0 && (
-              <p className="text-sm text-muted-foreground">Aún no hay diseños. Cree uno para comenzar el recorrido de 7 pasos.</p>
-            )}
-            {lista && lista.length > 0 && (
-              <div className="divide-y divide-border rounded-md border border-border">
-                {lista.map((f) => (
-                  <div key={f.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                    <button type="button" className="text-left" onClick={() => abrir(f.id)}>
-                      <div className="font-medium hover:underline">{f.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {f.energy_mv ? `${f.energy_mv} MV · ` : ""}Paso {f.current_step} de 7 · {ESTADOS[f.status] || f.status} · actualizado {new Date(f.updated_at).toLocaleString("es-CL")}
-                      </div>
-                    </button>
-                    <div className="flex gap-2">
-                      <Button size="sm" variant="outline" onClick={() => abrir(f.id)}>Abrir</Button>
-                      <Button size="sm" variant="ghost" onClick={() => eliminar(f.id, f.name)}>Eliminar</Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        <p className="text-xs text-muted-foreground">
-          ¿Necesita blindaje de rayos X diagnóstico, medicina nuclear o braquiterapia? Use el <Link className="underline" href="/blindaje/avanzado">módulo avanzado de blindaje</Link>.
-        </p>
+        <Button variant="ghost" size="sm" onClick={onVolver}>‹ Mis diseños</Button>
+        <p className={clsx("text-sm", error ? "text-danger" : "text-muted-foreground")}>{error || "Cargando diseño…"}</p>
       </div>
     );
   }
@@ -205,7 +118,7 @@ export function LinacWizardApp() {
       <Encabezado />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => { setDiseno(null); setActualId(null); cargarLista(); }}>‹ Mis diseños</Button>
+          <Button variant="ghost" size="sm" onClick={onVolver}>‹ Mis diseños</Button>
           <span className="font-semibold">{diseno.general.nombre || "Sin nombre"}</span>
           <span className="text-xs text-muted-foreground">· {diseno.general.energiaMV} MV</span>
         </div>

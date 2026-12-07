@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 
-// Disenos del asistente de bunker LINAC (7 pasos). Cada diseno se guarda como
+// Disenos de los asistentes guiados de blindaje (bunker LINAC, sala de rayos X
+// y medicina nuclear PET). Cada diseno se guarda como
 // un documento JSON (ver DisenoLinac en blindaje-linac-wizard.ts), opcionalmente
 // asociado a un proyecto de blindaje existente.
 
@@ -23,13 +24,15 @@ export async function ensureBlindajeLinacDesignsTable() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `;
+  // Tipo de instalacion: linac (bunker), rx (sala de rayos X) o mn (medicina nuclear PET) o braqui (braquiterapia).
+  await sql`ALTER TABLE blindaje_linac_designs ADD COLUMN IF NOT EXISTS modality TEXT NOT NULL DEFAULT 'linac'`;
   ensured = true;
 }
 
 export async function listBlindajeLinacDesigns() {
   await ensureBlindajeLinacDesignsTable();
   const { rows } = await sql`
-    SELECT id, project_id, name, energy_mv, status, current_step, created_by, updated_by, created_at, updated_at
+    SELECT id, project_id, name, modality, energy_mv, status, current_step, created_by, updated_by, created_at, updated_at
     FROM blindaje_linac_designs
     ORDER BY updated_at DESC
   `;
