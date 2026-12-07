@@ -5,7 +5,13 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { Button, Card, CardContent } from "@/components/ui";
 import { calcularDiseno, disenoVacio, esAltaEnergia, normalizarDiseno, type DisenoLinac, type ResultadoDiseno } from "@/lib/blindaje-linac-wizard";
+import dynamic from "next/dynamic";
 import { PlanoBunker } from "./plano-bunker";
+
+const Bunker3D = dynamic(() => import("./bunker-3d").then((m) => m.Bunker3D), {
+  ssr: false,
+  loading: () => <div className="flex h-[420px] items-center justify-center text-sm text-muted-foreground">Cargando vista 3D…</div>,
+});
 import { PasoCarga, PasoColindancias, PasoLaberinto, PasoLevantamiento, PasoPrimaria, PasoRegistro, PasoSecundaria } from "./pasos";
 import { exportarExcel, exportarPdf } from "./exportar";
 
@@ -243,8 +249,7 @@ export function LinacWizardApp() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Card className="h-fit">
           <CardContent>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Búnker (vista superior)</h3>
-            <PlanoBunker diseno={diseno} resultado={resultado} />
+            <VistaBunker diseno={diseno} resultado={resultado} />
           </CardContent>
         </Card>
         <Card>
@@ -285,5 +290,62 @@ function Encabezado() {
         dimensione el laberinto y la puerta, y verifique la sala terminada con el levantamiento radiométrico. El plano se actualiza a medida que avanza.
       </p>
     </header>
+  );
+}
+
+function VistaBunker({ diseno, resultado }: { diseno: DisenoLinac; resultado: ResultadoDiseno }) {
+  const [modo, setModo] = React.useState<"3d" | "2d">("3d");
+  const [techo, setTecho] = React.useState(true);
+  const [reinicio, setReinicio] = React.useState(0);
+  const [sinWebGL, setSinWebGL] = React.useState(false);
+  const es3d = modo === "3d" && !sinWebGL;
+  const boton = (activo: boolean) =>
+    clsx("rounded-md px-2.5 py-1 text-xs font-medium", activo ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted");
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Búnker {es3d ? "(3D, arrastre para girar)" : "(vista superior)"}</h3>
+        <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
+          <button type="button" className={boton(es3d)} onClick={() => setModo("3d")} disabled={sinWebGL}>3D</button>
+          <button type="button" className={boton(!es3d)} onClick={() => setModo("2d")}>Plano 2D</button>
+        </div>
+      </div>
+      {es3d ? (
+        <>
+          <Bunker3D diseno={diseno} resultado={resultado} mostrarTecho={techo} reinicio={reinicio} onSinWebGL={() => setSinWebGL(true)} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <Muestra color="#d97706" texto="Franja primaria" />
+              <Muestra color="#94a3b8" texto="Muro secundario" />
+              <Muestra color="#475569" texto="Sin calcular" />
+              <Muestra color="#7c3aed" texto="Laberinto" />
+              <Muestra color="#ef4444" texto="Puerta" />
+              <Muestra color="#f59e0b" texto="Plano de giro del haz" />
+            </div>
+            <div className="flex gap-1">
+              <Button size="sm" variant="ghost" onClick={() => setTecho((t) => !t)}>{techo ? "Ocultar techo" : "Mostrar techo"}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setReinicio((n) => n + 1)}>Restablecer vista</Button>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Esquema: interior fijo de 7 × 7 × 3,4 m; el espesor de cada muro, franja, techo y piso es el calculado. Arrastre para girar, rueda para acercar, clic derecho para desplazar.
+          </p>
+        </>
+      ) : (
+        <>
+          {sinWebGL && <p className="text-xs text-warning">Este navegador no permite la vista 3D; se muestra el plano.</p>}
+          <PlanoBunker diseno={diseno} resultado={resultado} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Muestra({ color, texto }: { color: string; texto: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: color }} />
+      {texto}
+    </span>
   );
 }
