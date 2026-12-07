@@ -1,7 +1,7 @@
-import { BlindajeApp } from "@/components/blindaje/blindaje-app";
+import { BlindajeInicio } from "@/components/blindaje-sala/blindaje-inicio";
 
 export const dynamic = "force-dynamic";
 
 export default function BlindajePage() {
-  return <BlindajeApp />;
+  return <BlindajeInicio />;
 }

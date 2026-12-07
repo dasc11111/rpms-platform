@@ -213,7 +213,7 @@ const REPORT_TYPES = [
     format: "PDF",
     regulation: "DS 133/1984 · NCRP 147 · NCRP 151 · AAPM TG-108",
     exportType: undefined,
-    pageHref: "/blindaje",
+    pageHref: "/blindaje/avanzado",
   },
   {
     id: "linac",
