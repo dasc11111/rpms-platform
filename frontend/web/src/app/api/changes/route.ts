@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 
 // §65 — Gestión de Cambios al Programa de Protección Radiológica
 // CCHEN NS-06.0 — Evaluación radiológica previa a cambios en instalaciones o procesos
@@ -41,7 +41,7 @@ async function ensureTable() {
   `;
 
   const count = await sql`SELECT COUNT(*) FROM program_changes`;
-  if (parseInt(count[0]?.count ?? "0") === 0) {
+  if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
     const today = new Date();
     const sub = (n:number) => { const d=new Date(today); d.setDate(d.getDate()-n); return d.toISOString().split("T")[0]; };
     const add = (n:number) => { const d=new Date(today); d.setDate(d.getDate()+n); return d.toISOString().split("T")[0]; };

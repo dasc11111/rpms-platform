@@ -123,3 +123,13 @@ tag.unsafe = (text, params) => run(text, params);
 tag.query = (text, params) => run(text, params);
 
 export const sql = tag;
+
+/**
+ * Datos de ejemplo: varias rutas insertan registros ficticios cuando una tabla
+ * está vacía. En producción eso mezcla datos inventados con los reales, así que
+ * solo se cargan si la variable de entorno RPMS_SEED_DEMO vale "1".
+ */
+export const SEED_DEMO = process.env.RPMS_SEED_DEMO === "1";
+
+/** Atajo usado por las rutas de documentos de equipos. */
+export const query = <R extends Row = Row>(text: string, params?: unknown[]) => run<R>(text, params);

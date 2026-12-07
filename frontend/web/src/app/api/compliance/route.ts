@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 import { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +54,7 @@ async function ensureTables() {
 // ── seed ───────────────────────────────────────────────────────────────────
 async function seedIfEmpty() {
   const count = await sql`SELECT COUNT(*) FROM compliance_requirements`;
-  if (Number(count[0].count) > 0) return;
+  if (!SEED_DEMO || Number(count[0].count) > 0) return;
 
   const year = new Date().getFullYear();
   // Pre-build date strings as JS values so they become proper SQL parameters

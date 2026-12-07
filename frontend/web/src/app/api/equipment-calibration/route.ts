@@ -1,5 +1,5 @@
 export const dynamic = "force-dynamic";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 async function safeQuery<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
@@ -57,7 +57,7 @@ async function initTables() {
   `;
 
   const count = await sql`SELECT COUNT(*) FROM calibration_equipment`;
-  if (parseInt(count[0].count) > 0) return;
+  if (!SEED_DEMO || parseInt(count[0].count) > 0) return;
 
   const today = new Date();
   const dateStr = (d: Date) => d.toISOString().split("T")[0];

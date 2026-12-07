@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 
 // §64 — Exámenes Médicos Ocupacionales POE
 // DS 594/1999 Arts. 68–71 — control médico a trabajadores ocupacionalmente expuestos
@@ -33,7 +33,7 @@ async function ensureTable() {
   `;
 
   const count = await sql`SELECT COUNT(*) FROM medical_exams`;
-  if (parseInt(count[0]?.count ?? "0") === 0) {
+  if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
     const today = new Date();
     const addDays = (d: Date, n: number) => { const r = new Date(d); r.setDate(r.getDate()+n); return r.toISOString().split("T")[0]; };
     const subDays = (d: Date, n: number) => addDays(d, -n);

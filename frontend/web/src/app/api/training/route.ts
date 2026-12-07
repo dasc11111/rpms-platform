@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 
 // §53 — Capacitación y Competencias en Protección Radiológica
 // DS 3/1985 Art. 25 — IAEA GSG-7 — Capacitación anual obligatoria
@@ -57,7 +57,7 @@ async function ensureTable() {
   `;
 
   const count = await sql`SELECT COUNT(*) FROM training_sessions`;
-  if (parseInt(count[0]?.count ?? "0") === 0) {
+  if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
     await sql`
       INSERT INTO training_sessions (session_code, title, category, modality, trainer, trainer_entity, scope, objectives, content_summary, session_date, duration_hours, location, max_capacity, attendees_count, pass_score, status, certification, cert_valid_months, references_norm)
       VALUES

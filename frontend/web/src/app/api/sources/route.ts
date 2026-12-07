@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +55,7 @@ async function ensureTables() {
   `;
 
   const count = await sql`SELECT COUNT(*) FROM radioactive_sources`;
-  if (parseInt((count as any)[0].count) === 0) {
+  if (SEED_DEMO && parseInt((count as any)[0].count) === 0) {
     // Seed: typical nuclear medicine sources
     const now = new Date();
     const ref1 = new Date(now);
