@@ -233,3 +233,48 @@ describe("selección de páginas por título de sección", () => {
     expect(elegirPaginas(textos, 1)).toEqual([1]);
   });
 });
+
+import { extraerMapaDesdeTexto, valoresDosis, distanciaDigitalizada, type TextoPdf } from "@/lib/blindaje-isodosis-extraccion";
+
+describe("lectura gratuita del texto del PDF", () => {
+  const t = (str: string, x: number, y: number, pagina = 3): TextoPdf => ({ str, x, y, pagina });
+
+  it("convierte unidades de dosis a µGy", () => {
+    expect(valoresDosis("0,5 mR/scan")[0]!.valorUGy).toBeCloseTo(4.385, 3);
+    expect(valoresDosis("2.4 µGy")[0]!.valorUGy).toBeCloseTo(2.4, 6);
+    expect(valoresDosis("0.01 mGy")[0]!.valorUGy).toBeCloseTo(10, 6);
+  });
+
+  it("lee renglones distancia + dosis y la técnica de referencia", () => {
+    const items = [
+      t("Radiation scatter", 50, 700), t("Body phantom, 120 kV, 100 mAs, CTDIvol 8.5 mGy", 50, 680),
+      t("1 m", 50, 600), t("9.5 µGy", 150, 600),
+      t("2 m", 50, 580), t("2.4 µGy", 150, 580),
+      t("Otro", 50, 500, 4), t("3 m", 50, 480, 4), t("99 µGy", 150, 480, 4),
+    ];
+    const { mapa } = extraerMapaDesdeTexto(items, [3]);
+    expect(mapa.puntos.map((p) => [p.distanciaM, p.kermaUGy])).toEqual([[1, 9.5], [2, 2.4]]);
+    expect(mapa.kvpReferencia).toBe(120);
+    expect(mapa.mAsReferencia).toBe(100);
+    expect(mapa.ctdiVolMGy).toBe(8.5);
+    expect(mapa.fantoma).toBe("cuerpo");
+  });
+
+  it("lee una tabla con encabezado de distancia en cm", () => {
+    const items = [t("Distance (cm)", 50, 600), t("Air kerma (µGy)", 200, 600), t("100", 50, 580), t("6.1", 200, 580), t("200", 50, 560), t("1.5", 200, 560)];
+    const { mapa } = extraerMapaDesdeTexto(items, [3]);
+    expect(mapa.puntos.map((p) => [p.distanciaM, p.kermaUGy])).toEqual([[1, 6.1], [2, 1.5]]);
+  });
+
+  it("en un dibujo entrega los rótulos de las curvas para el digitalizador", () => {
+    const items = [t("Radiation scatter", 50, 700), t("10 µGy", 300, 400), t("2 µGy", 380, 420), t("0.5 µGy", 450, 440)];
+    const { mapa, etiquetas } = extraerMapaDesdeTexto(items, [3]);
+    expect(mapa.puntos).toHaveLength(0);
+    expect(etiquetas.map((e) => e.kermaUGy)).toEqual([10, 2, 0.5]);
+    expect(mapa.avisos.join(" ")).toMatch(/digitalizador/);
+  });
+
+  it("digitalizador: distancia por escala", () => {
+    expect(distanciaDigitalizada({ x: 100, y: 100 }, { x: 400, y: 500 }, 250)).toBeCloseTo(2, 6);
+  });
+});
