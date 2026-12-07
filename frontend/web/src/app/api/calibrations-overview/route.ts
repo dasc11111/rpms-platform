@@ -43,6 +43,11 @@ export async function GET(request: Request) {
     )
   `;
 
+  // Columnas de frecuencia que no existen en instalaciones creadas con /api/init
+  await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS requires_calibration BOOLEAN DEFAULT false`;
+  await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS calibration_frequency_months INTEGER`;
+  await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS maintenance_frequency_months INTEGER`;
+
   // Per-instrument: latest calibration + upcoming expiry
   const { rows: instruments } = await sql`
     SELECT
@@ -65,7 +70,9 @@ export async function GET(request: Request) {
        WHERE c.instrument_id = i.id ORDER BY c.calibration_date DESC, c.id DESC LIMIT 1) AS calibration_company,
       (SELECT COUNT(*) FROM calibrations c WHERE c.instrument_id = i.id)::int AS total_calibrations
     FROM instruments i
-    WHERE i.requires_calibration = true OR i.calibration_frequency_months IS NOT NULL
+    WHERE i.requires_calibration = true
+       OR i.calibration_frequency_months IS NOT NULL
+       OR EXISTS (SELECT 1 FROM calibrations c WHERE c.instrument_id = i.id)
     ORDER BY i.service, i.name
   `;
 

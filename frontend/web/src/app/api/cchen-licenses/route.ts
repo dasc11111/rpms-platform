@@ -2,7 +2,7 @@
 // DS 3/1985 Arts. 7-14 · CCHEN NS-05.0 §3 · Reglamento de Licencias CCHEN
 // Control de vencimientos, renovaciones, alertas anticipadas
 
-import { sql } from "@vercel/postgres";
+import { sql } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 async function ensureTable() {

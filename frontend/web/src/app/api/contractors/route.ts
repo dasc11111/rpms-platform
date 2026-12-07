@@ -2,7 +2,7 @@
 // DS 3/1985 Arts. 20-23 · CCHEN NS-05.0 §7.4 · IAEA GSR Part 3 Req. 24
 // Registros de ingreso, dosis acumuladas, coordinación entre empleadores
 
-import { sql } from "@vercel/postgres";
+import { sql } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 async function ensureTable() {
