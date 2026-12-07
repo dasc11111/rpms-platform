@@ -39,6 +39,7 @@ import {
 import { RADIONUCLIDOS_PET } from "@/lib/blindaje-calc-engine";
 import { TABLA_4_5_KERMA_PRIMARIO_NO_BLINDADO, TABLA_4_7_KERMA_SECUNDARIO_NO_BLINDADO } from "@/lib/ncrp147-diagnostic-calc-engine";
 import { CampoNumero, CampoSelect, CampoTexto, Casilla, Formula, Nota, QueHacer, Resultado } from "../blindaje-linac/campos";
+import { LectorIsodosisPdf } from "./lector-isodosis-pdf";
 
 export type ActualizarSala = (fn: (d: DisenoSala) => DisenoSala) => void;
 
@@ -267,8 +268,19 @@ function CargaTc({ diseno, actualizar, resultado }: PasoSalaProps) {
           <Formula>K_sec(barrera) = valor del mapa × (mAs sitio / mAs referencia) × rotaciones por examen × N × (1 + f_contraste)</Formula>
           <p className="text-sm">
             Copie del mapa de isodosis del fabricante el kerma disperso por rotación a distintas distancias del isocentro, con la técnica de referencia del mapa.
-            En el paso 4 puede ingresar el valor leído en la posición exacta de cada barrera; si no lo hace, se usa el punto del mapa más cercano corregido por inverso del cuadrado.
+            Puede subir el PDF para que el sistema lea los valores, o ingresarlos a mano. En el paso 4 puede ingresar el valor leído en la posición exacta de cada barrera; si no lo hace, cada punto del mapa se lleva a la distancia de la barrera con el inverso del cuadrado y se usa el valor más alto.
           </p>
+          <LectorIsodosisPdf tc={tc} onAplicar={(c) => setIso(c)} />
+          {tc.isodosis.fuente && (
+            <Resultado estado="info">
+              Puntos leídos de «{tc.isodosis.fuente.archivo}» el {tc.isodosis.fuente.fecha}
+              {tc.isodosis.fuente.equipo ? ` (${tc.isodosis.fuente.equipo})` : ""}
+              {tc.isodosis.fuente.unidadOriginal ? ` · unidad original: ${tc.isodosis.fuente.unidadOriginal}` : ""}
+              {tc.isodosis.fuente.baseValor ? `, ${tc.isodosis.fuente.baseValor}` : ""}
+              {tc.isodosis.fuente.kvpReferencia ? ` · ${tc.isodosis.fuente.kvpReferencia} kV` : ""}.
+              {" "}Si los edita, la tabla de abajo es la que manda.
+            </Resultado>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             <CampoNumero etiqueta="mA·s por rotación del mapa (referencia)" valor={tc.isodosis.mAsReferencia} onCambio={(v) => setIso({ mAsReferencia: v })} />
             <CampoNumero etiqueta="mA·s por rotación de su protocolo" valor={tc.isodosis.mAsSitio} onCambio={(v) => setIso({ mAsSitio: v })} />

@@ -136,7 +136,21 @@ export interface DatosTc {
     rotacionesPorExamen: number | null;
     examenesSemana: number | null;
     fraccionContraste: number | null;
+    /** Datos del PDF del fabricante del que se leyo el mapa, si se uso la lectura automatica. */
+    fuente?: FuenteIsodosis | null;
   };
+}
+
+export interface FuenteIsodosis {
+  archivo: string;
+  equipo: string;
+  kvpReferencia: number | null;
+  unidadOriginal: string;
+  baseValor: string;
+  ctdiVolMGy: number | null;
+  dlpMGyCm: number | null;
+  avisos: string[];
+  fecha: string;
 }
 
 export function protocoloTcVacio(nombre = "Cabeza", region: RegionTc = "cabeza", dlp: number | null = 1200): ProtocoloTc {
@@ -512,17 +526,22 @@ export function calcularCargaTc(d: DisenoSala): ResultadoCargaTc | null {
 
 /**
  * Valor del mapa de isodosis en la posicion de la barrera (uGy/rotacion): el
- * leido por el usuario o, si falta, el punto del mapa mas cercano en distancia
- * llevado a la distancia de la barrera con el inverso del cuadrado.
+ * leido por el usuario o, si falta, la estimacion mas alta entre los puntos del
+ * mapa llevados a la distancia de la barrera con el inverso del cuadrado
+ * (conservador cuando el mapa trae puntos en varias direcciones).
  */
 export function valorIsodosisBarrera(b: BarreraSala, puntos: PuntoIsodosis[]): { valor: number; origen: string } | null {
   if (positivo(b.isodosisUGy)) return { valor: b.isodosisUGy, origen: "leído en el mapa para esta barrera" };
   if (!positivo(b.distanciaM)) return null;
-  const validos = puntos.filter((p) => positivo(p.distanciaM) && positivo(p.kermaUGy));
-  if (validos.length === 0) return null;
-  const ref = validos.reduce((a, p) => (Math.abs((p.distanciaM as number) - b.distanciaM!) < Math.abs((a.distanciaM as number) - b.distanciaM!) ? p : a));
-  const dr = ref.distanciaM as number;
-  return { valor: (ref.kermaUGy as number) * (dr / b.distanciaM) ** 2, origen: `punto del mapa a ${dr} m corregido por inverso del cuadrado` };
+  const d = b.distanciaM;
+  let mejor: { valor: number; dr: number } | null = null;
+  for (const p of puntos) {
+    if (!positivo(p.distanciaM) || !positivo(p.kermaUGy)) continue;
+    const v = p.kermaUGy * (p.distanciaM / d) ** 2;
+    if (!mejor || v > mejor.valor) mejor = { valor: v, dr: p.distanciaM };
+  }
+  if (!mejor) return null;
+  return { valor: mejor.valor, origen: `punto del mapa a ${mejor.dr} m corregido por inverso del cuadrado (el más alto de los puntos)` };
 }
 
 function calcularBarreraTc(b: BarreraSala, d: DisenoSala, carga: ResultadoCargaTc | null): ResultadoBarreraRx | null {

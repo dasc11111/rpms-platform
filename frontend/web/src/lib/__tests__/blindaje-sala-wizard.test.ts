@@ -158,3 +158,34 @@ describe("braquiterapia (IAEA SRS 47 sección 8.5)", () => {
     expect(r.espesorMm!).toBeLessThan(680);
   });
 });
+
+import { normalizarMapaExtraido, elegirPaginas } from "@/lib/blindaje-isodosis-extraccion";
+
+describe("lectura del mapa de isodosis desde PDF", () => {
+  it("valida y ordena el JSON del lector, descartando puntos inválidos", () => {
+    const r = normalizarMapaExtraido('Aquí está:\n{"equipo":"TC 64","kvpReferencia":"120","mAsReferencia":100,"fantoma":"cuerpo","unidadOriginal":"uGy/rot","baseValor":"por rotación","puntos":[{"distanciaM":2,"kermaUGy":"2,4","direccion":"lateral","original":"2.4"},{"distanciaM":1,"kermaUGy":9.5},{"distanciaM":-1,"kermaUGy":3},{"distanciaM":3}],"avisos":["curva aproximada"]}');
+    expect(r.kvpReferencia).toBe(120);
+    expect(r.puntos.map((p) => p.distanciaM)).toEqual([1, 2]);
+    expect(r.puntos[1]!.kermaUGy).toBeCloseTo(2.4, 6);
+    expect(r.avisos).toContain("curva aproximada");
+  });
+
+  it("falla con un mensaje claro si no hay JSON", () => {
+    expect(() => normalizarMapaExtraido("no encontré nada")).toThrow();
+  });
+
+  it("elige las páginas que mencionan el mapa o las primeras si no hay texto", () => {
+    expect(elegirPaginas(["índice", "Scatter radiation isodose map µGy", "garantía"])).toEqual([1]);
+    expect(elegirPaginas(["", "", ""], 2)).toEqual([0, 1]);
+  });
+
+  it("usa la estimación más alta entre los puntos del mapa", () => {
+    const d = disenoSalaVacio("rx");
+    d.rx.tipoSala = "tc";
+    d.rx.tc.metodo = "isodosis";
+    d.rx.tc.isodosis = { puntos: [{ id: "a", distanciaM: 1, kermaUGy: 10 }, { id: "b", distanciaM: 2, kermaUGy: 4 }], mAsReferencia: 100, mAsSitio: 100, rotacionesPorExamen: 1, examenesSemana: 1000, fraccionContraste: 0 };
+    const r = calcularBarreraRx({ ...barreraSalaVacia("rx", "norte"), factorT: 1, distanciaM: 4 }, d)!;
+    // punto b: 4 × (2/4)² = 1 uGy; punto a: 10 × (1/4)² = 0,625 → 1 uGy × 1000 = 1 mGy
+    expect(r.secundaria.kermaSinBlindajeMGy).toBeCloseTo(1, 6);
+  });
+});
