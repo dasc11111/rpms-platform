@@ -2,7 +2,7 @@
 // DS 3/1985 Arts. 55-57 · CCHEN NS-05.0 §11 · IAEA GSR Part 3 Req. 31
 // Planificación, hallazgos, acciones correctivas, seguimiento
 
-import { sql } from "@vercel/postgres";
+import { sql } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 async function ensureTable() {

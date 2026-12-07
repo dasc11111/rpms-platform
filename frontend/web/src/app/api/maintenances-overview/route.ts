@@ -27,6 +27,11 @@ export async function GET(request: Request) {
     )
   `;
 
+  // Columnas de frecuencia que no existen en instalaciones creadas con /api/init
+  await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS requires_calibration BOOLEAN DEFAULT false`;
+  await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS calibration_frequency_months INTEGER`;
+  await sql`ALTER TABLE instruments ADD COLUMN IF NOT EXISTS maintenance_frequency_months INTEGER`;
+
   // Per-instrument: latest maintenance + next scheduled
   const { rows: instruments } = await sql`
     SELECT

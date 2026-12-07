@@ -2,7 +2,7 @@
 // DS 3/1985 Arts. 38-42 · CCHEN NS-05.0 §8 · IAEA GSR Part 3 Req. 27
 // Monitoreo de zonas no controladas: público, límites instalación, entorno perimetral
 
-import { sql } from "@vercel/postgres";
+import { sql } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 // ─── Ensure tables ───────────────────────────────────────────────────────────

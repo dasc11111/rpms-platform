@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 import { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -73,7 +73,7 @@ async function ensureTables() {
 // ── seed ───────────────────────────────────────────────────────────────────
 async function seedIfEmpty() {
   const count = await sql`SELECT COUNT(*) FROM alara_objectives`;
-  if (Number(count[0].count) > 0) return;
+  if (!SEED_DEMO || Number(count[0].count) > 0) return;
 
   const year = new Date().getFullYear();
 
@@ -104,7 +104,7 @@ async function seedIfEmpty() {
       VALUES
       (${objs[0].id},'Uso de blindajes tipo L en preparación',
        'Instalar blindajes tipo L de 25 mm Pb en todas las estaciones de preparación de radiofármacos',
-       'technical','Radiofarmacia','completed',25.0,'Jefe Radiofarmacia','${year}-03-15'),
+       'technical','Radiofarmacia','completed',25.0,'Jefe Radiofarmacia',${`${year}-03-15`}),
       (${objs[0].id},'Optimización tiempo de permanencia en zona controlada',
        'Implementar sistema de control de tiempo máximo en sala caliente: 20 min por turno',
        'administrative','Sala Caliente','implementing',15.0,'Jefe Medicina Nuclear',NULL),
@@ -119,16 +119,16 @@ async function seedIfEmpty() {
       collective_dose_msv,max_individual_msv,avg_individual_msv,incidents_count,
       objectives_achieved,objectives_total,findings,actions_required,next_review_date)
     VALUES
-    (${year},1,'${year}-04-15','Comité de Protección Radiológica','satisfactory',
+    (${year},1,${`${year}-04-15`},'Comité de Protección Radiológica','satisfactory',
       12.5,0.8,0.42,0,1,3,
       'Implementación de blindajes tipo L exitosa. Dosis promedio bajó de 0.52 a 0.42 mSv/trimestre.',
       'Continuar con implementación de pantalla vidrio plomado. Revisar procedimientos sala caliente.',
-      '${year}-07-15'),
-    (${year},2,'${year}-07-18','Comité de Protección Radiológica','needs_improvement',
+      ${`${year}-07-15`}),
+    (${year},2,${`${year}-07-18`},'Comité de Protección Radiológica','needs_improvement',
       14.2,1.1,0.47,1,0,3,
       'Incidente de contaminación menor en radiofarmacia. Dosis ligeramente sobre baseline por mayor carga de trabajo.',
       'Reforzar procedimiento de verificación de contenedores. Actualizar protocolo I-131.',
-      '${year}-10-15')
+      ${`${year}-10-15`})
   `;
 }
 

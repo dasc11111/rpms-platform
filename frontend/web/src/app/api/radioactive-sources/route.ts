@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +62,7 @@ async function ensureTables() {
   `;
 
   const count = await sql`SELECT COUNT(*) as n FROM radioactive_sources`;
-  if (Number(count[0].n) === 0) {
+  if (SEED_DEMO && Number(count[0].n) === 0) {
     await sql`
       INSERT INTO radioactive_sources (
         source_code, name, radionuclide, source_type, physical_form,

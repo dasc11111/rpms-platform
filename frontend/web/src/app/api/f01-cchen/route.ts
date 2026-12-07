@@ -3,7 +3,7 @@
 // DS 3/1985 Arts. 50-52 · CCHEN NS-05.0 §10 · Circular CCHEN N°13
 // Obligatorio para toda instalación con fuentes de radiación ionizante
 
-import { sql } from "@vercel/postgres";
+import { sql, SEED_DEMO } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 // ─── Ensure tables ───────────────────────────────────────────────────────────
@@ -67,7 +67,7 @@ async function ensureTable() {
 
   // Check if demo data exists
   const { rowCount } = await sql`SELECT 1 FROM f01_reports LIMIT 1`;
-  if (!rowCount) {
+  if (SEED_DEMO && !rowCount) {
     const year = new Date().getFullYear() - 1; // Previous year (last submitted)
     await sql`
       INSERT INTO f01_reports (
@@ -97,7 +97,7 @@ async function ensureTable() {
         0, NULL,
         48.5, 125.0, 'Almacenamiento controlado hasta decaimiento; retiro CCHEN para Cs-137 antiguo',
         12, 2.3,
-        ${year + '-03-15'}, 'CCHEN-${year}-R-00847'
+        ${`${year}-03-15`}, ${`CCHEN-${year}-R-00847`}
       )
     `;
 

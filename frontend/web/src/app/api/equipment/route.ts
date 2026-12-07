@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 
 // §54 — Gestión de Equipos y Mantenimiento
 // DS 3/1985 Art. 18 — equipos bajo norma técnica
@@ -64,7 +64,7 @@ async function ensureTable() {
   `;
 
   const count = await sql`SELECT COUNT(*) FROM equipment`;
-  if (parseInt(count[0]?.count ?? "0") === 0) {
+  if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
     await sql`
       INSERT INTO equipment (equipment_code, name, category, model, brand, serial_number, acquisition_date, installation_date, location, responsible, maintenance_freq_months, last_maintenance, next_maintenance, calibration_freq_months, last_calibration, next_calibration, qa_freq_months, last_qa, next_qa, status, references_norm)
       VALUES

@@ -3,7 +3,7 @@
 // Registro, control de actividad, verificación de integridad, retiro
 // Categorías IAEA: 1 (mayor riesgo) a 5 (menor riesgo)
 
-import { sql } from "@vercel/postgres";
+import { sql } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 async function ensureTable() {

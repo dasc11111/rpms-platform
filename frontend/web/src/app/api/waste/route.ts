@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 
 // §55 — Gestión de Residuos Radiactivos
 // DS 3/1985 Arts. 55–60 — clasificación, almacenamiento y disposición
@@ -42,7 +42,7 @@ async function ensureTable() {
   `;
 
   const count = await sql`SELECT COUNT(*) FROM radioactive_waste`;
-  if (parseInt(count[0]?.count ?? "0") === 0) {
+  if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
     // Seed: residuos típicos medicina nuclear
     // F-18 (T1/2 = 109.77 min), I-131 (T1/2 = 192.5h), Tc-99m (T1/2 = 6.01h), Ga-67 (T1/2 = 78.26h)
     const now = new Date();
