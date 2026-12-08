@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardCheck, LayoutDashboard, MapPin, Search, Settings2, Table2 } from "lucide-react";
+import { ClipboardCheck, ClipboardList, LayoutDashboard, MapPin, Search, Settings2, Table2 } from "lucide-react";
 import { ContaminationSearchPanel, EMPTY_FILTERS, type ContaminationFilters } from "./contamination-search-panel";
 import { ContaminationDashboard } from "./contamination-dashboard";
 import { ContaminationRecordsTable } from "./contamination-records-table";
@@ -9,12 +9,13 @@ import { ContaminationFormModal } from "./contamination-form-modal";
 import { ContaminationLimitsPanel } from "./contamination-limits-panel";
 import { ContaminationPointsPanel } from "./contamination-points-panel";
 import { RoomClearanceApp } from "./room-clearance-app";
+import { AreaSurveillance } from "./area-surveillance";
 import type { ContaminationRecord } from "@/lib/contamination";
 
-type Tab = "dashboard" | "registros" | "liberacion";
+type Tab = "vigilancia" | "dashboard" | "registros" | "liberacion";
 
 export function ContaminationApp() {
-  const [tab, setTab] = useState<Tab>("dashboard");
+  const [tab, setTab] = useState<Tab>("vigilancia");
   const [filters, setFilters] = useState<ContaminationFilters>(EMPTY_FILTERS);
   const [searchOpen, setSearchOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
@@ -41,13 +42,13 @@ export function ContaminationApp() {
     <div className="mx-auto max-w-[1400px] p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">Contaminación</h1>
+          <h1 className="text-lg font-semibold">Registro de contaminación</h1>
           <p className="text-xs text-muted-foreground">
-            Monitoreo de contaminación superficial en Medicina Nuclear: registro, cálculo automático, clasificación
-            por semáforo y estadísticas.
+            Vigilancia radiológica de área en Medicina Nuclear: laboratorio y sala de pacientes, con cálculo de
+            Bq/cm², niveles de registro, investigación e intervención, e historial.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 print:hidden">
           <button
             onClick={() => setPointsOpen((s) => !s)}
             className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm ${
@@ -75,7 +76,15 @@ export function ContaminationApp() {
         </div>
       </div>
 
-      <div className="mb-4 flex gap-1 rounded-md border border-border bg-surface p-1 text-sm">
+      <div className="mb-4 flex gap-1 rounded-md border border-border bg-surface p-1 text-sm print:hidden">
+        <button
+          onClick={() => setTab("vigilancia")}
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-1.5 ${
+            tab === "vigilancia" ? "bg-accent text-accent-foreground" : "hover:bg-muted"
+          }`}
+        >
+          <ClipboardList className="h-4 w-4" /> Vigilancia de área
+        </button>
         <button
           onClick={() => setTab("dashboard")}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-1.5 ${
@@ -113,7 +122,9 @@ export function ContaminationApp() {
         onClear={() => setFilters(EMPTY_FILTERS)}
       />
 
-      {tab === "dashboard" ? (
+      {tab === "vigilancia" ? (
+        <AreaSurveillance onSaved={bump} />
+      ) : tab === "dashboard" ? (
         <ContaminationDashboard filters={filters} version={version} />
       ) : tab === "registros" ? (
         <ContaminationRecordsTable filters={filters} version={version} onNew={openNew} onEdit={openEdit} onChanged={bump} />
