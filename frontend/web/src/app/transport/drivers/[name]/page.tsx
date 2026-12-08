@@ -36,17 +36,14 @@ export default function DriverFichaPage() {
   }, [name]);
 
   return (
-    <div className="space-y-5 p-4 md:p-6">
-      <Link href="/transport" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft size={14} /> Volver a Transporte
+    <div className="space-y-5">
+      <Link href="/transport/drivers" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft size={14} /> Volver a conductores
       </Link>
       <div className="flex items-center gap-2">
         <Truck size={20} />
-        <h1 className="text-xl font-semibold text-foreground">Ficha del transportista</h1>
+        <h2 className="text-lg font-semibold text-foreground">Ficha del conductor</h2>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Esta ficha es unicamente informativa y no forma parte del Dashboard General.
-      </p>
       {loading && <p className="text-sm text-muted-foreground">Cargando...</p>}
       {!loading && !driver && <p className="text-sm text-muted-foreground">No se encontraron transportes para este conductor.</p>}
       {driver && (

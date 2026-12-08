@@ -196,14 +196,14 @@ export function NuclearMedicineAlertsApp() {
               severity: "critica",
               modulo: "Transporte",
               text: "Autorizacion de transporte de material radiactivo vencida o a menos de 90 dias de vencer.",
-              href: "/transport",
+              href: "/transport/authorization",
             });
           } else if (lvl === "naranjo" || lvl === "amarillo") {
             list.push({
               severity: "media",
               modulo: "Transporte",
               text: "Autorizacion de transporte de material radiactivo proxima a vencer.",
-              href: "/transport",
+              href: "/transport/authorization",
             });
           }
         } else {
@@ -211,7 +211,7 @@ export function NuclearMedicineAlertsApp() {
             severity: "critica",
             modulo: "Transporte",
             text: "No hay una autorizacion de transporte de material radiactivo vigente registrada.",
-            href: "/transport",
+            href: "/transport/authorization",
           });
         }
         if (transport.exceededLimits > 0) {

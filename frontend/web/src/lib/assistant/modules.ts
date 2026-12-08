@@ -117,8 +117,8 @@ export const MODULE_LABELS: Record<string, string> = {
   "/linac/export": "Exportar LINAC",
 
   // ── Transporte ────────────────────────────────────────────
-  "/transport": "Transporte Radiactivo",
-  "/transport/dashboard": "Dashboard Transporte",
+  "/transport": "Panel de Transporte Radiactivo",
+  "/transport/envios": "Registro de Envíos de Transporte",
   "/transport/authorization": "Autorización de Transporte CCHEN",
   "/transport/drivers": "Conductores Autorizados",
   "/transport/oprs": "OPRs de Transporte",
