@@ -2,6 +2,7 @@
 
 
 import { useEffect, useState, useCallback } from "react";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 import {
   Atom, ChevronDown, ChevronUp, Plus, X, AlertTriangle,
   ClipboardList, Calendar, Shield, Activity, FileText,
@@ -26,6 +27,7 @@ interface Source {
   calibration_date: string;
   acquisition_date: string;
   location: string;
+  clinical_service?: string | null;
   use_description: string;
   authorized_use: string;
   cchen_auth_number: string;
@@ -262,7 +264,7 @@ function SourceCard({ src, onRefresh }: { src: Source; onRefresh: () => void }) 
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${status.color}`}>{status.label}</span>
           </div>
           <h3 className="mt-1.5 font-semibold text-foreground text-sm leading-tight">{src.source_name}</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">{src.location || "Sin ubicación"}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{src.clinical_service ? `${src.clinical_service} · ` : ""}{src.location || "Sin ubicación"}</p>
         </div>
         <button onClick={toggle} className="text-muted-foreground hover:text-muted-foreground mt-1 flex-shrink-0">
           {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -479,7 +481,7 @@ function SourceForm({ onSave, onCancel }: { onSave: () => void; onCancel: () => 
     cchen_registration: "", source_name: "", radionuclide: "", half_life_days: "",
     category: "4", source_type: "sealed", manufacturer: "", serial_number: "",
     model: "", initial_activity_gbq: "", reference_date: today,
-    calibration_date: "", acquisition_date: today, location: "",
+    calibration_date: "", acquisition_date: today, location: "", clinical_service: "",
     use_description: "", authorized_use: "", cchen_auth_number: "",
     cchen_auth_expiry: "", next_cchen_report: "",
     leak_test_date: today, leak_test_result: "pass", next_leak_test: "",
@@ -567,7 +569,11 @@ function SourceForm({ onSave, onCancel }: { onSave: () => void; onCancel: () => 
             <label className="block text-xs text-muted-foreground mb-1">N° serie</label>
             <input className="w-full border rounded px-3 py-2" value={form.serial_number} onChange={e => f("serial_number", e.target.value)} />
           </div>
-          <div className="col-span-2">
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">Servicio clínico</label>
+            <ClinicalServiceSelect className="w-full border rounded px-3 py-2" value={form.clinical_service} onChange={v => f("clinical_service", v)} />
+          </div>
+          <div>
             <label className="block text-xs text-muted-foreground mb-1">Ubicación</label>
             <input className="w-full border rounded px-3 py-2" value={form.location} onChange={e => f("location", e.target.value)} />
           </div>

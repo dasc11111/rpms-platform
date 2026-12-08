@@ -436,6 +436,31 @@ export async function computePrPerformance(): Promise<PrPerformance> {
     });
   }
 
+  // Autorización sanitaria de operación de equipos generadores (SEREMI / CCHEN)
+  const eqAuth = await rows<Record<string, unknown>>(sql`
+    SELECT COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE authorization_expiry < CURRENT_DATE)::int AS expired,
+           COUNT(*) FILTER (WHERE authorization_expiry >= CURRENT_DATE AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days')::int AS soon,
+           COUNT(*) FILTER (WHERE authorization_expiry IS NULL)::int AS missing
+    FROM equipment WHERE active = true AND COALESCE(status,'') <> 'retired'`);
+  if (eqAuth) {
+    const t = n(eqAuth[0]?.total), ex = n(eqAuth[0]?.expired), so = n(eqAuth[0]?.soon), mi = n(eqAuth[0]?.missing);
+    const ok = t - ex - mi;
+    const v = pct(ok, t);
+    kpis.push({
+      id: "equipment_authorization",
+      category: "Equipos e instrumentación",
+      name: "Equipos con autorización sanitaria de operación vigente",
+      value: t ? v : null,
+      unit: "%",
+      detail: t ? `${ex} vencidas · ${so} por vencer (90 d) · ${mi} sin vigencia registrada · ${t} equipos` : "Sin equipos registrados",
+      target: "100 %",
+      status: !t ? "none" : ex > 0 ? "red" : mi > 0 || so > 0 ? "yellow" : "green",
+      reference: "DS 3/1985 · DS 133/1984 · Autorización SEREMI de Salud / CCHEN",
+      href: "/equipment",
+    });
+  }
+
   const qcLinac = await rows<Record<string, unknown>>(sql`
     SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'no_cumple')::int AS fail
     FROM linac_qc_tests WHERE test_date >= CURRENT_DATE - INTERVAL '12 months'`);

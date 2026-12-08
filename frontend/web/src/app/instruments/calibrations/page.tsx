@@ -8,6 +8,7 @@ import {
   ShieldCheck, Wrench, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { InstrumentKindDocsButton } from "@/components/instruments/instrument-kind-docs-button";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -269,10 +270,13 @@ export default function CalibrationsOverviewPage() {
                     </td>
                     <td className="p-3 text-center"><StatusBadge status={r.cal_status} /></td>
                     <td className="p-3 text-center">
-                      <Link href={`/instruments/${r.id}`}
-                        className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline">
-                        {r.total_calibrations} reg. <ExternalLink className="w-3 h-3" />
-                      </Link>
+                      <div className="inline-flex items-center gap-2">
+                        <InstrumentKindDocsButton instrumentId={Number(r.id)} kind="calibration" name={r.name} />
+                        <Link href={`/instruments/${r.id}`}
+                          className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline">
+                          {r.total_calibrations} reg. <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 );

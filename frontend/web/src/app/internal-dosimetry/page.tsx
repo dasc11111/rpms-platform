@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { ChevronDown, ChevronUp, Plus, X, AlertTriangle, Atom } from "lucide-react";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 // DS 3/1985 — Monitoreo de Incorporación Radiactiva (Dosimetría Interna)
 // ICRP 103: límite dosis efectiva comprometida = 20 mSv/año trabajador ocupacional
@@ -250,7 +251,7 @@ function RecordForm({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={lbl}>Servicio</label>
-              <input className={inp} value={form.service} onChange={set("service")} />
+              <ClinicalServiceSelect className={inp} value={form.service} onChange={v => setForm(p => ({ ...p, service: v }))} />
             </div>
             <div>
               <label className={lbl}>Fecha medición *</label>

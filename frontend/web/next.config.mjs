@@ -36,21 +36,24 @@ const nextConfig = {
           {
             key: "Content-Security-Policy",
             value:
-              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.rpms.app; frame-ancestors 'none';",
+              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.rpms.app; frame-src 'self' blob:; frame-ancestors 'none';",
           },
         ],
       },
-      {
-        source: "/api/documents/:id/download",
+      // Descargas de documentos: se permiten dentro de un iframe del mismo
+      // sitio para la vista previa de PDF (el resto del sitio sigue con DENY).
+      ...[
+        "/api/documents/:id/download",
+        "/api/module-pdfs/:id/download",
+        "/api/instruments/documents/:id/download",
+        "/api/equipment/documents/:id/download",
+      ].map((source) => ({
+        source,
         headers: [
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          {
-            key: "Content-Security-Policy",
-            value:
-              "default-src 'self'; frame-ancestors 'self';",
-          },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self';" },
         ],
-      },
+      })),
     ];
   },
 };

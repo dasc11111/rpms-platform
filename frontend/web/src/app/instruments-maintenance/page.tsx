@@ -24,6 +24,7 @@ import {
   AlertCircle,
   Info,
 } from "lucide-react";
+import { InstrumentKindDocsButton } from "@/components/instruments/instrument-kind-docs-button";
 
 // ─────────────── Types ───────────────────────────────────────────────────────
 
@@ -225,6 +226,7 @@ function CalibrationCard({ inst }: { inst: CalibrationInstrument }) {
       {/* Body */}
       {open && (
         <div className="border-t px-4 pb-4 pt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+          <div className="col-span-2 md:col-span-4 flex justify-end"><InstrumentKindDocsButton instrumentId={Number(inst.id)} kind="calibration" name={inst.name} /></div>
           <div>
             <p className="text-xs text-muted-foreground">Última calibración</p>
             <p className="font-medium">{fmtDate(inst.last_calibration_date)}</p>
@@ -332,6 +334,7 @@ function MaintenanceCard({ inst }: { inst: MaintenanceInstrument }) {
 
       {open && (
         <div className="border-t px-4 pb-4 pt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+          <div className="col-span-2 md:col-span-4 flex justify-end"><InstrumentKindDocsButton instrumentId={Number(inst.id)} kind="maintenance" name={inst.name} /></div>
           <div>
             <p className="text-xs text-muted-foreground">Última mantención</p>
             <p className="font-medium">{fmtDate(inst.last_maintenance_date)}</p>

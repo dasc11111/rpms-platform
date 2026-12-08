@@ -6,6 +6,7 @@ import {
   Clock, XCircle, User, Calendar, X,
 } from "lucide-react";
 import { ModulePdfPanel } from "@/components/ui/module-pdf-panel";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 // ── types ──────────────────────────────────────────────────────────────────
 interface Exam {
@@ -144,8 +145,8 @@ function ExamModal({ exam, onClose, onSave }: { exam:Partial<Exam>|null; onClose
               </select>
             </label>
             <label className="flex flex-col gap-1 text-xs">Servicio
-              <input value={form.service??""} onChange={e=>set("service",e.target.value)}
-                className="rounded border border-border bg-muted/20 px-2 py-1.5 text-sm" placeholder="Medicina Nuclear..."/>
+              <ClinicalServiceSelect value={form.service ?? ""} onChange={v => set("service", v)}
+                className="rounded border border-border bg-muted/20 px-2 py-1.5 text-sm" />
             </label>
             <label className="flex flex-col gap-1 text-xs">Tipo de examen
               <select value={form.exam_type??""} onChange={e=>set("exam_type",e.target.value)}

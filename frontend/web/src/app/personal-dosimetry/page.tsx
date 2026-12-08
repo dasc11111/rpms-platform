@@ -6,6 +6,7 @@ import {
   Activity, ChevronDown, ChevronUp, Plus, X, AlertTriangle,
   Users, TrendingUp, Shield, Calendar, FileText, Radiation
 } from "lucide-react";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 type AlertLevel = "normal" | "caution" | "warning" | "exceeded";
 
@@ -340,7 +341,7 @@ function WorkerModal({ onClose, onSave }: { onClose: () => void; onSave: () => v
             </div>
             <div>
               <label className="block text-muted-foreground font-medium mb-1">Servicio</label>
-              <input className="w-full border rounded-lg p-2" value={form.service} onChange={e => setForm(f => ({ ...f, service: e.target.value }))} />
+              <ClinicalServiceSelect className="w-full border rounded-lg p-2" value={form.service} onChange={v => setForm(f => ({ ...f, service: v }))} />
             </div>
             <div>
               <label className="block text-muted-foreground font-medium mb-1">Tipo dosímetro</label>

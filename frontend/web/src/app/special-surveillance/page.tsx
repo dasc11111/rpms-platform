@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ModulePdfPanel } from "@/components/ui/module-pdf-panel";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -413,7 +414,7 @@ function NewSurveillanceForm({ onSave, onCancel }: { onSave: () => void; onCance
           </div>
           <div>
             <label className="block text-xs text-muted-foreground mb-1">Servicio / Unidad</label>
-            <input className="w-full border rounded px-3 py-2" value={form.service} onChange={e => f("service", e.target.value)} />
+            <ClinicalServiceSelect className="w-full border rounded px-3 py-2" value={form.service} onChange={v => f("service", v)} />
           </div>
           <div>
             <label className="block text-xs text-muted-foreground mb-1">Tipo de vigilancia especial *</label>

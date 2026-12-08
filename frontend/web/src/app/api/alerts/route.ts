@@ -43,6 +43,33 @@ export async function GET() {
     }
   } catch { /* tabla no existe aún */ }
 
+  // 1b. Autorizaciones sanitarias de operación de equipos radiológicos (90 días)
+  try {
+    const { rows: eqRows } = await sql`
+      SELECT id, name, equipment_code, clinical_service, authorization_number, authorization_expiry::text AS expiry
+      FROM equipment
+      WHERE active = TRUE AND COALESCE(status, '') <> 'retired'
+        AND authorization_expiry IS NOT NULL
+        AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days'
+      ORDER BY authorization_expiry ASC
+      LIMIT 15
+    `;
+    for (const e of eqRows as { id: number; name: string; equipment_code: string; clinical_service: string | null; authorization_number: string | null; expiry: string }[]) {
+      const isExpired = e.expiry < new Date().toISOString().slice(0, 10);
+      alerts.push({
+        id: `eq-auth-${e.id}`,
+        type: isExpired ? "danger" : "warning",
+        module: "Equipos radiológicos",
+        title: isExpired
+          ? `Autorización de operación vencida: ${e.name}`
+          : `Autorización de operación por vencer: ${e.name}`,
+        detail: `${e.clinical_service ?? "Sin servicio"} · Vence: ${e.expiry}${e.authorization_number ? ` · N° ${e.authorization_number}` : ""}`,
+        regulation: "DS 3/1985 — SEREMI de Salud",
+        action: "/equipment",
+      });
+    }
+  } catch { /* columnas aún no creadas */ }
+
   // 2. CC MN fallidos en los últimos 7 días
   try {
     const { rows: qcFails } = await sql`

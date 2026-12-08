@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { ModulePdfPanel } from "@/components/ui/module-pdf-panel";
 import { RowPdfActions } from "@/components/ui/row-pdf-actions";
+import { ClinicalServiceSelect, ClinicalServicesMulti } from "@/components/ui/clinical-service-select";
+import { splitServices } from "@/lib/clinical-services";
 
 // §53 — Capacitación y Competencias en Protección Radiológica
 // DS 3/1985 Art. 25 — capacitación anual obligatoria TOE
@@ -22,6 +24,7 @@ interface Session {
   trainer: string | null;
   trainer_entity: string | null;
   scope: string | null;
+  clinical_services?: string | null;
   objectives: string | null;
   content_summary: string | null;
   session_date: string | null;
@@ -144,6 +147,13 @@ function SessionCard({ session, onEdit, onDelete }: {
             {session.attendees_count && <span><Users size={11} className="inline mr-1" />{session.attendees_count} asistentes</span>}
             {session.certification && <span className="flex items-center gap-1 text-green-700"><Award size={11} />Certificación</span>}
           </div>
+          {session.clinical_services && (
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              {splitServices(session.clinical_services).map(s => (
+                <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">{s}</span>
+              ))}
+            </div>
+          )}
         </div>
         {open ? <ChevronUp size={18} className="text-muted-foreground mt-1 shrink-0" />
                : <ChevronDown size={18} className="text-muted-foreground mt-1 shrink-0" />}
@@ -193,8 +203,8 @@ function SessionCard({ session, onEdit, onDelete }: {
                     value={pForm.rut} onChange={e => setPForm(f => ({ ...f, rut: e.target.value }))} />
                   <input placeholder="Cargo" className="border rounded px-2 py-1 w-full"
                     value={pForm.role} onChange={e => setPForm(f => ({ ...f, role: e.target.value }))} />
-                  <input placeholder="Área" className="border rounded px-2 py-1 w-full"
-                    value={pForm.area} onChange={e => setPForm(f => ({ ...f, area: e.target.value }))} />
+                  <ClinicalServiceSelect placeholder="Servicio clínico…" className="border rounded px-2 py-1 w-full"
+                    value={pForm.area} onChange={v => setPForm(f => ({ ...f, area: v }))} />
                   <input type="number" placeholder="Nota (0-100)" className="border rounded px-2 py-1 w-full"
                     value={pForm.score} onChange={e => setPForm(f => ({ ...f, score: e.target.value }))} />
                 </div>
@@ -332,6 +342,10 @@ function SessionForm({ initial, onSave, onClose }: {
               <label className={lbl}>Entidad / Institución</label>
               <input className={inp} value={form.trainer_entity ?? ""} onChange={e => set("trainer_entity", e.target.value)} />
             </div>
+          </div>
+          <div>
+            <label className={lbl}>Servicios clínicos destinatarios</label>
+            <ClinicalServicesMulti value={form.clinical_services ?? ""} onChange={v => set("clinical_services", v)} />
           </div>
           <div>
             <label className={lbl}>Alcance / Dirigido a</label>
