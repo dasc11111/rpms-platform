@@ -3,77 +3,215 @@
 import * as React from "react";
 import { Button } from "@/components/ui";
 import { fmt, nuevoId } from "@/lib/blindaje-linac-wizard";
-import { elegirPaginas, type MapaExtraido } from "@/lib/blindaje-isodosis-extraccion";
+import { elegirPaginas, extraerMapaDesdeTexto, type EtiquetaIsodosis, type MapaExtraido, type TextoPdf } from "@/lib/blindaje-isodosis-extraccion";
 import type { DatosTc } from "@/lib/blindaje-sala-wizard";
 import { CampoNumero, Resultado } from "../blindaje-linac/campos";
+import { DigitalizadorIsodosis, type PaginaImagen } from "./digitalizador-isodosis";
+import { mapaDesdeGrillas, parsearGrillaScatter, quitarLineas, ubicarTablasScatter, type PalabraOcr, type ResultadoGrilla } from "@/lib/blindaje-isodosis-ocr";
 
 const MAX_PAGINAS = 5;
 const ANCHO_IMAGEN = 1600;
 
-/** Lee el PDF en el navegador: texto de cada página e imagen JPEG de las páginas del mapa. */
-async function leerPdf(archivo: File): Promise<{ texto: string; imagenes: string[]; paginas: number[]; total: number }> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type DocPdf = any;
+
+async function abrirPdf(archivo: File): Promise<DocPdf> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pdfjs: any = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
+  return pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
+}
+
+/** Dibuja una pagina como JPEG (para el digitalizador y la lectura opcional con IA). */
+async function dibujarPagina(pdf: DocPdf, n: number): Promise<PaginaImagen | null> {
+  const pag = await pdf.getPage(n);
+  const base = pag.getViewport({ scale: 1 });
+  const escala = Math.min(3, ANCHO_IMAGEN / base.width);
+  const vp = pag.getViewport({ scale: escala });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(vp.width);
+  canvas.height = Math.round(vp.height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await pag.render({ canvasContext: ctx, viewport: vp }).promise;
+  return { pagina: n, url: canvas.toDataURL("image/jpeg", 0.82), ancho: canvas.width, alto: canvas.height, escala, altoPdf: base.height };
+}
+
+/** Lee todo en el navegador: texto con posiciones de cada pagina e imagen de las paginas del mapa. */
+async function leerPdf(pdf: DocPdf): Promise<{ items: TextoPdf[]; textos: string[]; paginas: number[]; imagenes: PaginaImagen[] }> {
   const textos: string[] = [];
+  const items: TextoPdf[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const pag = await pdf.getPage(i);
     const tc = await pag.getTextContent();
-    textos.push(tc.items.map((it: { str?: string }) => it.str || "").join(" "));
+    const its = tc.items as { str?: string; transform?: number[] }[];
+    textos.push(its.map((it) => it.str || "").join(" "));
+    for (const it of its) if (it.str && it.transform) items.push({ pagina: i, str: it.str, x: it.transform[4]!, y: it.transform[5]! });
   }
-  const elegidas = elegirPaginas(textos, MAX_PAGINAS);
-  const imagenes: string[] = [];
-  for (const i of elegidas) {
-    const pag = await pdf.getPage(i + 1);
-    const base = pag.getViewport({ scale: 1 });
-    const escala = Math.min(3, ANCHO_IMAGEN / base.width);
-    const vp = pag.getViewport({ scale: escala });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(vp.width);
-    canvas.height = Math.round(vp.height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) continue;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await pag.render({ canvasContext: ctx, viewport: vp }).promise;
-    imagenes.push(canvas.toDataURL("image/jpeg", 0.82));
+  const paginas = elegirPaginas(textos, MAX_PAGINAS).map((i) => i + 1);
+  const imagenes: PaginaImagen[] = [];
+  for (const n of paginas) {
+    const im = await dibujarPagina(pdf, n);
+    if (im) imagenes.push(im);
   }
-  const texto = elegidas.map((i) => `--- Página ${i + 1} ---\n${textos[i] ?? ""}`).join("\n").slice(0, 30_000);
-  return { texto, imagenes, paginas: elegidas.map((i) => i + 1), total: pdf.numPages };
+  return { items, textos, paginas, imagenes };
+}
+
+const MAX_PAGINAS_OCR = 8;
+
+/**
+ * OCR gratuito en el navegador (tesseract.js) para planos cuyo texto esta
+ * dibujado como lineas (AutoCAD): ubica las grillas "RADIATION SCATTER" y las
+ * lee en alta resolucion, despues de borrar las lineas del dibujo.
+ */
+async function ocrPlano(pdf: DocPdf, progreso: (t: string) => void): Promise<{ mapa: MapaExtraido; paginas: number[] } | null> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const T: any = await import("tesseract.js");
+  progreso("Preparando el lector OCR (la primera vez descarga unos 6 MB)…");
+  // Archivos servidos desde el mismo sitio (public/tesseract): la CSP no permite CDN externos.
+  const worker = await T.createWorker("eng", 1, { workerPath: "/tesseract/worker.min.js", corePath: "/tesseract/core", langPath: "/tesseract/lang", workerBlobURL: false });
+  try {
+    const grillas: { resultado: ResultadoGrilla; contexto: string; pagina: number }[] = [];
+    const paginas: number[] = [];
+    let texto = "";
+    const n = Math.min(pdf.numPages, MAX_PAGINAS_OCR);
+    for (let i = 1; i <= n; i++) {
+      progreso(`Buscando «Radiation scatter» con OCR: página ${i} de ${n}…`);
+      const pag = await pdf.getPage(i);
+      const base = pag.getViewport({ scale: 1 });
+      const esc = Math.min(2, 5400 / Math.max(base.width, base.height));
+      const vp = pag.getViewport({ scale: esc });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await pag.render({ canvasContext: ctx, viewport: vp }).promise;
+      await worker.setParameters({ tessedit_pageseg_mode: "3", tessedit_char_whitelist: "" });
+      const { data } = await worker.recognize(canvas);
+      const palabras: PalabraOcr[] = (data.words || []).map((w: { text: string; bbox: PalabraOcr["b"] }) => ({ t: w.text, b: w.bbox }));
+      const tablas = ubicarTablasScatter(palabras);
+      if (!tablas.length) continue;
+      paginas.push(i);
+      texto += ` ${data.text || ""}`;
+      for (const t of tablas) {
+        progreso(`Leyendo la grilla «Radiation scatter» de la página ${i}…`);
+        // recorte en unidades PDF y nueva escala (~300 ppp) para leer los numeros
+        const x0 = Math.max(0, t.caja.x0 / esc);
+        const y0 = Math.max(0, t.caja.y0 / esc);
+        const w = Math.min(base.width, t.caja.x1 / esc) - x0;
+        const h = Math.min(base.height, t.caja.y1 / esc) - y0;
+        if (w <= 0 || h <= 0) continue;
+        const alta = Math.min(300 / 72, 4000 / Math.max(w, h));
+        const vpa = pag.getViewport({ scale: alta, offsetX: -x0 * alta, offsetY: -y0 * alta });
+        const c2 = document.createElement("canvas");
+        c2.width = Math.round(w * alta);
+        c2.height = Math.round(h * alta);
+        const ctx2 = c2.getContext("2d", { willReadFrequently: true });
+        if (!ctx2) continue;
+        ctx2.fillStyle = "#fff";
+        ctx2.fillRect(0, 0, c2.width, c2.height);
+        await pag.render({ canvasContext: ctx2, viewport: vpa }).promise;
+        const img = ctx2.getImageData(0, 0, c2.width, c2.height);
+        quitarLineas(img.data, c2.width, c2.height, Math.round((45 * alta) / (300 / 72)));
+        ctx2.putImageData(img, 0, 0);
+        await worker.setParameters({ tessedit_pageseg_mode: "11", tessedit_char_whitelist: "0123456789.-" });
+        const r2 = await worker.recognize(c2);
+        const pal2: PalabraOcr[] = (r2.data.words || []).map((x: { text: string; bbox: PalabraOcr["b"] }) => ({ t: x.text, b: x.bbox }));
+        grillas.push({ resultado: parsearGrillaScatter(pal2), contexto: t.contexto, pagina: i });
+      }
+    }
+    if (!grillas.length) return null;
+    return { mapa: mapaDesdeGrillas(grillas, texto), paginas };
+  } finally {
+    await worker.terminate();
+  }
 }
 
 type Estado =
   | { fase: "inicio" }
   | { fase: "leyendo"; detalle: string }
-  | { fase: "revision"; archivo: string; paginas: number[]; mapa: MapaExtraido }
+  | { fase: "revision"; archivo: string; paginas: number[]; mapa: MapaExtraido; etiquetas: EtiquetaIsodosis[]; imagenes: PaginaImagen[]; texto: string; total: number; origen: string }
   | { fase: "error"; mensaje: string };
 
 export function LectorIsodosisPdf({ tc, onAplicar }: { tc: DatosTc; onAplicar: (c: Partial<DatosTc["isodosis"]>) => void }) {
   const [estado, setEstado] = React.useState<Estado>({ fase: "inicio" });
+  const [ia, setIa] = React.useState<"gemini" | "gateway" | null>(null);
+  const [leyendoIa, setLeyendoIa] = React.useState<string | null>(null);
+  const [errorIa, setErrorIa] = React.useState<string | null>(null);
   const entrada = React.useRef<HTMLInputElement>(null);
+  const doc = React.useRef<DocPdf>(null);
+
+  React.useEffect(() => {
+    fetch("/api/blindaje/isodosis-pdf").then((r) => r.json()).then((j) => setIa(j?.ia ?? null)).catch(() => setIa(null));
+  }, []);
 
   const procesar = async (archivo: File) => {
     if (archivo.size > 60 * 1024 * 1024) return setEstado({ fase: "error", mensaje: "El PDF supera 60 MB." });
     try {
-      setEstado({ fase: "leyendo", detalle: "Abriendo el PDF y buscando las páginas del mapa…" });
-      const { texto, imagenes, paginas, total } = await leerPdf(archivo);
-      setEstado({ fase: "leyendo", detalle: `Leyendo el mapa en ${paginas.length === 1 ? "la página" : "las páginas"} ${paginas.join(", ")} de ${total}…` });
+      setEstado({ fase: "leyendo", detalle: "Abriendo el PDF y buscando la sección «Radiation scatter»…" });
+      const pdf = await abrirPdf(archivo);
+      doc.current = pdf;
+      const { items, textos, paginas, imagenes } = await leerPdf(pdf);
+      const { mapa, etiquetas } = extraerMapaDesdeTexto(items, paginas);
+      const texto = paginas.map((n) => `--- Página ${n} ---\n${textos[n - 1] ?? ""}`).join("\n").slice(0, 30_000);
+      setErrorIa(null);
+      // Sin texto legible (plano AutoCAD o escaneo): OCR gratuito en el navegador.
+      if (mapa.puntos.length === 0 && etiquetas.length === 0) {
+        const ocr = await ocrPlano(pdf, (t) => setEstado({ fase: "leyendo", detalle: t })).catch((e) => {
+          console.error("[isodosis OCR]", e);
+          return null;
+        });
+        if (ocr && ocr.mapa.puntos.length) {
+          const imgs: PaginaImagen[] = [];
+          for (const n of ocr.paginas) {
+            const im = imagenes.find((x) => x.pagina === n) || (await dibujarPagina(pdf, n));
+            if (im) imgs.push(im);
+          }
+          setEstado({ fase: "revision", archivo: archivo.name, paginas: ocr.paginas, mapa: ocr.mapa, etiquetas, imagenes: imgs, texto, total: pdf.numPages, origen: "OCR del plano" });
+          return;
+        }
+        mapa.avisos.push("El OCR no encontró una grilla «Radiation scatter» legible. Use el digitalizador.");
+      }
+      setEstado({ fase: "revision", archivo: archivo.name, paginas, mapa, etiquetas, imagenes, texto, total: pdf.numPages, origen: "texto del PDF" });
+    } catch (e) {
+      setEstado({ fase: "error", mensaje: (e as Error)?.message || "No se pudo leer el PDF." });
+    } finally {
+      if (entrada.current) entrada.current.value = "";
+    }
+  };
+
+  const pedirPagina = async (n: number) => {
+    if (!doc.current) return;
+    const im = await dibujarPagina(doc.current, n);
+    if (im) setEstado((s) => (s.fase === "revision" ? { ...s, imagenes: [...s.imagenes, im] } : s));
+  };
+
+  const leerConIa = async () => {
+    if (estado.fase !== "revision") return;
+    setErrorIa(null);
+    setLeyendoIa(ia === "gemini" ? "Leyendo con Google Gemini…" : "Leyendo con IA…");
+    try {
       const j = await fetch("/api/blindaje/isodosis-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre: archivo.name, texto, imagenes }),
+        body: JSON.stringify({ nombre: estado.archivo, texto: estado.texto, imagenes: estado.imagenes.slice(0, MAX_PAGINAS).map((x) => x.url) }),
       }).then(async (r) => {
         const x = await r.json().catch(() => null);
         if (!x) throw new Error(r.status === 413 ? "Las páginas del PDF son demasiado grandes para enviarlas." : "El servidor no respondió.");
         return x;
       });
       if (!j.ok) throw new Error(j.error);
-      setEstado({ fase: "revision", archivo: archivo.name, paginas, mapa: j.mapa });
+      const m = j.mapa as MapaExtraido;
+      setEstado((s) => (s.fase === "revision" ? { ...s, mapa: m, origen: `IA (${j.modelo || ia})` } : s));
     } catch (e) {
-      setEstado({ fase: "error", mensaje: (e as Error)?.message || "No se pudo leer el PDF." });
+      setErrorIa((e as Error)?.message || "No se pudo leer con IA.");
     } finally {
-      if (entrada.current) entrada.current.value = "";
+      setLeyendoIa(null);
     }
   };
 
@@ -106,8 +244,8 @@ export function LectorIsodosisPdf({ tc, onAplicar }: { tc: DatosTc; onAplicar: (
         <div>
           <div className="text-sm font-semibold">Leer el mapa desde el PDF del fabricante</div>
           <p className="text-xs text-muted-foreground">
-            Suba el manual o la hoja de datos del tomógrafo. El sistema busca las páginas del mapa de radiación dispersa, lee los valores y la técnica
-            de referencia, y se los muestra para que los revise antes de usarlos.
+            Suba el manual o la hoja de datos del tomógrafo. Gratis y sin enviar el archivo a nadie: el sistema busca la sección «Radiation scatter»,
+            lee los valores y la técnica de referencia (del texto del PDF o con OCR si es un plano escaneado o de AutoCAD), y si el mapa es un dibujo le permite marcar las curvas sobre la imagen.
           </p>
         </div>
         <input
@@ -123,13 +261,13 @@ export function LectorIsodosisPdf({ tc, onAplicar }: { tc: DatosTc; onAplicar: (
         </Button>
       </div>
 
-      {estado.fase === "leyendo" && <Resultado estado="info">{estado.detalle} Esto puede tardar hasta un minuto.</Resultado>}
+      {estado.fase === "leyendo" && <Resultado estado="info">{estado.detalle}</Resultado>}
       {estado.fase === "error" && <Resultado estado="error">{estado.mensaje}</Resultado>}
 
       {estado.fase === "revision" && (
         <div className="space-y-3">
           <Resultado estado={estado.mapa.puntos.length ? "ok" : "alerta"}>
-            Se leyeron <b>{estado.mapa.puntos.length} puntos</b> de «{estado.archivo}» (página{estado.paginas.length > 1 ? "s" : ""} {estado.paginas.join(", ")}).
+            <b>{estado.mapa.puntos.length} puntos</b> en la tabla ({estado.origen}) · «{estado.archivo}», página{estado.paginas.length > 1 ? "s" : ""} del mapa {estado.paginas.join(", ") || "—"} de {estado.total}.
             Revise cada valor contra el PDF y corrija lo que haga falta antes de usarlo.
           </Resultado>
           {estado.mapa.avisos.length > 0 && (
@@ -180,10 +318,27 @@ export function LectorIsodosisPdf({ tc, onAplicar }: { tc: DatosTc; onAplicar: (
             </table>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => editar((m) => ({ ...m, puntos: [...m.puntos, { distanciaM: 1, kermaUGy: 0, direccion: "", original: "manual" }] }))}>+ Agregar fila</Button>
+            {ia && (
+              <Button type="button" size="sm" variant="outline" onClick={leerConIa} loading={!!leyendoIa} disabled={!!leyendoIa}>
+                Leer con IA ({ia === "gemini" ? "Google Gemini" : "Vercel AI Gateway"})
+              </Button>
+            )}
+          </div>
+          {leyendoIa && <Resultado estado="info">{leyendoIa}</Resultado>}
+          {errorIa && <Resultado estado="error">{errorIa}</Resultado>}
+          <DigitalizadorIsodosis
+            paginas={estado.imagenes}
+            etiquetas={estado.etiquetas}
+            totalPaginas={estado.total}
+            onPedirPagina={pedirPagina}
+            onAgregar={(p) => editar((m) => ({ ...m, puntos: [...m.puntos, p] }))}
+          />
+          <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={aplicar} disabled={estado.mapa.puntos.filter((p) => p.distanciaM > 0 && p.kermaUGy > 0).length === 0}>Usar estos valores</Button>
             <Button type="button" variant="ghost" onClick={() => setEstado({ fase: "inicio" })}>Descartar</Button>
           </div>
-          <p className="text-xs text-muted-foreground">«Usar estos valores» reemplaza los puntos del mapa de la tabla de abajo y el mA·s de referencia. Los valores leídos por el sistema son una ayuda: el físico médico es responsable de verificarlos.</p>
+          <p className="text-xs text-muted-foreground">«Usar estos valores» reemplaza los puntos del mapa de la tabla de abajo y el mA·s de referencia. Los valores leídos o digitalizados son una ayuda: el físico médico es responsable de verificarlos.</p>
         </div>
       )}
     </div>
