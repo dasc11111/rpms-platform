@@ -138,7 +138,7 @@ export async function exportarPdfSala(d: DisenoSala, r: ResultadoSala) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
-  const azul: [number, number, number] = [30, 64, 175];
+  const azul: [number, number, number] = [12, 110, 128];
   const finY = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   // jsPDF con fuentes estándar no tiene subíndices ni algunos símbolos.
   const limpio = (t: string) => t.replace(/₁₀₀/g, "100").replace(/₀/g, "0").replace(/¹/g, "1").replace(/²/g, "2").replace(/≤/g, "<=").replace(/µ/g, "u");

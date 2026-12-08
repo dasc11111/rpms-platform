@@ -34,8 +34,8 @@ function truncate(s: string | null | undefined, n: number): string {
   return s.length > n ? s.slice(0, n) + "…" : s;
 }
 
-const HDR_DARK: [number, number, number] = [15, 60, 110];
-const HDR_MED: [number, number, number] = [30, 80, 140];
+const HDR_DARK: [number, number, number] = [12, 110, 128];
+const HDR_MED: [number, number, number] = [12, 110, 128];
 const HDR_LIGHT: [number, number, number] = [220, 235, 250];
 const GREEN_DARK: [number, number, number] = [22, 101, 52];
 const AMBER_DARK: [number, number, number] = [146, 64, 14];

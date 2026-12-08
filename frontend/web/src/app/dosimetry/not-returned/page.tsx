@@ -177,7 +177,7 @@ export default function DosimetryNotReturnedPage() {
           <div className="text-center py-16 text-red-500">{error}</div>
         ) : filtered.length === 0 ? (
           <div className="bg-background rounded-xl border border-border p-16 text-center">
-            <Package className="h-10 w-10 text-green-400 mx-auto mb-3" />
+            <Package className="h-10 w-10 text-green-700 mx-auto mb-3" />
             <p className="text-muted-foreground font-medium">Sin dosímetros pendientes</p>
             <p className="text-xs text-muted-foreground mt-1">Todos los dosímetros han sido devueltos o marcados</p>
           </div>

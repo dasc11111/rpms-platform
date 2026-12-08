@@ -23,8 +23,8 @@ export const dynamic = "force-dynamic";
 
 // Color palette (RGB)
 const C = {
-  headerBg: [15, 60, 110] as [number, number, number],
-  sectionBg: [30, 80, 140] as [number, number, number],
+  headerBg: [12, 110, 128] as [number, number, number],
+  sectionBg: [12, 110, 128] as [number, number, number],
   white: [255, 255, 255] as [number, number, number],
   grayLight: [245, 247, 250] as [number, number, number],
   grayMid: [200, 210, 220] as [number, number, number],

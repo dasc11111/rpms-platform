@@ -108,7 +108,7 @@ export async function GET(req: NextRequest) {
     const pageW = 297;
 
     // ── Header ─────────────────────────────────────────────────────────────────
-    doc.setFillColor(15, 60, 110);
+    doc.setFillColor(12, 110, 128);
     doc.rect(0, 0, pageW, 30, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -130,7 +130,7 @@ export async function GET(req: NextRequest) {
     // ── KPI boxes ───────────────────────────────────────────────────────────────
     const summaryY = 34;
     const boxes = [
-      { label: "Total incidentes", value: String(total), color: [15, 60, 110] as [number, number, number] },
+      { label: "Total incidentes", value: String(total), color: [12, 110, 128] as [number, number, number] },
       {
         label: "Graves",
         value: String(graves),
@@ -206,7 +206,7 @@ export async function GET(req: NextRequest) {
         ? tableRows
         : [["Sin incidentes registrados", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—"]],
       theme: "grid",
-      headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 6.5, fontStyle: "bold", halign: "center" },
+      headStyles: { fillColor: [12, 110, 128], textColor: 255, fontSize: 6.5, fontStyle: "bold", halign: "center" },
       bodyStyles: { fontSize: 6, cellPadding: 1.5 },
       columnStyles: {
         0: { cellWidth: 18, halign: "center" },

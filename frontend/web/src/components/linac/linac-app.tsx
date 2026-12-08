@@ -285,9 +285,9 @@ const alerts = [
 ...(dashboard.maintenanceAlerts || []).map((a: any) => ({ ...a, alertType: "Mantenimiento" })),
 ].sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 const alertColors: Record<string, string> = {
-QC: "bg-purple-500/20 text-purple-300",
-Radiologica: "bg-orange-500/20 text-orange-300",
-Mantenimiento: "bg-blue-500/20 text-blue-300",
+QC: "bg-purple-500/20 text-purple-700",
+Radiologica: "bg-orange-500/20 text-orange-700",
+Mantenimiento: "bg-blue-500/20 text-blue-700",
 };
 const totalAlerts = (k.qcAlertsOpen || 0) + (k.radiationAlertsOpen || 0) + (k.maintenanceAlertsOpen || 0);
 return (

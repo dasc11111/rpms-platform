@@ -338,7 +338,7 @@ export function TransportApp({
         s.alerts.map((a) => ALERT_LABELS[a] || a).join(", "),
       ];
     });
-    doc.autoTable({ head, body, startY: 45, styles: { fontSize: 7 }, headStyles: { fillColor: [30, 64, 175] } });
+    doc.autoTable({ head, body, startY: 45, styles: { fontSize: 7 }, headStyles: { fillColor: [12, 110, 128] } });
     doc.save("transporte-material-radiactivo-" + new Date().toISOString().slice(0, 10) + ".pdf");
   }
 
@@ -704,10 +704,10 @@ export function TransportApp({
                   <p className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Transportes por mes (últimos 12 meses)</p>
                   <ResponsiveContainer width="100%" height={200}>
                     <BarChart data={stats?.monthlyTrend ?? []}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis dataKey="month" tick={{ fontSize: 10 }} stroke="#94a3b8" />
                       <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" allowDecimals={false} />
-                      <Tooltip contentStyle={{ background: "#1e293b", border: "1px solid #334155", fontSize: 12 }} />
+                      <Tooltip contentStyle={{ background: "#ffffff", border: "1px solid #d8dfe9", color: "#10192d", fontSize: 12 }} />
                       <Bar dataKey="total" fill="#3b82f6" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -716,10 +716,10 @@ export function TransportApp({
                   <p className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Tendencia anual</p>
                   <ResponsiveContainer width="100%" height={200}>
                     <LineChart data={stats?.yearlyTrend ?? []}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis dataKey="year" tick={{ fontSize: 10 }} stroke="#94a3b8" />
                       <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" allowDecimals={false} />
-                      <Tooltip contentStyle={{ background: "#1e293b", border: "1px solid #334155", fontSize: 12 }} />
+                      <Tooltip contentStyle={{ background: "#ffffff", border: "1px solid #d8dfe9", color: "#10192d", fontSize: 12 }} />
                       <Line type="monotone" dataKey="total" stroke="#22c55e" strokeWidth={2} dot={{ r: 4, fill: "#22c55e" }} />
                     </LineChart>
                   </ResponsiveContainer>
@@ -733,7 +733,7 @@ export function TransportApp({
                           <Cell key={entry.name} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                         ))}
                       </Pie>
-                      <Tooltip contentStyle={{ background: "#1e293b", border: "1px solid #334155", fontSize: 12 }} />
+                      <Tooltip contentStyle={{ background: "#ffffff", border: "1px solid #d8dfe9", color: "#10192d", fontSize: 12 }} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -741,10 +741,10 @@ export function TransportApp({
                   <p className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Actividad por radioisótopo (mCi)</p>
                   <ResponsiveContainer width="100%" height={200}>
                     <BarChart data={activityData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke="#94a3b8" />
                       <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" />
-                      <Tooltip contentStyle={{ background: "#1e293b", border: "1px solid #334155", fontSize: 12 }} />
+                      <Tooltip contentStyle={{ background: "#ffffff", border: "1px solid #d8dfe9", color: "#10192d", fontSize: 12 }} />
                       <Bar dataKey="value" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

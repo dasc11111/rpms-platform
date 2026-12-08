@@ -18,10 +18,10 @@ export const COLOR_SALA = {
   calculada: 0xf59e0b,
   insuficiente: 0xef4444,
   pendiente: 0x64748b,
-  muro: 0xcbd5e1,
+  muro: 0xa9b6c8,
   equipo: 0xe2e8f0,
   oscuro: 0x334155,
-  piso: 0x1e293b,
+  piso: 0xe2e8f0,
   fuente: 0xdc2626,
 };
 
@@ -208,7 +208,7 @@ export function construirEscenaSala(d: DisenoSala, r: ResultadoSala, mostrarTech
   const piso = new THREE.Mesh(new THREE.PlaneGeometry(dim.x, dim.z), material(COLOR_SALA.piso));
   piso.rotation.x = -Math.PI / 2;
   g.add(piso);
-  const grilla = new THREE.GridHelper(Math.max(dim.x, dim.z), Math.round(Math.max(dim.x, dim.z)), 0x334155, 0x334155);
+  const grilla = new THREE.GridHelper(Math.max(dim.x, dim.z), Math.round(Math.max(dim.x, dim.z)), 0x94a3b8, 0xb8c4d3);
   grilla.position.y = 0.002;
   g.add(grilla);
 
@@ -298,7 +298,7 @@ export function Sala3D({ diseno, resultado, mostrarTecho, onSinWebGL, reinicio }
     cont.appendChild(etiquetas.domElement);
 
     const escena = new THREE.Scene();
-    escena.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.4));
+    escena.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.3));
     const sol = new THREE.DirectionalLight(0xffffff, 1.6);
     sol.position.set(6, 12, 8);
     escena.add(sol);

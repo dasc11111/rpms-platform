@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 
 const ML = 14, MR = 14, CW = 269;
 const PAGE_H = 210;
-const HDR_DARK: [number, number, number] = [15, 60, 110];
-const HDR_MED: [number, number, number] = [30, 80, 140];
+const HDR_DARK: [number, number, number] = [12, 110, 128];
+const HDR_MED: [number, number, number] = [12, 110, 128];
 const HDR_LIGHT: [number, number, number] = [220, 235, 250];
 
 function slug(s: string): string {
@@ -475,7 +475,7 @@ export async function GET(request: Request) {
     doc.text(lines, x + 2, y + 4);
     doc.setFontSize(10);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(15, 60, 110);
+    doc.setTextColor(12, 110, 128);
     doc.text(metrics[i][1], x + 2, y + 11.5);
     doc.setTextColor(0, 0, 0);
     doc.setFont("helvetica", "normal");

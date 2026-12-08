@@ -77,7 +77,7 @@ const URGENCY = {
     rowBg: "bg-blue-50",
     border: "border-l-4 border-blue-300",
     badge: "bg-blue-100 text-blue-700",
-    iconColor: "text-blue-400",
+    iconColor: "text-blue-700",
     kpiBg: "bg-blue-100 text-blue-700",
     days: (d: number) => `${d} días`,
   },

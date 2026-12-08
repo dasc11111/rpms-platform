@@ -324,7 +324,7 @@ export async function GET(request: NextRequest) {
     const equipCode = equipment.internal_code ?? "s/código";
 
     function sectionHeader(y: number, text: string): number {
-      doc.setFillColor(30, 80, 140);
+      doc.setFillColor(12, 110, 128);
       doc.rect(14, y, pageW - 28, 6, "F");
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(8);
@@ -335,7 +335,7 @@ export async function GET(request: NextRequest) {
     }
 
     function drawPageHeader() {
-      doc.setFillColor(15, 60, 110);
+      doc.setFillColor(12, 110, 128);
       doc.rect(0, 0, pageW, 28, "F");
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(12);
@@ -410,7 +410,7 @@ export async function GET(request: NextRequest) {
           COMPLIANCE_LABELS[String(r.status)] ?? r.status,
         ]),
         theme: "striped",
-        headStyles: { fillColor: [30, 80, 140], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 54 },
@@ -457,7 +457,7 @@ export async function GET(request: NextRequest) {
           STATUS_LABELS[String(t.result_status)] ?? fmtStr(t.result_status),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [30, 80, 140], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 38 },
@@ -507,7 +507,7 @@ export async function GET(request: NextRequest) {
           STATUS_LABELS[String(t.result_status)] ?? fmtStr(t.result_status),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [30, 80, 140], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 22 },
@@ -553,7 +553,7 @@ export async function GET(request: NextRequest) {
           STATUS_LABELS[String(t.result_status ?? t.final_status)] ?? fmtStr(t.result_status ?? t.final_status),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [30, 80, 140], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 22 },
@@ -600,7 +600,7 @@ export async function GET(request: NextRequest) {
           STATUS_LABELS[String(t.result_status)] ?? fmtStr(t.result_status),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [30, 80, 140], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 22 },
@@ -643,7 +643,7 @@ export async function GET(request: NextRequest) {
           fmtStr(ins.observaciones),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [30, 80, 140], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 22 },
@@ -683,7 +683,7 @@ export async function GET(request: NextRequest) {
           fmtStr(a.recommended_action),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [30, 80, 140], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 20 },

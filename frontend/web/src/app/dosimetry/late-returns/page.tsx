@@ -112,7 +112,7 @@ export default function DosimetryLateReturnsPage() {
           <div className="bg-background rounded-xl border border-border p-4">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Sin alerta de dosis</p>
             <p className="mt-1 text-2xl font-bold text-foreground flex items-center gap-1.5">
-              <CheckCircle2 className="h-5 w-5 text-green-400" />
+              <CheckCircle2 className="h-5 w-5 text-green-700" />
               {sinAlerta}
             </p>
           </div>
@@ -168,7 +168,7 @@ export default function DosimetryLateReturnsPage() {
           <div className="text-center py-16 text-red-500">{error}</div>
         ) : filtered.length === 0 ? (
           <div className="bg-background rounded-xl border border-border p-16 text-center">
-            <CheckCircle2 className="h-10 w-10 text-green-400 mx-auto mb-3" />
+            <CheckCircle2 className="h-10 w-10 text-green-700 mx-auto mb-3" />
             <p className="text-muted-foreground font-medium">Sin dosímetros fuera de plazo</p>
             <p className="text-xs text-muted-foreground mt-1">Todos los dosímetros fueron procesados en el plazo establecido</p>
           </div>

@@ -178,7 +178,7 @@ export function Sidebar() {
   const items = user?.role === "super_admin" ? [...NAV, ...SUPER_ADMIN_NAV] : NAV;
 
   return (
-    <aside className="hidden w-[220px] shrink-0 border-r border-border bg-surface lg:flex lg:flex-col">
+    <aside className="hidden w-[220px] shrink-0 border-r border-border bg-sidebar lg:flex lg:flex-col">
       <div className="flex h-14 items-center border-b border-border px-2">
         <Image
           src="/assets/logo-proteccion-radiologica.png"
@@ -200,8 +200,8 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
-                active && "bg-primary text-primary-foreground font-medium",
+                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-sidebar-muted hover:bg-muted hover:text-sidebar-foreground transition-colors",
+                active && "bg-sidebar-active text-sidebar-active-foreground font-medium",
               )}
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={2} />

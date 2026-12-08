@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (
-          <html lang="es" className={`${inter.variable} ${mono.variable} dark`}>
+          <html lang="es" className={`${inter.variable} ${mono.variable}`}>
                   <body className="min-h-screen bg-background text-foreground">
                           <AppShell>{children}</AppShell>
                           <AssistantWidget />

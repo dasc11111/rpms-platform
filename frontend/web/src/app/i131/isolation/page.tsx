@@ -222,7 +222,7 @@ export default function I131IsolationPage() {
                         <div className="text-right shrink-0">
                           {r.isolation_status === "en_aislamiento" ? (
                             <div className="flex flex-col items-end gap-1">
-                              <Clock className="h-4 w-4 text-orange-400" />
+                              <Clock className="h-4 w-4 text-orange-700" />
                               <div className="text-xs text-muted-foreground">Alta estimada</div>
                               <div className="font-semibold text-sm text-orange-700">{fmtDate(r.estimated_release_date)}</div>
                               <div className="text-xs text-muted-foreground">{r.days_to_release != null ? r.days_to_release + " días" : ""}</div>

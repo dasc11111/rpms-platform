@@ -81,7 +81,7 @@ export default function DosimetryDocumentsPage() {
                 <tr key={doc.id} className="hover:bg-muted/50">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-blue-400 shrink-0" />
+                      <FileText className="h-4 w-4 text-blue-700 shrink-0" />
                       <div>
                         <div className="text-sm text-foreground max-w-48 truncate">{doc.filename}</div>
                         <div className="text-xs text-muted-foreground">{doc.source_type}{doc.used_ocr ? " · OCR" : ""}</div>

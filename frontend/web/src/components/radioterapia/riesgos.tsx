@@ -37,10 +37,10 @@ const LEVEL_DOT: Record<string, string> = {
 };
 
 function cellClass(score: any) {
-  if (score <= 4) return "bg-green-950 text-green-300 border-green-800";
-  if (score <= 9) return "bg-yellow-950 text-yellow-300 border-yellow-800";
-  if (score <= 15) return "bg-orange-950 text-orange-300 border-orange-800";
-  return "bg-red-950 text-red-300 border-red-800";
+  if (score <= 4) return "bg-green-50 text-green-700 border-green-200";
+  if (score <= 9) return "bg-yellow-50 text-yellow-700 border-yellow-200";
+  if (score <= 15) return "bg-orange-50 text-orange-700 border-orange-200";
+  return "bg-red-50 text-red-700 border-red-200";
 }
 
 export function RiesgosTab({ facilityId, actorEmail }: any) {
