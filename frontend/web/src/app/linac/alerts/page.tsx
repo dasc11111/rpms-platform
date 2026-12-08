@@ -104,7 +104,7 @@ export default function LinacAlertsPage() {
             <div key={alert.id} className={`bg-background rounded-xl border shadow-sm ${alert.status === "abierta" && alert.level === "critica" ? "border-red-200" : "border-border"}`}>
               <button className="w-full flex items-start justify-between px-5 py-4 text-left" onClick={() => setExpanded(expanded === alert.id ? null : alert.id)}>
                 <div className="flex items-start gap-3">
-                  {alert.status === "resuelta" ? <CheckCircle className="h-5 w-5 text-green-400 mt-0.5 shrink-0" /> : <AlertTriangle className="h-5 w-5 text-orange-400 mt-0.5 shrink-0" />}
+                  {alert.status === "resuelta" ? <CheckCircle className="h-5 w-5 text-green-700 mt-0.5 shrink-0" /> : <AlertTriangle className="h-5 w-5 text-orange-700 mt-0.5 shrink-0" />}
                   <div>
                     <div className="text-sm font-semibold text-foreground">{alert.title}</div>
                     <div className="text-xs text-muted-foreground mt-0.5">{alert.module} · {fmtDate(alert.created_at)}</div>

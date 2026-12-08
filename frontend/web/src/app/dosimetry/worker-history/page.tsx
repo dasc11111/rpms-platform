@@ -416,6 +416,11 @@ export default function WorkerDoseHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [year, setYear] = useState(new Date().getFullYear());
   const [search, setSearch] = useState("");
+  // Permite llegar filtrado desde el Panel de Desempeño PR (?rut=...)
+  useEffect(() => {
+    const rut = new URLSearchParams(window.location.search).get("rut");
+    if (rut) setSearch(rut);
+  }, []);
   const [selectedWorker, setSelectedWorker] = useState<{ id: number; name: string } | null>(null);
 
   const load = useCallback(async (y: number) => {

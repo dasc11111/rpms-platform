@@ -7,6 +7,7 @@ import {
   CheckCircle2, XCircle, Clock, RefreshCw, FileText, AlertCircle,
   Calendar, Beaker, Radiation, Info,
 } from "lucide-react";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 type LeakTestRecord = {
   id: number;
@@ -219,8 +220,8 @@ function NewTestModal({ onClose, onSave }: {
           </div>
           <div>
             <label className="text-xs font-medium text-muted-foreground">Servicio / Área</label>
-            <input className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.service_area}
-              onChange={e => set("service_area", e.target.value)} placeholder="Medicina Nuclear, Radioterapia…" />
+            <ClinicalServiceSelect className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.service_area}
+              onChange={v => set("service_area", v)} />
           </div>
 
           {/* Datos de la prueba */}

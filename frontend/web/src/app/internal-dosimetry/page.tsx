@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { ChevronDown, ChevronUp, Plus, X, AlertTriangle, Atom } from "lucide-react";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 // DS 3/1985 — Monitoreo de Incorporación Radiactiva (Dosimetría Interna)
 // ICRP 103: límite dosis efectiva comprometida = 20 mSv/año trabajador ocupacional
@@ -76,7 +77,7 @@ function RecordCard({ rec, onEdit }: { rec: InternalRecord; onEdit: (r: Internal
   return (
     <div className={`rounded-xl border ${high ? "border-orange-300" : "border-border"} bg-background shadow-sm mb-2`}>
       <button className="w-full text-left p-4 flex items-start gap-3" onClick={() => setOpen(o => !o)}>
-        <Atom className={`w-5 h-5 mt-0.5 flex-shrink-0 ${high ? "text-orange-500" : "text-blue-400"}`} />
+        <Atom className={`w-5 h-5 mt-0.5 flex-shrink-0 ${high ? "text-orange-500" : "text-blue-700"}`} />
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="font-mono text-sm font-bold text-foreground">{rec.radionuclide}</span>
@@ -250,7 +251,7 @@ function RecordForm({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={lbl}>Servicio</label>
-              <input className={inp} value={form.service} onChange={set("service")} />
+              <ClinicalServiceSelect className={inp} value={form.service} onChange={v => setForm(p => ({ ...p, service: v }))} />
             </div>
             <div>
               <label className={lbl}>Fecha medición *</label>
@@ -342,7 +343,7 @@ function RecordForm({
           <button
             onClick={save}
             disabled={saving || !form.measurement_date || !form.radionuclide}
-            className="px-5 py-2 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50"
+            className="px-5 py-2 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-100 disabled:opacity-50"
           >
             {saving ? "Guardando…" : initial ? "Guardar cambios" : "Registrar medición"}
           </button>
@@ -393,7 +394,7 @@ export default function InternalDosimetryPage() {
         </div>
         <button
           onClick={() => { setEditing(undefined); setShowForm(true); }}
-          className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow hover:bg-blue-800"
+          className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow hover:bg-blue-100"
         >
           <Plus className="w-4 h-4" /> Nueva medición
         </button>

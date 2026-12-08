@@ -115,7 +115,7 @@ export default function ActivimetroReportApp({ equipment }: { equipment: Equipme
             type="button"
             onClick={handleGenerate}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-md bg-foreground/10 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-muted-foreground/30 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-foreground shadow-sm hover:bg-accent/90 disabled:opacity-50"
           >
             {loading ? "Generando..." : "PDF (cliente)"}
           </button>

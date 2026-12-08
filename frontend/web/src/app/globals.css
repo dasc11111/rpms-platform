@@ -2,60 +2,47 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Paleta "Clínico intenso" (aprobada dic. 2026): fondo gris frío, tarjetas
+ * blancas, menú lateral verde petróleo y acento turquesa clínico profundo. Los valores son HSL
+ * sin envolver para poder usar opacidades de Tailwind (bg-accent/20).
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 8%;
+    color-scheme: light;
+    --background: 206 24% 94%;
+    --foreground: 200 55% 9%;
     --surface: 0 0% 100%;
-    --surface-elevated: 0 0% 99%;
-    --border: 240 6% 90%;
-    --input: 240 6% 90%;
-    --ring: 217 91% 60%;
-    --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 36%;
-    --accent: 217 91% 60%;
+    --surface-elevated: 210 33% 98%;
+    --surface-overlay: 0 0% 100%;
+    --border: 205 20% 81%;
+    --input: 208 17% 73%;
+    --ring: 186 100% 25%;
+    --muted: 207 24% 91%;
+    --muted-foreground: 206 22% 31%;
+    --accent: 186 100% 25%;
     --accent-foreground: 0 0% 100%;
-    --accent-subtle: 217 91% 96%;
-    --success: 158 76% 36%;
+    --accent-subtle: 186 52% 89%;
+    --primary: 186 100% 25%;
+    --primary-foreground: 0 0% 100%;
+    --success: 153 78% 27%;
     --success-foreground: 0 0% 100%;
-    --success-subtle: 158 84% 95%;
-    --warning: 38 92% 44%;
-    --warning-foreground: 0 0% 10%;
-    --warning-subtle: 38 92% 95%;
-    --danger: 0 84% 60%;
+    --success-subtle: 149 49% 91%;
+    --warning: 26 90% 37%;
+    --warning-foreground: 0 0% 100%;
+    --warning-subtle: 38 90% 92%;
+    --danger: 350 85% 42%;
     --danger-foreground: 0 0% 100%;
-    --danger-subtle: 0 84% 96%;
-    --info: 217 91% 60%;
+    --danger-subtle: 353 86% 94%;
+    --info: 224 76% 48%;
     --info-foreground: 0 0% 100%;
-    --info-subtle: 217 91% 95%;
+    --info-subtle: 224 87% 94%;
+    --sidebar: 192 65% 12%;
+    --sidebar-foreground: 185 45% 94%;
+    --sidebar-muted: 189 26% 71%;
+    --sidebar-active: 186 100% 25%;
+    --sidebar-active-foreground: 0 0% 100%;
   }
-  .dark {
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
-    --surface: 240 10% 6%;
-    --surface-elevated: 240 8% 9%;
-    --surface-overlay: 240 8% 11%;
-    --border: 240 6% 18%;
-    --input: 240 6% 18%;
-    --ring: 217 91% 65%;
-    --muted: 240 6% 12%;
-    --muted-foreground: 240 5% 70%;
-    --accent: 217 91% 65%;
-    --accent-foreground: 240 10% 4%;
-    --accent-subtle: 217 91% 15%;
-    --success: 158 66% 46%;
-    --success-foreground: 0 0% 100%;
-    --success-subtle: 158 40% 13%;
-    --warning: 38 92% 60%;
-    --warning-foreground: 240 10% 4%;
-    --warning-subtle: 38 50% 13%;
-    --danger: 0 72% 55%;
-    --danger-foreground: 0 0% 100%;
-    --danger-subtle: 0 40% 15%;
-    --info: 217 91% 65%;
-    --info-foreground: 240 10% 4%;
-    --info-subtle: 217 40% 15%;
-  }
- * { @apply border-border; }
+  * { @apply border-border; }
   body { @apply bg-background text-foreground antialiased; }
 }

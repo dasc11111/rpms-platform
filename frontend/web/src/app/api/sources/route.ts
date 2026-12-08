@@ -54,6 +54,9 @@ async function ensureTables() {
     )
   `;
 
+  // Servicio clínico (catálogo lib/clinical-services)
+  await sql`ALTER TABLE radioactive_sources ADD COLUMN IF NOT EXISTS clinical_service TEXT`;
+
   const count = await sql`SELECT COUNT(*) FROM radioactive_sources`;
   if (SEED_DEMO && parseInt((count as any)[0].count) === 0) {
     // Seed: typical nuclear medicine sources
@@ -331,7 +334,7 @@ export async function POST(req: NextRequest) {
       manufacturer, serial_number, model, initial_activity_gbq, reference_date, calibration_date,
       acquisition_date, location, use_description, authorized_use, cchen_auth_number,
       cchen_auth_expiry, last_cchen_report, next_cchen_report, leak_test_date, leak_test_result,
-      next_leak_test, status, notes
+      next_leak_test, status, notes, clinical_service
     } = body;
 
     const row = await sql`
@@ -340,14 +343,14 @@ export async function POST(req: NextRequest) {
         manufacturer, serial_number, model, initial_activity_gbq, reference_date, calibration_date,
         acquisition_date, location, use_description, authorized_use, cchen_auth_number,
         cchen_auth_expiry, last_cchen_report, next_cchen_report, leak_test_date, leak_test_result,
-        next_leak_test, status, notes
+        next_leak_test, status, notes, clinical_service
       ) VALUES (
         ${cchen_registration}, ${source_name}, ${radionuclide}, ${half_life_days}, ${category || '4'}, ${source_type},
         ${manufacturer || null}, ${serial_number || null}, ${model || null}, ${initial_activity_gbq}, ${reference_date},
         ${calibration_date || null}, ${acquisition_date || null}, ${location || null}, ${use_description || null},
         ${authorized_use || null}, ${cchen_auth_number || null}, ${cchen_auth_expiry || null},
         ${last_cchen_report || null}, ${next_cchen_report || null}, ${leak_test_date || null},
-        ${leak_test_result || 'pass'}, ${next_leak_test || null}, ${status || 'active'}, ${notes || null}
+        ${leak_test_result || 'pass'}, ${next_leak_test || null}, ${status || 'active'}, ${notes || null}, ${clinical_service || null}
       )
       RETURNING *
     `;
@@ -369,7 +372,7 @@ export async function PATCH(req: NextRequest) {
       "manufacturer","serial_number","model","initial_activity_gbq","reference_date","calibration_date",
       "acquisition_date","location","use_description","authorized_use","cchen_auth_number",
       "cchen_auth_expiry","last_cchen_report","next_cchen_report","leak_test_date","leak_test_result",
-      "next_leak_test","status","notes"
+      "next_leak_test","status","notes","clinical_service"
     ];
     const sets: string[] = [];
     const vals: any[] = [];

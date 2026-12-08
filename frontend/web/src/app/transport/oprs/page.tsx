@@ -120,7 +120,7 @@ export default function TransportOPRsPage() {
                     ) : (
                       <>
                         <button onClick={() => startEdit(o)} className="text-blue-500 hover:text-blue-700"><Pencil className="h-4 w-4" /></button>
-                        <button onClick={() => handleDelete(o.id, o.name)} className="text-red-400 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
+                        <button onClick={() => handleDelete(o.id, o.name)} className="text-red-700 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                       </>
                     )}
                   </div>

@@ -149,7 +149,7 @@ export default function WasteLabelStatsPage() {
               {/* Mensual */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-orange-400" /> Tendencia Mensual
+                  <TrendingUp className="h-4 w-4 text-orange-700" /> Tendencia Mensual
                 </h2>
                 {data.mensual.length === 0 ? <p className="text-xs text-muted-foreground">Sin datos.</p> : (
                   <div className="flex items-end gap-1 h-32">
@@ -179,7 +179,7 @@ export default function WasteLabelStatsPage() {
               {/* Anual */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-blue-400" /> Histórico Anual
+                  <BarChart3 className="h-4 w-4 text-blue-700" /> Histórico Anual
                 </h2>
                 {data.anual.length === 0 ? <p className="text-xs text-muted-foreground">Sin datos.</p> : (
                   <div className="flex items-end gap-2 h-32">

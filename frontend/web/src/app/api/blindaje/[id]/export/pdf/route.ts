@@ -117,7 +117,7 @@ export async function GET(
 
     // ── Helper: section header ─────────────────────────────────────────────────
     function sectionHeader(doc: any, text: string, y: number): number {
-      doc.setFillColor(30, 80, 140);
+      doc.setFillColor(0, 116, 129);
       doc.rect(14, y, pageW - 28, 6, "F");
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(8);
@@ -129,7 +129,7 @@ export async function GET(
 
     // ── Page header (repeated via didDrawPage) ─────────────────────────────────
     function drawPageHeader(doc: any) {
-      doc.setFillColor(15, 60, 110);
+      doc.setFillColor(0, 116, 129);
       doc.rect(0, 0, pageW, 28, "F");
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(12);
@@ -199,7 +199,7 @@ export async function GET(
       head: [["Tipo fuente", "Radionúclido", "Energía", "Actividad", "Tasa de dosis", "Notas"]],
       body: sourceRows,
       theme: "grid",
-      headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
       bodyStyles: { fontSize: 7, cellPadding: 1.5 },
       columnStyles: {
         0: { cellWidth: 36 },
@@ -238,7 +238,7 @@ export async function GET(
         head: [["Tipo de carga", "Valor", "Unidad", "Parámetros adicionales", "Notas"]],
         body: workloadRows,
         theme: "grid",
-        headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
+        headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
         bodyStyles: { fontSize: 7, cellPadding: 1.5 },
         columnStyles: {
           0: { cellWidth: 38 },
@@ -282,7 +282,7 @@ export async function GET(
       head: [["Código", "Nombre/Descripción", "Tipo área", "Ocupación", "d (m)", "T", "P (criterio)", "Fuente normativa"]],
       body: pirRows,
       theme: "grid",
-      headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
       bodyStyles: { fontSize: 7, cellPadding: 1.5 },
       columnStyles: {
         0: { cellWidth: 18, halign: "center" },
@@ -327,7 +327,7 @@ export async function GET(
       head: [["Código", "Nombre", "Tipo", "Material", "Existente", "Requerido", "Adoptado", "B / resultado", "Estado"]],
       body: barrierRows,
       theme: "grid",
-      headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
       bodyStyles: { fontSize: 7, cellPadding: 1.5 },
       columnStyles: {
         0: { cellWidth: 18, halign: "center" },
@@ -383,7 +383,7 @@ export async function GET(
         head: [["Código", "Barrera", "Resultado detallado / Memoria de cálculo"]],
         body: detailRows,
         theme: "grid",
-        headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold" },
+        headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold" },
         bodyStyles: { fontSize: 6, cellPadding: 1.5 },
         columnStyles: {
           0: { cellWidth: 18, halign: "center" },

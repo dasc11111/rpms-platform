@@ -8,6 +8,7 @@ import {
   Wrench, X, DollarSign, Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { InstrumentKindDocsButton } from "@/components/instruments/instrument-kind-docs-button";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -316,10 +317,13 @@ export default function MaintenancesOverviewPage() {
                     </td>
                     <td className="p-3 text-center"><StatusBadge status={r.maint_status} /></td>
                     <td className="p-3 text-center">
-                      <Link href={`/instruments/${r.id}`}
-                        className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline">
-                        {r.total_maintenances} reg. <ExternalLink className="w-3 h-3" />
-                      </Link>
+                      <div className="inline-flex items-center gap-2">
+                        <InstrumentKindDocsButton instrumentId={Number(r.id)} kind="maintenance" name={r.name} />
+                        <Link href={`/instruments/${r.id}`}
+                          className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline">
+                          {r.total_maintenances} reg. <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 );

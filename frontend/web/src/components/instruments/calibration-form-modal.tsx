@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X, Loader2, Upload } from "lucide-react";
 import { DOCUMENT_CATEGORY_LABELS } from "@/lib/instruments";
+import { LocalPdfPreview, isPdfFile } from "@/components/ui/pdf-docs";
 
 type Company = { id: number; name: string };
 
@@ -227,15 +228,22 @@ export function CalibrationFormModal({ instrumentId }: { instrumentId: number })
           </label>
           <label className="flex h-8 cursor-pointer items-center gap-1.5 self-end rounded-md border border-border bg-background px-3 text-xs font-medium hover:border-accent">
             <Upload className="h-3.5 w-3.5" />
-            {files.length > 0 ? `${files.length} archivo(s) seleccionado(s)` : "Adjuntar documentos"}
+            {files.length > 0 ? `${files.length} archivo(s) seleccionado(s)` : "Adjuntar certificado PDF"}
             <input
               type="file"
               multiple
+              accept="application/pdf,.pdf,image/*"
               className="hidden"
               onChange={(e) => setFiles(e.target.files ? Array.from(e.target.files) : [])}
             />
           </label>
         </div>
+        {files.find(isPdfFile) && (
+          <div className="mt-3">
+            <p className="mb-1 text-[11px] text-muted-foreground">Vista previa: {files.find(isPdfFile)!.name}</p>
+            <LocalPdfPreview file={files.find(isPdfFile)!} height="40vh" />
+          </div>
+        )}
 
         {message && (
           <p className={`mt-3 text-xs ${state === "error" ? "text-danger" : "text-success"}`}>{message}</p>

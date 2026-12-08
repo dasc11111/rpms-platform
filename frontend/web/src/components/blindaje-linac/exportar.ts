@@ -86,7 +86,7 @@ export async function exportarPdf(d: DisenoLinac, r: ResultadoDiseno) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
-  const azul: [number, number, number] = [30, 64, 175];
+  const azul: [number, number, number] = [0, 116, 129];
   doc.setFontSize(14);
   doc.text("Registro de diseño de búnker LINAC", 14, 15);
   doc.setFontSize(9);

@@ -1383,9 +1383,9 @@ export default function DosimetriaPage() {
                   <div className="bg-gradient-to-br from-slate-800 to-blue-900 rounded-2xl p-6 text-white">
                     <div className="flex items-start justify-between mb-4">
                       <div>
-                        <div className="text-xs font-semibold uppercase tracking-widest text-blue-300 mb-1">Hospital Hernán Henríquez Aravena</div>
+                        <div className="text-xs font-semibold uppercase tracking-widest text-blue-200 mb-1">Hospital Hernán Henríquez Aravena</div>
                         <h3 className="text-lg font-bold">Dosis promedio institucional — Hp(10)</h3>
-                        <div className="text-blue-300 text-sm">Año {ultimo?.anio} · {ultimo?.n_trabajadores} trabajadores</div>
+                        <div className="text-blue-200 text-sm">Año {ultimo?.anio} · {ultimo?.n_trabajadores} trabajadores</div>
                       </div>
                       <span className={`text-xs font-semibold px-3 py-1 rounded-full ${globalPct>75?"bg-red-500":globalPct>50?"bg-orange-500":globalPct>25?"bg-yellow-500 text-black":"bg-green-500"}`}>
                         {doseText(globalPct)}
@@ -1394,17 +1394,17 @@ export default function DosimetriaPage() {
                     <div className="flex items-end gap-6">
                       <div>
                         <div className="text-6xl font-black tracking-tight">{globalV.toFixed(3)}</div>
-                        <div className="text-blue-300 text-sm font-medium mt-1">mSv / año</div>
+                        <div className="text-blue-200 text-sm font-medium mt-1">mSv / año</div>
                       </div>
                       <div className="flex-1">
-                        <div className="flex justify-between text-xs text-blue-300 mb-1">
+                        <div className="flex justify-between text-xs text-blue-200 mb-1">
                           <span>{globalPct.toFixed(1)}% del límite anual</span>
                           <span>20 mSv</span>
                         </div>
                         <div className="h-5 bg-blue-950 rounded-full overflow-hidden">
                           <div className={`h-full ${doseBar(globalPct)} rounded-full transition-all`} style={{width:`${globalPct}%`}} />
                         </div>
-                        <div className="flex justify-between text-xs text-blue-400 mt-1.5">
+                        <div className="flex justify-between text-xs text-blue-200 mt-1.5">
                           <span>0</span><span>🔔 15 mSv</span><span>🚫 20 mSv</span>
                         </div>
                       </div>

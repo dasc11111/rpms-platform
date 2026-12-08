@@ -18,8 +18,8 @@ const COLOR = {
   laberinto: 0x7c3aed,
   puerta: 0xef4444,
   linac: 0xe2e8f0,
-  camilla: 0x334155,
-  piso: 0x1e293b,
+  camilla: 0x475569,
+  piso: 0xdbe3ec,
 };
 
 const INT = { largoX: 7, largoZ: 7, alto: 3.4 };
@@ -95,7 +95,7 @@ function construirEscena(d: DisenoLinac, r: ResultadoDiseno, mostrarTecho: boole
   const piso = new THREE.Mesh(new THREE.PlaneGeometry(INT.largoX, INT.largoZ), material(COLOR.piso));
   piso.rotation.x = -Math.PI / 2;
   g.add(piso);
-  const grilla = new THREE.GridHelper(Math.max(INT.largoX, INT.largoZ), 7, 0x334155, 0x334155);
+  const grilla = new THREE.GridHelper(Math.max(INT.largoX, INT.largoZ), 7, 0x94a3b8, 0xb8c4d3);
   grilla.position.y = 0.002;
   g.add(grilla);
 
@@ -278,7 +278,7 @@ export function Bunker3D({ diseno, resultado, mostrarTecho, onSinWebGL, reinicio
     cont.appendChild(etiquetas.domElement);
 
     const escena = new THREE.Scene();
-    escena.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.4));
+    escena.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.3));
     const sol = new THREE.DirectionalLight(0xffffff, 1.6);
     sol.position.set(6, 12, 8);
     escena.add(sol);

@@ -122,7 +122,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         doc.setFont("helvetica", "bold");
         doc.text(text, marginX, y);
         y += 6;
-        doc.setDrawColor(30, 64, 175);
+        doc.setDrawColor(0, 116, 129);
         doc.setLineWidth(1);
         doc.line(marginX, y, pageWidth - marginX, y);
         y += 12;
@@ -153,7 +153,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     doc.setFont("helvetica", "bold");
     doc.text("INFORME DE ALERTA CIENTIFICA - RADIOTERAPIA", marginX, y);
     y += 8;
-    doc.setDrawColor(30, 64, 175);
+    doc.setDrawColor(0, 116, 129);
     doc.setLineWidth(1.5);
     doc.line(marginX, y, pageWidth - marginX, y);
     y += 18;
@@ -236,7 +236,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         doc.line(chartX, chartY, chartX, chartY + chartH);
         doc.line(chartX, chartY + chartH, chartX + chartW, chartY + chartH);
 
-      doc.setDrawColor(30, 64, 175);
+      doc.setDrawColor(0, 116, 129);
         doc.setLineWidth(1.2);
         const n = numericHistory.length;
         const stepX = n > 1 ? chartW / (n - 1) : 0;

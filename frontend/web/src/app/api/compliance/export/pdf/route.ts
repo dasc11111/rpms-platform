@@ -93,7 +93,7 @@ export async function GET() {
     const pageW = 297;
 
     // ── Header ───────────────────────────────────────────────────────────────
-    doc.setFillColor(15, 60, 110);
+    doc.setFillColor(0, 116, 129);
     doc.rect(0, 0, pageW, 30, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -112,7 +112,7 @@ export async function GET() {
       vencido > 0 ? [220, 38, 38] : pendiente > 0 ? [202, 138, 4] : [22, 163, 74];
 
     const boxes = [
-      { label: "Total requisitos", value: String(total), color: [15, 60, 110] as [number, number, number] },
+      { label: "Total requisitos", value: String(total), color: [0, 116, 129] as [number, number, number] },
       { label: "Al día", value: String(ok), color: [22, 163, 74] as [number, number, number] },
       { label: "Pendientes", value: String(pendiente), color: [202, 138, 4] as [number, number, number] },
       { label: "Vencidos", value: String(vencido), color: [220, 38, 38] as [number, number, number] },
@@ -172,7 +172,7 @@ export async function GET() {
         head: [["Código", "Requisito", "Artículo", "Prioridad", "Responsable", "Estado", "Última rev.", "Próx. rev."]],
         body: tableRows,
         theme: "grid",
-        headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold" },
+        headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold" },
         bodyStyles: { fontSize: 6.5, cellPadding: 1.8 },
         columnStyles: {
           0: { cellWidth: 20 },

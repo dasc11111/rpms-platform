@@ -159,7 +159,7 @@ export default function I131StatsPage() {
                 { label: "Dosis máxima registrada",   value: fmtMBq(data.totals.maxDosis) },
               ].map(({ label, value }) => (
                 <div key={label} className="bg-background rounded-xl border border-border px-5 py-4 shadow-sm flex items-center gap-3">
-                  <Beaker className="h-5 w-5 text-purple-400 shrink-0" />
+                  <Beaker className="h-5 w-5 text-purple-700 shrink-0" />
                   <div>
                     <div className="text-xs text-muted-foreground">{label}</div>
                     <div className="text-lg font-bold text-foreground">{value}</div>
@@ -252,7 +252,7 @@ export default function I131StatsPage() {
               {/* Monthly trend */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-purple-400" /> Tendencia Mensual
+                  <BarChart3 className="h-4 w-4 text-purple-700" /> Tendencia Mensual
                 </h2>
                 {data.tendenciaMensual.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Sin datos.</p>
@@ -273,7 +273,7 @@ export default function I131StatsPage() {
               {/* Annual evolution */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-indigo-400" /> Evolución Anual
+                  <TrendingUp className="h-4 w-4 text-indigo-700" /> Evolución Anual
                 </h2>
                 {data.evolucionAnual.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Sin datos.</p>

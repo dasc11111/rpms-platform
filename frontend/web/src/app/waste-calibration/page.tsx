@@ -385,7 +385,7 @@ export default function WasteCalibrationPage() {
                   onClick={() => toggle(c.id)}
                   className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
                 >
-                  <FlaskConical className="h-5 w-5 text-indigo-400 flex-shrink-0" />
+                  <FlaskConical className="h-5 w-5 text-indigo-700 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-foreground text-sm">{c.instrumento}</span>

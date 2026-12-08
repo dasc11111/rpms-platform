@@ -105,7 +105,7 @@ export default function WasteStorageDashboardPage() {
               {/* Por ubicación */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-orange-400" /> Distribución por Ubicación
+                  <MapPin className="h-4 w-4 text-orange-700" /> Distribución por Ubicación
                 </h2>
                 <div className="space-y-2">
                   {data.porUbicacion.map((u, i) => {
@@ -126,7 +126,7 @@ export default function WasteStorageDashboardPage() {
               {/* Movimientos mensuales */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-blue-400" /> Movimientos Mensuales
+                  <TrendingUp className="h-4 w-4 text-blue-700" /> Movimientos Mensuales
                 </h2>
                 {data.movimientosPorMes.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Sin movimientos.</p>

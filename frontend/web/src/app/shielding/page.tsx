@@ -26,9 +26,9 @@ type ShieldingRecord = {
 };
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: ComponentType<LucideProps> }> = {
-  ok:      { label: "Conforme",    color: "text-emerald-400", icon: CheckCircle2 },
-  review:  { label: "Revisar",     color: "text-amber-400",   icon: AlertTriangle },
-  failed:  { label: "Falla",       color: "text-red-400",     icon: AlertCircle },
+  ok:      { label: "Conforme",    color: "text-emerald-700", icon: CheckCircle2 },
+  review:  { label: "Revisar",     color: "text-amber-700",   icon: AlertTriangle },
+  failed:  { label: "Falla",       color: "text-red-700",     icon: AlertCircle },
 };
 
 const MATERIALS = ["Plomo", "Concreto", "Hormigón baritado", "Acero", "Polietileno", "Vidrio plomado", "Otro"];
@@ -139,9 +139,9 @@ export default function ShieldingPage() {
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: "Total blindajes",   value: total,   color: "text-foreground" },
-          { label: "Conformes",         value: ok,      color: ok > 0 ? "text-emerald-400" : "text-muted-foreground" },
-          { label: "En revisión",       value: review,  color: review > 0 ? "text-amber-400" : "text-muted-foreground" },
-          { label: "Medición vencida",  value: overdue, color: overdue > 0 ? "text-red-400" : "text-muted-foreground" },
+          { label: "Conformes",         value: ok,      color: ok > 0 ? "text-emerald-700" : "text-muted-foreground" },
+          { label: "En revisión",       value: review,  color: review > 0 ? "text-amber-700" : "text-muted-foreground" },
+          { label: "Medición vencida",  value: overdue, color: overdue > 0 ? "text-red-700" : "text-muted-foreground" },
         ].map((k) => (
           <div key={k.label} className="rounded-lg border border-border bg-surface p-3">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{k.label}</p>
@@ -151,7 +151,7 @@ export default function ShieldingPage() {
       </div>
 
       {failed > 0 && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-400">
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{failed} blindaje{failed > 1 ? "s" : ""} en falla — requiere acción inmediata.</span>
         </div>
@@ -199,7 +199,7 @@ export default function ShieldingPage() {
                   <td className="px-3 py-2 tabular-nums">{s.lead_equivalent_mm ? `${parseFloat(s.lead_equivalent_mm).toFixed(1)} mmPb` : "—"}</td>
                   <td className="px-3 py-2 tabular-nums text-muted-foreground">{s.design_dose_rate_usv_h ? `${parseFloat(s.design_dose_rate_usv_h).toFixed(2)} µSv/h` : "—"}</td>
                   <td className="px-3 py-2 tabular-nums">{s.measured_dose_rate_usv_h ? `${parseFloat(s.measured_dose_rate_usv_h).toFixed(2)} µSv/h` : "—"}</td>
-                  <td className={cn("px-3 py-2 tabular-nums", isOverdue ? "font-semibold text-red-400" : "text-muted-foreground")}>
+                  <td className={cn("px-3 py-2 tabular-nums", isOverdue ? "font-semibold text-red-700" : "text-muted-foreground")}>
                     {s.next_measurement_date ?? "—"}{isOverdue && " ⚠"}
                   </td>
                   <td className={cn("px-3 py-2 font-semibold flex items-center gap-1", cfg.color)}>
@@ -212,7 +212,7 @@ export default function ShieldingPage() {
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button onClick={() => handleDelete(s.id)} title="Eliminar"
-                        className="rounded p-1 hover:bg-red-500/10 text-muted-foreground hover:text-red-400">
+                        className="rounded p-1 hover:bg-red-500/10 text-muted-foreground hover:text-red-700">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -236,7 +236,7 @@ export default function ShieldingPage() {
             </div>
             <form onSubmit={handleSave} className="space-y-4 overflow-y-auto max-h-[70vh] px-5 py-4">
               {error && (
-                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">{error}</div>
+                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700">{error}</div>
               )}
 
               {/* Identificación */}

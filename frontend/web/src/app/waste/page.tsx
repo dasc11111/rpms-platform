@@ -340,7 +340,7 @@ function WasteForm({ initial, onSave, onClose }: {
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm border rounded hover:bg-muted/50">Cancelar</button>
-            <button type="submit" disabled={saving} className="px-4 py-2 text-sm bg-green-700 text-white rounded hover:bg-green-800 disabled:opacity-50">
+            <button type="submit" disabled={saving} className="px-4 py-2 text-sm bg-green-700 text-white rounded hover:bg-green-100 disabled:opacity-50">
               {saving ? "Guardando…" : "Guardar"}
             </button>
           </div>
@@ -406,7 +406,7 @@ export default function WastePage() {
         </div>
         <button
           onClick={() => { setEditing(null); setShowForm(true); }}
-          className="flex items-center gap-2 bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 text-sm font-medium"
+          className="flex items-center gap-2 bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-100 text-sm font-medium"
         >
           <Plus size={16} />Nuevo residuo
         </button>

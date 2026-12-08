@@ -35,12 +35,14 @@ const maintenanceType = (form.get("maintenanceType") as string) || "preventivo";
   const costRaw = form.get("cost") as string | null;
   const cost = costRaw ? Number(costRaw) : null;
   const createdBy = (form.get("createdBy") as string) || "Usuario RPMS";
+  const nextMaintenanceDate = (form.get("nextMaintenanceDate") as string) || null;
 
+await sql`ALTER TABLE instrument_maintenances ADD COLUMN IF NOT EXISTS next_maintenance_date DATE`;
 const { rows: maintRows } = await sql`
 INSERT INTO instrument_maintenances (
-instrument_id, maintenance_type, maintenance_date, company, responsible, notes, cost
+instrument_id, maintenance_type, maintenance_date, company, responsible, notes, cost, next_maintenance_date
 ) VALUES (
-${instrumentId}, ${maintenanceType}, ${maintenanceDate}, ${company}, ${responsible}, ${notes}, ${cost}
+${instrumentId}, ${maintenanceType}, ${maintenanceDate}, ${company}, ${responsible}, ${notes}, ${cost}, ${nextMaintenanceDate}
 )
 RETURNING *
 `;

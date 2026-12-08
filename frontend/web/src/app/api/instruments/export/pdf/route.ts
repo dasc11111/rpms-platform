@@ -103,7 +103,7 @@ export async function GET() {
     const pageW = 297;
 
     // ── Header ───────────────────────────────────────────────────────────────
-    doc.setFillColor(15, 60, 110);
+    doc.setFillColor(0, 116, 129);
     doc.rect(0, 0, pageW, 30, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -119,7 +119,7 @@ export async function GET() {
     // ── KPI boxes ────────────────────────────────────────────────────────────
     const summaryY = 34;
     const boxes = [
-      { label: "Total instrumentos", value: String(total), color: [15, 60, 110] as [number, number, number] },
+      { label: "Total instrumentos", value: String(total), color: [0, 116, 129] as [number, number, number] },
       { label: "Operativos", value: String(operativos), color: [22, 163, 74] as [number, number, number] },
       { label: "Calibración vencida", value: String(calibVencida), color: [220, 38, 38] as [number, number, number] },
       { label: "Próx. vencer (≤90d)", value: String(calibProx), color: [202, 138, 4] as [number, number, number] },
@@ -177,7 +177,7 @@ export async function GET() {
       head: [["Instrumento", "N° Serie", "Tipo", "Estado", "Ubicación", "Última cal.", "Vencimiento", "Est. Calibración", "Empresa", "Fallas"]],
       body: tableRows.length > 0 ? tableRows : [["Sin instrumentos registrados", "—", "—", "—", "—", "—", "—", "—", "—", "—"]],
       theme: "grid",
-      headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold" },
       bodyStyles: { fontSize: 6.5, cellPadding: 1.8 },
       columnStyles: {
         0: { cellWidth: 52 },
