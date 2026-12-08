@@ -337,6 +337,7 @@ export const MODULES: AppModule[] = [
       {
         title: "Residuos radiactivos",
         links: [
+          { href: "/residuos", label: "Residuos: panel, bodega y etiquetas" },
           { href: "/waste-management", label: "Gestión de residuos" },
           { href: "/waste-storage", label: "Almacenamiento temporal" },
           { href: "/waste-storage/inventory", label: "Inventario" },
