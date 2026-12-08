@@ -178,8 +178,8 @@ export function Sidebar() {
   const items = user?.role === "super_admin" ? [...NAV, ...SUPER_ADMIN_NAV] : NAV;
 
   return (
-    <aside className="hidden w-[220px] shrink-0 border-r border-border bg-surface lg:flex lg:flex-col">
-      <div className="flex h-14 items-center border-b border-border px-2">
+    <aside className="hidden w-[220px] shrink-0 border-r border-sidebar bg-sidebar lg:flex lg:flex-col">
+      <div className="flex h-14 items-center border-b border-white/10 px-2">
         <Image
           src="/assets/logo-proteccion-radiologica.png"
           alt="Protección Radiológica - Hospital Dr. Hernán Henríquez Aravena"
@@ -200,8 +200,8 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
-                active && "bg-primary text-primary-foreground font-medium",
+                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-sidebar-muted hover:bg-white/10 hover:text-sidebar-foreground transition-colors",
+                active && "bg-sidebar-active text-sidebar-active-foreground font-medium",
               )}
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={2} />
@@ -213,14 +213,14 @@ export function Sidebar() {
 
       {/* Footer con usuario */}
       {user && (
-        <div className="border-t border-border px-3 py-3">
+        <div className="border-t border-white/10 px-3 py-3">
           <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/20 text-[10px] font-semibold text-accent">
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-semibold text-sidebar-active-foreground">
               {user.name?.charAt(0).toUpperCase() ?? "U"}
             </div>
             <div className="flex flex-col overflow-hidden">
-              <span className="truncate text-[11px] font-medium text-foreground">{user.name}</span>
-              <span className="truncate text-[10px] text-muted-foreground capitalize">{user.role?.replace("_", " ")}</span>
+              <span className="truncate text-[11px] font-medium text-sidebar-foreground">{user.name}</span>
+              <span className="truncate text-[10px] text-sidebar-muted capitalize">{user.role?.replace("_", " ")}</span>
             </div>
           </div>
         </div>

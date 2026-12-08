@@ -201,7 +201,7 @@ export default function RoomClearanceStatsPage() {
               {/* Monthly trend */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-teal-400" /> Historial Mensual
+                  <TrendingUp className="h-4 w-4 text-teal-700" /> Historial Mensual
                 </h2>
                 {data.historial_mensual.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Sin datos.</p>

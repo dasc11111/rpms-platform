@@ -37,10 +37,10 @@ type RadioPharm = {
 };
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: ComponentType<LucideProps> }> = {
-  pending:      { label: "Pendiente",   color: "text-amber-400",     icon: Clock },
-  in_qc:        { label: "En CQ",       color: "text-blue-400",      icon: Beaker },
-  released:     { label: "Liberado",    color: "text-emerald-400",   icon: CheckCircle2 },
-  rejected:     { label: "Rechazado",   color: "text-red-400",       icon: AlertTriangle },
+  pending:      { label: "Pendiente",   color: "text-amber-700",     icon: Clock },
+  in_qc:        { label: "En CQ",       color: "text-blue-700",      icon: Beaker },
+  released:     { label: "Liberado",    color: "text-emerald-700",   icon: CheckCircle2 },
+  rejected:     { label: "Rechazado",   color: "text-red-700",       icon: AlertTriangle },
   expired:      { label: "Vencido",     color: "text-red-500",       icon: AlertTriangle },
   administered: { label: "Administrado",color: "text-muted-foreground",icon: ShieldCheck },
 };
@@ -179,10 +179,10 @@ export default function RadiopharmacyPage() {
       {/* KPIs */}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: "Liberados",    value: released,     color: released > 0 ? "text-emerald-400" : "text-muted-foreground" },
-          { label: "En control QC", value: inQc,        color: inQc > 0 ? "text-blue-400" : "text-muted-foreground" },
-          { label: "Pendientes",   value: pending,      color: pending > 0 ? "text-amber-400" : "text-muted-foreground" },
-          { label: "Vencidos",     value: expiredCount, color: expiredCount > 0 ? "text-red-400" : "text-muted-foreground" },
+          { label: "Liberados",    value: released,     color: released > 0 ? "text-emerald-700" : "text-muted-foreground" },
+          { label: "En control QC", value: inQc,        color: inQc > 0 ? "text-blue-700" : "text-muted-foreground" },
+          { label: "Pendientes",   value: pending,      color: pending > 0 ? "text-amber-700" : "text-muted-foreground" },
+          { label: "Vencidos",     value: expiredCount, color: expiredCount > 0 ? "text-red-700" : "text-muted-foreground" },
         ].map((k) => (
           <div key={k.label} className="rounded-lg border border-border bg-surface p-3">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{k.label}</p>
@@ -193,7 +193,7 @@ export default function RadiopharmacyPage() {
 
       {/* Alerta vencidos */}
       {expiredCount > 0 && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-400">
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-700">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{expiredCount} radiofármaco{expiredCount > 1 ? "s" : ""} vencido{expiredCount > 1 ? "s" : ""} — retiro inmediato requerido.</span>
         </div>
@@ -250,7 +250,7 @@ export default function RadiopharmacyPage() {
                   <td className="px-3 py-2.5 text-muted-foreground">{r.supplier ?? "—"}</td>
                   <td className="px-3 py-2.5 tabular-nums font-medium">{fmtBq(r.activity_bq)}</td>
                   <td className="px-3 py-2.5 text-muted-foreground">{fmtDate(r.calibration_datetime)}</td>
-                  <td className={cn("px-3 py-2.5 tabular-nums", expired ? "font-semibold text-red-400" : "text-muted-foreground")}>
+                  <td className={cn("px-3 py-2.5 tabular-nums", expired ? "font-semibold text-red-700" : "text-muted-foreground")}>
                     {fmtDate(r.expiry_datetime)}{expired ? " ⚠" : ""}
                   </td>
                   <td className="px-3 py-2.5 text-muted-foreground">{r.service ?? "—"}</td>
@@ -266,7 +266,7 @@ export default function RadiopharmacyPage() {
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button onClick={() => handleDelete(r.id)} title="Marcar vencido"
-                        className="rounded p-1 hover:bg-red-500/10 text-muted-foreground hover:text-red-400">
+                        className="rounded p-1 hover:bg-red-500/10 text-muted-foreground hover:text-red-700">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -296,7 +296,7 @@ export default function RadiopharmacyPage() {
             </div>
             <form onSubmit={handleSave} className="space-y-4 overflow-y-auto max-h-[70vh] px-5 py-4">
               {error && (
-                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">{error}</div>
+                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700">{error}</div>
               )}
 
               {/* Identificación */}

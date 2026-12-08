@@ -80,7 +80,7 @@ export async function GET() {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
     // ── Header ────────────────────────────────────────────────────────────────
-    doc.setFillColor(15, 60, 110); // dark blue
+    doc.setFillColor(0, 116, 129); // dark blue
     doc.rect(0, 0, 210, 28, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(14);
@@ -142,7 +142,7 @@ export async function GET() {
       head: [["Indicador", "Valor", "Estado"]],
       body: kpiRows,
       theme: "grid",
-      headStyles: { fillColor: [15, 60, 110], textColor: 255, fontSize: 9, fontStyle: "bold" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 9, fontStyle: "bold" },
       bodyStyles: { fontSize: 8.5, cellPadding: 3 },
       columnStyles: {
         0: { cellWidth: 110 },
@@ -178,7 +178,7 @@ export async function GET() {
         ["Total", String(complianceTotal), "100%"],
       ],
       theme: "grid",
-      headStyles: { fillColor: [15, 60, 110], textColor: 255, fontSize: 9, fontStyle: "bold" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 9, fontStyle: "bold" },
       bodyStyles: { fontSize: 8.5, cellPadding: 3 },
       columnStyles: {
         0: { cellWidth: 80 },

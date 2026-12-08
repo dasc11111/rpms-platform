@@ -79,7 +79,7 @@ function ResultCard({ result }: { result: SearchResult }) {
           <p className="text-xs text-muted-foreground mt-0.5 truncate">{result.subtitle}</p>
         )}
       </div>
-      <ArrowRight className="mt-2 h-4 w-4 shrink-0 text-gray-300 group-hover:text-blue-400 transition" />
+      <ArrowRight className="mt-2 h-4 w-4 shrink-0 text-gray-300 group-hover:text-blue-700 transition" />
     </Link>
   );
 }
@@ -177,7 +177,7 @@ function SearchContent() {
           autoComplete="off"
         />
         {loading && (
-          <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-400 animate-spin" />
+          <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-700 animate-spin" />
         )}
       </form>
 

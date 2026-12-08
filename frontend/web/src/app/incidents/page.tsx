@@ -573,7 +573,7 @@ export default function IncidentsPage() {
         <div className="text-center py-16 text-muted-foreground">Cargando incidentes…</div>
       ) : incidents.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
-          <CheckCircle size={40} className="mx-auto text-green-300 mb-3" />
+          <CheckCircle size={40} className="mx-auto text-green-700 mb-3" />
           <p>No se registran incidentes</p>
         </div>
       ) : (

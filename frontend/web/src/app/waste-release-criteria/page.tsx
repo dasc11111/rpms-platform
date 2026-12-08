@@ -401,7 +401,7 @@ export default function WasteReleaseCriteriaPage() {
                   onClick={() => toggle(c.id)}
                   className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
                 >
-                  <Recycle className="h-5 w-5 text-teal-400 flex-shrink-0" />
+                  <Recycle className="h-5 w-5 text-teal-700 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       {c.radionuclide_code

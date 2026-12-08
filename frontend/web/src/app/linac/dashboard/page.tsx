@@ -236,7 +236,7 @@ export default function LinacDashboardPage() {
               {/* Monthly trend */}
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-violet-400" /> Pacientes por Mes (12 meses)
+                  <TrendingUp className="h-4 w-4 text-violet-700" /> Pacientes por Mes (12 meses)
                 </h2>
                 {data.monthlyOps.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Sin datos.</p>

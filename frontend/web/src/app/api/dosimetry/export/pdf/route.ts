@@ -142,7 +142,7 @@ export async function GET(request: Request) {
     const pageW = 210;
 
     // ── Header ──────────────────────────────────────────────────────────────────
-    doc.setFillColor(15, 60, 110);
+    doc.setFillColor(0, 116, 129);
     doc.rect(0, 0, pageW, 28, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -207,7 +207,7 @@ export async function GET(request: Request) {
       head: [["Trabajador", "RUT", "Servicio", "Hp(10) mSv", "Hp(0.07) mSv", "Est. Hp(10)", "Est. Hp(0.07)"]],
       body: summaryRows.length > 0 ? summaryRows : [["Sin lecturas", "—", "—", "—", "—", "—", "—"]],
       theme: "grid",
-      headStyles: { fillColor: [15, 60, 110], textColor: 255, fontSize: 7.5, fontStyle: "bold" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7.5, fontStyle: "bold" },
       bodyStyles: { fontSize: 7, cellPadding: 2 },
       columnStyles: {
         0: { cellWidth: 46 },
@@ -295,7 +295,7 @@ export async function GET(request: Request) {
         ],
         body: detailRows,
         theme: "grid",
-        headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
+        headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
         bodyStyles: { fontSize: 6.5, cellPadding: 1.8, halign: "right" },
         columnStyles: {
           0: { cellWidth: 44, halign: "left" },

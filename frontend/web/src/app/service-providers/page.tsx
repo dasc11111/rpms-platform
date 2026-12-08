@@ -126,7 +126,7 @@ function StarRating({ score }: { score?: number }) {
     <span className="flex items-center gap-0.5">
       {[1,2,3,4,5].map(i => (
         <Star key={i} size={12}
-          className={i <= full ? "text-yellow-400 fill-yellow-400" : (i === full + 1 && half) ? "text-yellow-300 fill-yellow-200" : "text-gray-300"} />
+          className={i <= full ? "text-yellow-700 fill-yellow-400" : (i === full + 1 && half) ? "text-yellow-700 fill-yellow-200" : "text-gray-300"} />
       ))}
       <span className="text-xs text-muted-foreground ml-1">{score.toFixed(1)}</span>
     </span>

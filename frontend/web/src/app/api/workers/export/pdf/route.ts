@@ -116,7 +116,7 @@ export async function GET() {
     const pageW = 297;
 
     // ── Header ───────────────────────────────────────────────────────────────
-    doc.setFillColor(15, 60, 110);
+    doc.setFillColor(0, 116, 129);
     doc.rect(0, 0, pageW, 30, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -135,7 +135,7 @@ export async function GET() {
     doc.setFontSize(8);
     const summaryY = 34;
     const boxes = [
-      { label: "Total expuestos", value: String(totalWorkers), color: [15, 60, 110] as [number, number, number] },
+      { label: "Total expuestos", value: String(totalWorkers), color: [0, 116, 129] as [number, number, number] },
       { label: "Autorizaciones vigentes", value: String(totalWorkers - vencidos - proximoVencer - sinAutorizacion), color: [22, 163, 74] as [number, number, number] },
       { label: "Próximas a vencer (≤90d)", value: String(proximoVencer), color: [202, 138, 4] as [number, number, number] },
       { label: "Vencidas", value: String(vencidos), color: [220, 38, 38] as [number, number, number] },
@@ -195,7 +195,7 @@ export async function GET() {
         head: [["Nombre", "RUT", "Cargo", "Categoría", "N° Autorizac.", "Emisión", "Vencimiento", "Estado", "Curso PR", "Dosis anual"]],
         body: tableRows,
         theme: "grid",
-        headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
+        headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold", halign: "center" },
         bodyStyles: { fontSize: 6.5, cellPadding: 1.8 },
         columnStyles: {
           0: { cellWidth: 52 },

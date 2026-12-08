@@ -125,7 +125,7 @@ export default function TransportDriversPage() {
                       ) : (
                         <span className="flex justify-end gap-2">
                           <button onClick={() => startEdit(d)} className="text-blue-500 hover:text-blue-700"><Pencil className="h-4 w-4" /></button>
-                          <button onClick={() => handleDelete(d.id, d.name)} className="text-red-400 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
+                          <button onClick={() => handleDelete(d.id, d.name)} className="text-red-700 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                         </span>
                       )}
                     </td>

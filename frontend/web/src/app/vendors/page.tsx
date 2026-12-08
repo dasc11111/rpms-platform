@@ -72,7 +72,7 @@ function VendorCard({ v, onEdit }: { v:Vendor; onEdit:(v:Vendor)=>void }) {
               {v.eval_overdue && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700 shrink-0">Eval. pendiente</span>}
               {v.evaluation_score != null && (
                 <div className="flex items-center gap-0.5 shrink-0">
-                  <Star className="h-3 w-3 text-amber-400"/>
+                  <Star className="h-3 w-3 text-amber-700"/>
                   <ScoreBar score={v.evaluation_score}/>
                 </div>
               )}

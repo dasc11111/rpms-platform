@@ -370,7 +370,7 @@ export default function WasteStoragePage() {
             return (
               <div key={it.id} className="rounded-xl border border-border bg-background shadow-sm overflow-hidden">
                 <button onClick={() => toggle(it.id)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
-                  <Package className="h-5 w-5 text-emerald-400 flex-shrink-0" />
+                  <Package className="h-5 w-5 text-emerald-700 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono text-sm font-bold text-foreground">{it.label_number}</span>

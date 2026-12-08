@@ -128,7 +128,7 @@ export default function LinacDocumentsPage() {
                 <div key={doc.id}>
                   <button className="w-full flex items-center justify-between px-5 py-3 hover:bg-muted/50 text-left" onClick={() => setExpanded(expanded === doc.id ? null : doc.id)}>
                     <div className="flex items-center gap-3">
-                      <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
+                      <FileText className="h-4 w-4 text-indigo-700 shrink-0" />
                       <div>
                         <div className="text-sm font-medium text-foreground">{doc.title}</div>
                         <div className="text-xs text-muted-foreground">{doc.file_name} · v{doc.version} · {fmtDate(doc.uploaded_at)}</div>

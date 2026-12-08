@@ -119,7 +119,7 @@ export async function GET() {
     const pageW = 297;
 
     // ── Header ─────────────────────────────────────────────────────────────────
-    doc.setFillColor(15, 60, 110);
+    doc.setFillColor(0, 116, 129);
     doc.rect(0, 0, pageW, 30, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -140,7 +140,7 @@ export async function GET() {
     // ── KPI boxes ───────────────────────────────────────────────────────────────
     const summaryY = 34;
     const boxes = [
-      { label: "Total en almacén", value: String(total), color: [15, 60, 110] as [number, number, number] },
+      { label: "Total en almacén", value: String(total), color: [0, 116, 129] as [number, number, number] },
       { label: "Almacenados", value: String(almacenados), color: [59, 130, 246] as [number, number, number] },
       { label: "Pendientes", value: String(pendientes), color: [202, 138, 4] as [number, number, number] },
       {
@@ -217,7 +217,7 @@ export async function GET() {
         ? tableRows
         : [["Sin residuos en almacenamiento", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—"]],
       theme: "grid",
-      headStyles: { fillColor: [30, 80, 140], textColor: 255, fontSize: 6.5, fontStyle: "bold", halign: "center" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 6.5, fontStyle: "bold", halign: "center" },
       bodyStyles: { fontSize: 6, cellPadding: 1.5 },
       columnStyles: {
         0: { cellWidth: 22, halign: "center", font: "courier" },

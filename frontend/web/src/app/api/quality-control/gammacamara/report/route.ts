@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
     // Header
     doc.setFontSize(15);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(15, 40, 120);
+    doc.setTextColor(0, 116, 129);
     doc.text("INFORME TÉCNICO — GAMMACÁMARA", MARGIN, y);
     y += 18;
     doc.setFontSize(9);
@@ -98,14 +98,14 @@ export async function GET(request: NextRequest) {
     doc.setTextColor(80, 80, 80);
     doc.text(`Referencia técnica: IAEA TECDOC-602. DS 133/1984 MINSAL.  Generado: ${stamp}`, MARGIN, y);
     y += 8;
-    doc.setDrawColor(15, 40, 120);
+    doc.setDrawColor(0, 116, 129);
     doc.line(MARGIN, y, W - MARGIN, y);
     y += 14;
 
     // Section: Equipment
     doc.setFontSize(11);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(15, 40, 120);
+    doc.setTextColor(0, 116, 129);
     doc.text("1. Ficha técnica del equipo", MARGIN, y);
     y += 12;
 
@@ -132,7 +132,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Section: Service events
-    doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.setTextColor(15, 40, 120);
+    doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.setTextColor(0, 116, 129);
     doc.text("2. Historial de eventos de servicio (últimos 20)", MARGIN, y); y += 12;
 
     if (events.length > 0) {
@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
         startY: y,
         margin: { left: MARGIN, right: MARGIN },
         styles: { fontSize: 7.5 },
-        headStyles: { fillColor: [15, 40, 120] },
+        headStyles: { fillColor: [0, 116, 129] },
         head: [["Fecha", "Tipo", "Técnico/Empresa", "Descripción / Hallazgo", "Estado"]],
         body: events.map((ev: Record<string, unknown>) => [
           String(ev.service_date ?? "").slice(0, 10),
@@ -158,7 +158,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Section: Baseline
-    doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.setTextColor(15, 40, 120);
+    doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.setTextColor(0, 116, 129);
     doc.text("3. Baseline vigente por parámetro", MARGIN, y); y += 12;
 
     if (baselines.length > 0) {
@@ -166,7 +166,7 @@ export async function GET(request: NextRequest) {
         startY: y,
         margin: { left: MARGIN, right: MARGIN },
         styles: { fontSize: 7.5 },
-        headStyles: { fillColor: [15, 40, 120] },
+        headStyles: { fillColor: [0, 116, 129] },
         head: [["Tipo de prueba", "Modo", "Parámetro", "Valor", "Unidad", "Fecha establecido", "Físico responsable"]],
         body: baselines.map((b: Record<string, unknown>) => [
           String(b.test_type ?? "—"),
@@ -186,7 +186,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Section: QC tests
-    doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.setTextColor(15, 40, 120);
+    doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.setTextColor(0, 116, 129);
     doc.text("4. Pruebas de control de calidad recientes (últimas 30)", MARGIN, y); y += 12;
 
     if (tests.length > 0) {
@@ -194,7 +194,7 @@ export async function GET(request: NextRequest) {
         startY: y,
         margin: { left: MARGIN, right: MARGIN },
         styles: { fontSize: 7 },
-        headStyles: { fillColor: [15, 40, 120] },
+        headStyles: { fillColor: [0, 116, 129] },
         head: [["Fecha", "Tipo", "Modo", "Estado", "Valor medio", "Referencia", "Desv. (%)", "Tol. (%)", "Realizada por"]],
         body: tests.map((t: Record<string, unknown>) => [
           String(t.test_date ?? "").slice(0, 10),
