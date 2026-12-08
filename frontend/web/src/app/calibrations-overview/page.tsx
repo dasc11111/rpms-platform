@@ -7,6 +7,7 @@ import {
   FileText, Search, CheckCircle, AlertTriangle,
   Clock, Wrench, Building2, Calendar,
 } from "lucide-react";
+import { InstrumentKindDocsButton } from "@/components/instruments/instrument-kind-docs-button";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -250,7 +251,8 @@ export default function CalibrationsOverviewPage() {
                       <Field label="Total calibraciones" value={String(inst.total_calibrations ?? 0)} />
                       <Field label="Estado cal." value={cfg.label} />
                     </dl>
-                    <div className="mt-3 flex justify-end">
+                    <div className="mt-3 flex justify-end gap-2">
+                      <InstrumentKindDocsButton instrumentId={Number(inst.id)} kind="calibration" name={inst.name} />
                       <a href={`/instruments/${inst.id}`} className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-background hover:text-indigo-600">
                         <Wrench className="h-3 w-3" />
                         Ver ficha del instrumento

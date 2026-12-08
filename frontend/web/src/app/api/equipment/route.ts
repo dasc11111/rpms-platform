@@ -63,6 +63,20 @@ async function ensureTable() {
     )
   `;
 
+  // Servicio clínico, antecedentes técnicos y autorización sanitaria de
+  // operación (migración aditiva: no modifica ni borra datos existentes).
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS clinical_service TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS tube_serial TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS manufacture_year INT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS kvp_max NUMERIC(8,2)`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS ma_max NUMERIC(8,2)`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS installation_category VARCHAR(10)`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorization_number TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorization_date DATE`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorization_expiry DATE`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorizing_entity TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorization_holder TEXT`;
+
   const count = await sql`SELECT COUNT(*) FROM equipment`;
   if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
     await sql`
@@ -84,6 +98,7 @@ export async function GET(req: NextRequest) {
     const id       = searchParams.get("id");
     const category = searchParams.get("category");
     const status   = searchParams.get("status");
+    const service  = searchParams.get("service");
 
     if (id) {
       const [eq] = await sql`SELECT * FROM equipment WHERE id = ${id} AND active = TRUE`;
@@ -92,16 +107,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ equipment: eq, events });
     }
 
-    let equipment;
-    if (category && status) {
-      equipment = await sql`SELECT * FROM equipment WHERE active=TRUE AND category=${category} AND status=${status} ORDER BY name`;
-    } else if (category) {
-      equipment = await sql`SELECT * FROM equipment WHERE active=TRUE AND category=${category} ORDER BY name`;
-    } else if (status) {
-      equipment = await sql`SELECT * FROM equipment WHERE active=TRUE AND status=${status} ORDER BY name`;
-    } else {
-      equipment = await sql`SELECT * FROM equipment WHERE active=TRUE ORDER BY name`;
-    }
+    const where: string[] = ["active = TRUE"];
+    const params: unknown[] = [];
+    if (category) { params.push(category); where.push(`category = $${params.length}`); }
+    if (status)   { params.push(status);   where.push(`status = $${params.length}`); }
+    if (service === "__none__") where.push(`COALESCE(clinical_service, '') = ''`);
+    else if (service) { params.push(service); where.push(`clinical_service = $${params.length}`); }
+    const equipment = await sql.unsafe(
+      `SELECT * FROM equipment WHERE ${where.join(" AND ")} ORDER BY clinical_service NULLS LAST, name`,
+      params,
+    );
 
     const [stats] = await sql`
       SELECT
@@ -111,7 +126,11 @@ export async function GET(req: NextRequest) {
         COUNT(*) FILTER (WHERE active AND status='out_of_service')                        AS out_of_service,
         COUNT(*) FILTER (WHERE active AND next_maintenance <= CURRENT_DATE + INTERVAL '30 days' AND status='operational') AS maintenance_due,
         COUNT(*) FILTER (WHERE active AND next_calibration <= CURRENT_DATE + INTERVAL '30 days' AND status='operational') AS calibration_due,
-        COUNT(*) FILTER (WHERE active AND next_qa <= CURRENT_DATE AND status='operational') AS qa_overdue
+        COUNT(*) FILTER (WHERE active AND next_qa <= CURRENT_DATE AND status='operational') AS qa_overdue,
+        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND authorization_expiry < CURRENT_DATE) AS auth_expired,
+        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND authorization_expiry >= CURRENT_DATE AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days') AS auth_expiring,
+        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND authorization_expiry > CURRENT_DATE + INTERVAL '90 days') AS auth_valid,
+        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND COALESCE(authorization_number,'') = '' AND authorization_expiry IS NULL) AS auth_missing
       FROM equipment
     `;
 
@@ -147,9 +166,13 @@ export async function POST(req: NextRequest) {
 
     const { equipment_code, name, category = "gamma_camera", model, brand, serial_number, acquisition_date, installation_date, location, responsible, maintenance_freq_months = 6, last_maintenance, next_maintenance, calibration_freq_months = 12, last_calibration, next_calibration, qa_freq_months = 3, last_qa, next_qa, warranty_expiry, status = "operational", references_norm, notes } = body;
     if (!equipment_code || !name) return NextResponse.json({ error: "Código y nombre requeridos" }, { status: 400 });
+    const v = (x: unknown) => (x === "" || x === undefined ? null : x);
+    const num = (x: unknown) => (x === "" || x === null || x === undefined || Number.isNaN(Number(x)) ? null : Number(x));
     const [row] = await sql`
-      INSERT INTO equipment (equipment_code, name, category, model, brand, serial_number, acquisition_date, installation_date, location, responsible, maintenance_freq_months, last_maintenance, next_maintenance, calibration_freq_months, last_calibration, next_calibration, qa_freq_months, last_qa, next_qa, warranty_expiry, status, references_norm, notes)
-      VALUES (${equipment_code}, ${name}, ${category}, ${model ?? null}, ${brand ?? null}, ${serial_number ?? null}, ${acquisition_date ?? null}, ${installation_date ?? null}, ${location ?? null}, ${responsible ?? null}, ${maintenance_freq_months}, ${last_maintenance ?? null}, ${next_maintenance ?? null}, ${calibration_freq_months}, ${last_calibration ?? null}, ${next_calibration ?? null}, ${qa_freq_months}, ${last_qa ?? null}, ${next_qa ?? null}, ${warranty_expiry ?? null}, ${status}, ${references_norm ?? null}, ${notes ?? null})
+      INSERT INTO equipment (equipment_code, name, category, model, brand, serial_number, acquisition_date, installation_date, location, responsible, maintenance_freq_months, last_maintenance, next_maintenance, calibration_freq_months, last_calibration, next_calibration, qa_freq_months, last_qa, next_qa, warranty_expiry, status, references_norm, notes,
+        clinical_service, tube_serial, manufacture_year, kvp_max, ma_max, installation_category, authorization_number, authorization_date, authorization_expiry, authorizing_entity, authorization_holder)
+      VALUES (${equipment_code}, ${name}, ${category}, ${v(model)}, ${v(brand)}, ${v(serial_number)}, ${v(acquisition_date)}, ${v(installation_date)}, ${v(location)}, ${v(responsible)}, ${maintenance_freq_months}, ${v(last_maintenance)}, ${v(next_maintenance)}, ${calibration_freq_months}, ${v(last_calibration)}, ${v(next_calibration)}, ${qa_freq_months}, ${v(last_qa)}, ${v(next_qa)}, ${v(warranty_expiry)}, ${status}, ${v(references_norm)}, ${v(notes)},
+        ${v(body.clinical_service)}, ${v(body.tube_serial)}, ${num(body.manufacture_year)}, ${num(body.kvp_max)}, ${num(body.ma_max)}, ${v(body.installation_category)}, ${v(body.authorization_number)}, ${v(body.authorization_date)}, ${v(body.authorization_expiry)}, ${v(body.authorizing_entity)}, ${v(body.authorization_holder)})
       RETURNING *
     `;
     return NextResponse.json(row, { status: 201 });
@@ -164,8 +187,12 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const { id, ...fields } = body;
     if (!id) return NextResponse.json({ error: "id requerido" }, { status: 400 });
-    const allowed = ["name","category","model","brand","serial_number","acquisition_date","installation_date","location","responsible","maintenance_freq_months","last_maintenance","next_maintenance","calibration_freq_months","last_calibration","next_calibration","qa_freq_months","last_qa","next_qa","warranty_expiry","status","observations","references_norm","notes"];
-    const entries = Object.entries(fields).filter(([k]) => allowed.includes(k));
+    const allowed = ["name","category","model","brand","serial_number","acquisition_date","installation_date","location","responsible","maintenance_freq_months","last_maintenance","next_maintenance","calibration_freq_months","last_calibration","next_calibration","qa_freq_months","last_qa","next_qa","warranty_expiry","status","observations","references_norm","notes",
+      "clinical_service","tube_serial","manufacture_year","kvp_max","ma_max","installation_category","authorization_number","authorization_date","authorization_expiry","authorizing_entity","authorization_holder"];
+    // Campos vacíos de fecha o número se guardan como NULL.
+    const entries = Object.entries(fields)
+      .filter(([k]) => allowed.includes(k))
+      .map(([k, val]) => [k, val === "" ? null : val] as [string, unknown]);
     if (!entries.length) return NextResponse.json({ error: "Sin campos" }, { status: 400 });
     const setClauses = entries.map(([k], i) => `${k} = $${i + 2}`).join(", ");
     const values = [id, ...entries.map(([, v]) => v)];

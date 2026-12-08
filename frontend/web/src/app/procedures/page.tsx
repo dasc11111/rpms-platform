@@ -6,6 +6,7 @@ import {
   CheckCircle2, Clock, FileText, RefreshCw, User, Calendar,
   BookOpen, Edit2, Trash2, X
 } from "lucide-react";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 // DS 3/1985 — Artículo 15: Los procedimientos de trabajo con radiaciones ionizantes
 // deben estar documentados, aprobados y accesibles para los trabajadores ocupacionalmente expuestos.
@@ -218,7 +219,7 @@ function ProcedureForm({ initial, onSave, onClose }: {
           </div>
           <div>
             <label className={lbl}>Servicio / Área</label>
-            <input className={inp} value={form.service ?? ""} onChange={e => set("service", e.target.value)} placeholder="Medicina Nuclear, Radiofarmacia, etc." />
+            <ClinicalServiceSelect className={inp} value={form.service ?? ""} onChange={v => set("service", v)} />
           </div>
           <div>
             <label className={lbl}>Descripción</label>

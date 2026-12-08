@@ -99,6 +99,25 @@ export async function GET() {
     addItems(rows as any[], "Instrumentos", "Mantenimiento", "/instruments/maintenances", "NS-06.0 §9");
   } catch { /* table missing */ }
 
+  // 3b. Autorizaciones sanitarias de operación de equipos radiológicos
+  try {
+    const { rows } = await sql`
+      SELECT
+        name || COALESCE(' (' || equipment_code || ')', '') AS title,
+        COALESCE(clinical_service, 'Sin servicio') || ' · ' || COALESCE('Aut. N° ' || authorization_number, 'Sin N° de autorización') AS detail,
+        authorization_expiry::text AS expiry_date,
+        (authorization_expiry - CURRENT_DATE)::int AS days_remaining
+      FROM equipment
+      WHERE active = TRUE
+        AND COALESCE(status, '') <> 'retired'
+        AND authorization_expiry IS NOT NULL
+        AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days'
+      ORDER BY authorization_expiry ASC
+      LIMIT 30
+    `;
+    addItems(rows as any[], "Equipos radiológicos", "Autorización de operación", "/equipment", "DS 3/1985 — SEREMI de Salud");
+  } catch { /* columnas aún no creadas */ }
+
   // 4. Inventarios de fuentes radiactivas
   try {
     const { rows } = await sql`

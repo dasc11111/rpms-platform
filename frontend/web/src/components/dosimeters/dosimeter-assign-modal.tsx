@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus, X, Loader2, AlertTriangle } from "lucide-react";
+import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 
 const emptyForm = {
   workerRut: "",
@@ -104,12 +105,16 @@ export function DosimeterAssignModal({ dosimeterId, code }: { dosimeterId: numbe
                 {f.label}
                 {f.required && <span className="text-danger"> *</span>}
               </span>
-              <input
-                type="text"
-                value={form[f.key] as string}
-                onChange={(e) => update(f.key, e.target.value)}
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:border-accent"
-              />
+              {f.key === "service" ? (
+                <ClinicalServiceSelect value={form[f.key] as string} onChange={(v) => update(f.key, v)} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:border-accent" />
+              ) : (
+                <input
+                  type="text"
+                  value={form[f.key] as string}
+                  onChange={(e) => update(f.key, e.target.value)}
+                  className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:border-accent"
+                />
+              )}
             </label>
           ))}
           <label className="text-[11px]">

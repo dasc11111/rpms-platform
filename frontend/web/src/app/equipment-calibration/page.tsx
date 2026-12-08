@@ -6,6 +6,7 @@ import {
   Wrench, ChevronDown, ChevronUp, Plus, X, AlertTriangle,
   CheckCircle, Clock, FileText, Activity, Calendar, Shield
 } from "lucide-react";
+import { PdfDocs } from "@/components/ui/pdf-docs";
 
 type EquipmentType = "detector" | "dose_calibrator" | "gamma_camera" | "ionization_chamber" | "electrometer" | "contamination_monitor" | "area_monitor" | "phantom" | "other";
 type EquipmentStatus = "active" | "overdue" | "out_of_service" | "decommissioned";
@@ -318,6 +319,9 @@ function EquipmentCard({ eq, onEdit }: { eq: Equipment; onEdit: (eq: Equipment) 
                       {r.certificate_number && <span className="font-mono text-xs text-blue-600">{r.certificate_number}</span>}
                       {r.performed_by && <span className="text-muted-foreground">({r.performed_by})</span>}
                       {r.comments && <span className="text-muted-foreground italic">{r.comments}</span>}
+                      <div className="basis-full">
+                        <PdfDocs module="equipment-calibration" ownerType="calibration_record" ownerId={r.id} title="Certificado / informe PDF" compact emptyText="Sin PDF adjunto." />
+                      </div>
                     </div>
                   ))}
                 </div>

@@ -7,6 +7,7 @@ import {
   Clock, Calendar, Building2, DollarSign, Search, Filter,
   TrendingUp,
 } from "lucide-react";
+import { InstrumentKindDocsButton } from "@/components/instruments/instrument-kind-docs-button";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -454,7 +455,8 @@ export default function MaintenancesOverviewPage() {
                                 <span className="font-medium text-indigo-700">{fmtCLP(inst.cost_this_year)}</span>
                               </div>
                             )}
-                            <div className="pt-2 border-t border-border/50">
+                            <div className="pt-2 border-t border-border/50 flex items-center gap-3">
+                              <InstrumentKindDocsButton instrumentId={Number(inst.id)} kind="maintenance" name={inst.name} />
                               <a
                                 href={`/instruments/${inst.id}`}
                                 className="text-xs text-blue-600 hover:underline font-medium"

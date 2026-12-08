@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { InstrumentEditModal } from "@/components/instruments/instrument-edit-modal";
 import { CalibrationFormModal } from "@/components/instruments/calibration-form-modal";
 import { InstrumentDocumentsPanel } from "@/components/instruments/instrument-documents-panel";
+import { InstrumentRecordDocs } from "@/components/instruments/instrument-record-docs";
+import { MaintenanceFormModal } from "@/components/instruments/maintenance-form-modal";
 
 export const dynamic = "force-dynamic";
 
@@ -178,6 +180,7 @@ export default async function InstrumentDetailPage({ params }: { params: Promise
                   <th className="px-2 py-1.5">Factor</th>
                   <th className="px-2 py-1.5">Método</th>
                   <th className="px-2 py-1.5">Patrón utilizado</th>
+                  <th className="px-2 py-1.5">Certificado PDF</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -198,6 +201,7 @@ export default async function InstrumentDetailPage({ params }: { params: Promise
                       <td className="px-2 py-1.5">{c.calibration_factor ?? "—"}</td>
                       <td className="px-2 py-1.5">{c.method ?? "—"}</td>
                       <td className="px-2 py-1.5">{c.standard_used ?? "—"}</td>
+                      <td className="px-2 py-1.5"><InstrumentRecordDocs ownerType="calibration" ownerId={Number(c.id)} category="certificado" /></td>
                     </tr>
                   );
                 })}
@@ -246,7 +250,10 @@ export default async function InstrumentDetailPage({ params }: { params: Promise
       </div>
 
       <div className="mb-4 rounded-lg border border-border bg-surface p-4">
-        <h2 className="text-sm font-semibold mb-3">Mantenimientos</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold">Mantenimientos</h2>
+          <MaintenanceFormModal instrumentId={id} />
+        </div>
         {maintenances.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -258,6 +265,7 @@ export default async function InstrumentDetailPage({ params }: { params: Promise
                   <th className="px-2 py-1.5">Responsable</th>
                   <th className="px-2 py-1.5">Costo</th>
                   <th className="px-2 py-1.5">Observaciones</th>
+                  <th className="px-2 py-1.5">Informe PDF</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -269,6 +277,7 @@ export default async function InstrumentDetailPage({ params }: { params: Promise
                     <td className="px-2 py-1.5">{m.responsible ?? "—"}</td>
                     <td className="px-2 py-1.5">{m.cost != null ? `$${Number(m.cost).toLocaleString("es-CL")}` : "—"}</td>
                     <td className="px-2 py-1.5">{m.notes ?? "—"}</td>
+                    <td className="px-2 py-1.5"><InstrumentRecordDocs ownerType="maintenance" ownerId={Number(m.id)} category="informe_tecnico" /></td>
                   </tr>
                 ))}
               </tbody>

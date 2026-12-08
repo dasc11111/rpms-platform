@@ -56,6 +56,9 @@ async function ensureTable() {
     )
   `;
 
+  // Servicios clínicos destinatarios (catálogo lib/clinical-services, texto separado por "; ")
+  await sql`ALTER TABLE training_sessions ADD COLUMN IF NOT EXISTS clinical_services TEXT`;
+
   const count = await sql`SELECT COUNT(*) FROM training_sessions`;
   if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
     await sql`
@@ -164,14 +167,14 @@ export async function POST(req: NextRequest) {
       trainer, trainer_entity, scope, objectives, content_summary,
       session_date, end_date, duration_hours, location, max_capacity, attendees_count,
       pass_score = 70, status = "planned", certification = false, cert_valid_months,
-      references_norm, notes
+      references_norm, notes, clinical_services
     } = body;
 
     if (!session_code || !title) return NextResponse.json({ error: "Código y título requeridos" }, { status: 400 });
 
     const [row] = await sql`
-      INSERT INTO training_sessions (session_code, title, category, modality, trainer, trainer_entity, scope, objectives, content_summary, session_date, end_date, duration_hours, location, max_capacity, attendees_count, pass_score, status, certification, cert_valid_months, references_norm, notes)
-      VALUES (${session_code}, ${title}, ${category}, ${modality}, ${trainer ?? null}, ${trainer_entity ?? null}, ${scope ?? null}, ${objectives ?? null}, ${content_summary ?? null}, ${session_date ?? null}, ${end_date ?? null}, ${duration_hours ?? null}, ${location ?? null}, ${max_capacity ?? null}, ${attendees_count ?? null}, ${pass_score}, ${status}, ${certification}, ${cert_valid_months ?? null}, ${references_norm ?? null}, ${notes ?? null})
+      INSERT INTO training_sessions (session_code, title, category, modality, trainer, trainer_entity, scope, objectives, content_summary, session_date, end_date, duration_hours, location, max_capacity, attendees_count, pass_score, status, certification, cert_valid_months, references_norm, notes, clinical_services)
+      VALUES (${session_code}, ${title}, ${category}, ${modality}, ${trainer ?? null}, ${trainer_entity ?? null}, ${scope ?? null}, ${objectives ?? null}, ${content_summary ?? null}, ${session_date ?? null}, ${end_date ?? null}, ${duration_hours ?? null}, ${location ?? null}, ${max_capacity ?? null}, ${attendees_count ?? null}, ${pass_score}, ${status}, ${certification}, ${cert_valid_months ?? null}, ${references_norm ?? null}, ${notes ?? null}, ${clinical_services || null})
       RETURNING *
     `;
     return NextResponse.json(row, { status: 201 });
@@ -187,7 +190,7 @@ export async function PATCH(req: NextRequest) {
     const { id, ...fields } = body;
     if (!id) return NextResponse.json({ error: "id requerido" }, { status: 400 });
 
-    const allowed = ["title","category","modality","trainer","trainer_entity","scope","objectives","content_summary","session_date","end_date","duration_hours","location","max_capacity","attendees_count","pass_score","status","certification","cert_valid_months","references_norm","notes"];
+    const allowed = ["title","category","modality","trainer","trainer_entity","scope","objectives","content_summary","session_date","end_date","duration_hours","location","max_capacity","attendees_count","pass_score","status","certification","cert_valid_months","references_norm","notes","clinical_services"];
     const entries = Object.entries(fields).filter(([k]) => allowed.includes(k));
     if (!entries.length) return NextResponse.json({ error: "Sin campos" }, { status: 400 });
 
