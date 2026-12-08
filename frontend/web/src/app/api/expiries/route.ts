@@ -112,11 +112,30 @@ export async function GET() {
         AND COALESCE(status, '') <> 'retired'
         AND authorization_expiry IS NOT NULL
         AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days'
+        AND NOT (COALESCE((to_jsonb(equipment)->>'auto_renewal')::boolean, false) AND authorization_expiry < CURRENT_DATE)
       ORDER BY authorization_expiry ASC
       LIMIT 30
     `;
     addItems(rows as any[], "Equipos radiológicos", "Autorización de operación", "/equipment", "DS 3/1985 — SEREMI de Salud");
   } catch { /* columnas aún no creadas */ }
+
+  // 3c. Autorizaciones de operación CCHEN (instalaciones de MN / RT)
+  try {
+    const { rows } = await sql`
+      SELECT
+        COALESCE(installation_type, 'Instalación CCHEN') AS title,
+        'Aut. N° ' || authorization_number || COALESCE(' · ' || CASE practice WHEN 'mn' THEN 'Medicina Nuclear' WHEN 'rt' THEN 'Radioterapia' END, '') AS detail,
+        expiry_date::text AS expiry_date,
+        (expiry_date - CURRENT_DATE)::int AS days_remaining
+      FROM cchen_installations
+      WHERE active = TRUE AND status = 'active'
+        AND expiry_date IS NOT NULL
+        AND expiry_date <= CURRENT_DATE + INTERVAL '90 days'
+      ORDER BY expiry_date ASC
+      LIMIT 20
+    `;
+    addItems(rows as any[], "Instalaciones CCHEN", "Autorización de operación", "/equipment?tab=cchen", "Ley 18.302 · DS 133/1984 — CCHEN");
+  } catch { /* tabla aún no creada */ }
 
   // 4. Inventarios de fuentes radiactivas
   try {

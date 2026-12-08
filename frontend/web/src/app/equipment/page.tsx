@@ -3,14 +3,16 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Wrench, Plus, ChevronDown, ChevronUp, AlertTriangle,
-  CheckCircle2, X, Edit2, Trash2, Zap, ShieldCheck, FileText, Building2,
+  CheckCircle2, X, Edit2, Trash2, Zap, ShieldCheck, FileText, Building2, Atom, Landmark,
 } from "lucide-react";
 import { ModulePdfPanel } from "@/components/ui/module-pdf-panel";
 import { ClinicalServiceSelect } from "@/components/ui/clinical-service-select";
 import { PdfDocs, LocalPdfPreview, uploadPdfDocs, isPdfFile } from "@/components/ui/pdf-docs";
 import { useAuthorizationReader, ReadResult } from "@/components/equipment/authorization-reader";
 import { CLINICAL_SERVICES, matchClinicalService } from "@/lib/clinical-services";
-import { authorizationState, AUTH_STATE_CLASS, AUTH_STATE_LABEL, type AuthorizationFields } from "@/lib/authorization-pdf";
+import { authorizationState, effectiveExpiry, AUTH_STATE_CLASS, AUTH_STATE_LABEL, type AuthorizationFields } from "@/lib/authorization-pdf";
+import { findEquipmentDuplicates } from "@/lib/equipment-dedupe";
+import { CchenInstallationsTab, InstallationForm, PRACTICE_LABEL, type CchenInstallation } from "@/components/equipment/cchen-installations";
 
 // Equipos generadores de radiaciones ionizantes por servicio clínico.
 // DS 3/1985 (Reglamento de protección radiológica) y DS 133/1984 — autorización
@@ -54,6 +56,17 @@ interface Equipment {
   authorization_expiry: string | null;
   authorizing_entity: string | null;
   authorization_holder: string | null;
+  regulator: "seremi" | "cchen" | null;
+  cchen_installation_id: number | null;
+  equipment_type_label: string | null;
+  installed_address: string | null;
+  holder_rut: string | null;
+  legal_representative: string | null;
+  holder_address: string | null;
+  holder_comuna: string | null;
+  request_number: string | null;
+  validity_years: number | null;
+  auto_renewal: boolean | null;
 }
 
 interface EquipmentEvent {
@@ -129,8 +142,15 @@ function DueChip({ date, label }: { date: string | null; label: string }) {
   return null;
 }
 
-function AuthChip({ eq }: { eq: Equipment }) {
-  const { state, days } = authorizationState(eq.authorization_number, eq.authorization_expiry);
+/** N° y vigencia que rigen al equipo: su resolución SEREMI (con prórroga automática) o la autorización CCHEN de su instalación. */
+function authOf(eq: Equipment, inst?: CchenInstallation | null): { number: string | null; expiry: string | null } {
+  if (eq.regulator === "cchen") return { number: inst?.authorization_number ?? null, expiry: inst?.expiry_date ?? null };
+  return { number: eq.authorization_number, expiry: effectiveExpiry(eq.authorization_expiry, eq.validity_years, eq.auto_renewal) };
+}
+
+function AuthChip({ eq, inst }: { eq: Equipment; inst?: CchenInstallation | null }) {
+  const a = authOf(eq, inst);
+  const { state, days } = authorizationState(a.number, a.expiry);
   const extra = state === "por_vencer" && days !== null ? ` · ${days} d` : state === "vencida" && days !== null ? ` · hace ${-days} d` : "";
   return (
     <span className={`text-xs inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${AUTH_STATE_CLASS[state]}`}>
@@ -139,9 +159,51 @@ function AuthChip({ eq }: { eq: Equipment }) {
   );
 }
 
+/**
+ * Campos de la ficha que se completan con lo leído de la resolución SEREMI.
+ * Los datos de la autorización y del titular se toman del documento; los del
+ * equipo solo rellenan lo que esté vacío (no se pisa lo ingresado a mano).
+ */
+function authPatchFromRead(f: AuthorizationFields, cur: Partial<Equipment>): Partial<Equipment> {
+  const p: Partial<Equipment> = {};
+  const put = <K extends keyof Equipment>(k: K, v: Equipment[K] | undefined, onlyIfEmpty = false) => {
+    if (v === undefined || v === null || v === "") return;
+    if (onlyIfEmpty && cur[k] !== undefined && cur[k] !== null && cur[k] !== "") return;
+    (p as Record<string, unknown>)[k] = v;
+  };
+  put("authorization_number", f.authorization_number);
+  put("authorization_date", f.authorization_date);
+  put("authorization_expiry", f.authorization_expiry);
+  put("authorizing_entity", f.authorizing_entity);
+  put("installation_category", f.installation_category);
+  put("validity_years", f.validity_years);
+  if (f.auto_renewal !== undefined) p.auto_renewal = f.auto_renewal;
+  put("request_number", f.request_number);
+  put("authorization_holder", f.holder_name);
+  put("holder_rut", f.holder_rut);
+  put("legal_representative", f.legal_representative);
+  put("holder_address", f.holder_address);
+  put("holder_comuna", f.holder_comuna);
+  put("equipment_type_label", f.equipment_type);
+  put("installed_address", f.installed_address);
+  put("brand", f.brand, true);
+  put("model", f.model, true);
+  put("serial_number", f.serial_number, true);
+  put("tube_serial", f.tube_serial, true);
+  put("manufacture_year", f.manufacture_year, true);
+  put("kvp_max", f.kvp_max, true);
+  put("ma_max", f.ma_max, true);
+  return p;
+}
+
 const EMPTY_EVENT = { event_type: "maintenance", event_date: "", performed_by: "", entity: "", description: "", result: "approved", next_due: "", cost: "" };
 
-function EquipmentCard({ eq, onEdit, onDelete, onPatched }: { eq: Equipment; onEdit: () => void; onDelete: () => void; onPatched: () => void }) {
+function EquipmentCard({ eq, inst, onEdit, onDelete, onPatched, onSwitchToCchen, onOpenCchen }: {
+  eq: Equipment; inst?: CchenInstallation | null; onEdit: () => void; onDelete: () => void; onPatched: () => void;
+  onSwitchToCchen: (file: File) => void; onOpenCchen: () => void;
+}) {
+  const [readFile, setReadFile] = useState<File | null>(null);
+  const [applyErr, setApplyErr] = useState<string | null>(null);
   const [open, setOpen]       = useState(false);
   const [events, setEvents]   = useState<EquipmentEvent[]>([]);
   const [showEvent, setShowEvent] = useState(false);
@@ -187,14 +249,11 @@ function EquipmentCard({ eq, onEdit, onDelete, onPatched }: { eq: Equipment; onE
   }
 
   async function applyRead(f: AuthorizationFields) {
-    const patch: Record<string, unknown> = { id: eq.id };
-    for (const k of ["authorization_number", "authorization_date", "authorization_expiry", "authorizing_entity", "installation_category"] as const) {
-      if (f[k]) patch[k] = f[k];
-    }
-    if (f.brand && !eq.brand) patch.brand = f.brand;
-    if (f.model && !eq.model) patch.model = f.model;
-    if (f.serial_number && !eq.serial_number) patch.serial_number = f.serial_number;
-    await fetch("/api/equipment", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+    setApplyErr(null);
+    const patch: Record<string, unknown> = { id: eq.id, ...authPatchFromRead(f, eq) };
+    const r = await fetch("/api/equipment", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setApplyErr(d.error ?? "No se pudo actualizar"); return; }
     reader.reset();
     onPatched();
   }
@@ -213,13 +272,15 @@ function EquipmentCard({ eq, onEdit, onDelete, onPatched }: { eq: Equipment; onE
             <span className="font-mono text-sm font-semibold text-muted-foreground">{eq.equipment_code}</span>
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${cat.bg} ${cat.color}`}>{cat.label}</span>
             <span className={`text-xs flex items-center gap-1 px-2 py-0.5 rounded-full ${st.bg} ${st.color}`}>{st.icon}{st.label}</span>
-            <AuthChip eq={eq} />
+            <AuthChip eq={eq} inst={inst} />
           </div>
           <p className="font-medium text-foreground truncate">{eq.name}</p>
           <p className="text-xs text-muted-foreground mt-0.5">
             {eq.clinical_service ? <span className="font-medium text-primary">{eq.clinical_service}</span> : <span className="italic">Sin servicio asignado</span>}
             {" · "}{[eq.brand, eq.model].filter(Boolean).join(" ")}{eq.serial_number ? ` · S/N: ${eq.serial_number}` : ""}
-            {eq.authorization_number ? ` · Aut. N° ${eq.authorization_number}` : ""}
+            {eq.regulator === "cchen"
+              ? (inst ? ` · CCHEN N° ${inst.authorization_number}` : " · CCHEN (sin instalación asociada)")
+              : eq.authorization_number ? ` · Res. N° ${eq.authorization_number}` : ""}
           </p>
           <div className="flex flex-wrap gap-2 mt-1">
             <DueChip date={eq.next_maintenance} label="Mantención" />
@@ -240,6 +301,7 @@ function EquipmentCard({ eq, onEdit, onDelete, onPatched }: { eq: Equipment; onE
               <div><span className="font-medium">Servicio clínico:</span> {eq.clinical_service || "—"}</div>
               <div><span className="font-medium">Ubicación:</span> {eq.location || "—"}</div>
               <div><span className="font-medium">Responsable:</span> {eq.responsible || "—"}</div>
+              <div><span className="font-medium">Tipo (según autorización):</span> {eq.equipment_type_label || "—"}</div>
               <div><span className="font-medium">Marca / modelo:</span> {[eq.brand, eq.model].filter(Boolean).join(" ") || "—"}</div>
               <div><span className="font-medium">N° serie equipo:</span> {eq.serial_number || "—"}</div>
               <div><span className="font-medium">N° serie tubo:</span> {eq.tube_serial || "—"}</div>
@@ -248,35 +310,64 @@ function EquipmentCard({ eq, onEdit, onDelete, onPatched }: { eq: Equipment; onE
               <div><span className="font-medium">Adquisición:</span> {fmtDate(eq.acquisition_date)}</div>
               <div><span className="font-medium">Instalación:</span> {fmtDate(eq.installation_date)}</div>
               <div><span className="font-medium">Garantía:</span> {fmtDate(eq.warranty_expiry)}</div>
+              {eq.installed_address && <div className="col-span-2 md:col-span-3"><span className="font-medium">Instalado en:</span> {eq.installed_address}</div>}
             </div>
           </div>
 
-          {/* Autorización sanitaria */}
+          {/* Autorización de operación */}
+          {eq.regulator === "cchen" ? (
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-foreground flex items-center gap-1.5"><Atom size={14} className="text-primary" />Autorización de operación CCHEN (instalación de 1ª categoría)</p>
+                <AuthChip eq={eq} inst={inst} />
+              </div>
+              {inst ? (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                  <div><span className="font-medium">N° autorización:</span> {inst.authorization_number}</div>
+                  <div><span className="font-medium">Práctica:</span> {inst.practice ? PRACTICE_LABEL[inst.practice] : "—"}</div>
+                  <div><span className="font-medium">Válida hasta:</span> <span className="font-semibold text-foreground">{fmtDate(inst.expiry_date)}</span></div>
+                  <div className="col-span-2 md:col-span-3"><span className="font-medium">Instalación:</span> {inst.installation_type || "—"}</div>
+                </div>
+              ) : (
+                <p className="text-xs text-amber-800">Este equipo no está asociado a una instalación CCHEN. Edítelo y elija la instalación.</p>
+              )}
+              <button onClick={onOpenCchen} className="text-xs text-primary hover:underline">Ver la instalación y el PDF de la CCHEN</button>
+            </div>
+          ) : (
           <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-foreground flex items-center gap-1.5"><ShieldCheck size={14} className="text-primary" />Autorización sanitaria de operación</p>
-              <AuthChip eq={eq} />
+              <p className="text-xs font-semibold text-foreground flex items-center gap-1.5"><ShieldCheck size={14} className="text-primary" />Autorización sanitaria de operación · SEREMI de Salud</p>
+              <AuthChip eq={eq} inst={inst} />
             </div>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-              <div><span className="font-medium">N° autorización:</span> {eq.authorization_number || "—"}</div>
+              <div><span className="font-medium">N° resolución:</span> {eq.authorization_number || "—"}</div>
               <div><span className="font-medium">Fecha emisión:</span> {fmtDate(eq.authorization_date)}</div>
-              <div><span className="font-medium">Vigente hasta:</span> <span className="font-semibold text-foreground">{fmtDate(eq.authorization_expiry)}</span></div>
+              <div><span className="font-medium">Vigente hasta:</span> <span className="font-semibold text-foreground">{fmtDate(authOf(eq).expiry)}</span>
+                {eq.auto_renewal && <span className="block text-[11px]">Prórroga automática cada {eq.validity_years ?? "—"} años (1ª vigencia: {fmtDate(eq.authorization_expiry)})</span>}
+              </div>
               <div><span className="font-medium">Entidad:</span> {eq.authorizing_entity || "—"}</div>
               <div><span className="font-medium">Categoría instalación:</span> {eq.installation_category || "—"}</div>
+              <div><span className="font-medium">N° trámite:</span> {eq.request_number || "—"}</div>
               <div><span className="font-medium">Titular:</span> {eq.authorization_holder || "—"}</div>
+              <div><span className="font-medium">RUT titular:</span> {eq.holder_rut || "—"}</div>
+              <div><span className="font-medium">Representante legal:</span> {eq.legal_representative || "—"}</div>
+              <div className="col-span-2 md:col-span-3"><span className="font-medium">Domicilio:</span> {[eq.holder_address, eq.holder_comuna].filter(Boolean).join(", ") || "—"}</div>
             </div>
             <PdfDocs
               module="equipment"
               ownerType="equipment_authorization"
               ownerId={eq.id}
-              title="PDF de la autorización sanitaria"
+              title="PDF de la resolución SEREMI"
               single
               inlinePreview
-              emptyText="Cargue el PDF de la resolución: se leerán el N° y la vigencia automáticamente."
-              onFileSelected={(f) => { reader.read(f); }}
+              emptyText="Cargue el PDF de la resolución: se leerán el N°, la fecha, el equipo y los datos del hospital automáticamente."
+              onFileSelected={(f) => { setReadFile(f); reader.read(f); }}
             />
-            <ReadResult state={reader.state} onApply={applyRead} applyLabel="Actualizar la ficha con estos datos" />
+            <ReadResult state={reader.state} onApply={applyRead} applyLabel="Actualizar la ficha con estos datos" expect="seremi"
+              onSwitch={readFile ? () => onSwitchToCchen(readFile) : undefined} switchLabel="Registrar como instalación CCHEN" />
+            {applyErr && <p className="text-xs text-red-700">{applyErr}</p>}
           </div>
+          )}
 
           <div className="grid grid-cols-3 gap-3">
             {[
@@ -397,46 +488,95 @@ function EquipmentCard({ eq, onEdit, onDelete, onPatched }: { eq: Equipment; onE
 const EMPTY: Partial<Equipment> = {
   equipment_code: "", name: "", category: "xray_conventional", model: "", brand: "", serial_number: "",
   location: "", responsible: "", maintenance_freq_months: 6, calibration_freq_months: 12, qa_freq_months: 12,
-  status: "operational", references_norm: "", notes: "", clinical_service: "",
+  status: "operational", references_norm: "", notes: "", clinical_service: "", regulator: "seremi",
 };
 
-function EquipmentForm({ initial, onSave, onClose }: {
-  initial: Partial<Equipment>; onSave: (d: Partial<Equipment>, authPdf: File | null) => Promise<void>; onClose: () => void;
+/** Sugiere el tipo de equipo a partir del texto de la resolución ("EQUIPO DE RAYOS X DENTAL"). */
+function guessCategory(label?: string): string | undefined {
+  const t = (label ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!t) return undefined;
+  if (/panoram|ortopantomo/.test(t)) return "dental_panoramic";
+  if (/dental|intraoral|odont/.test(t)) return "dental_intraoral";
+  if (/mamogr/.test(t)) return "mammography";
+  if (/tomograf|scanner|\btc\b|\btac\b/.test(t)) return "ct";
+  if (/angiogr|hemodinam/.test(t)) return "angiography";
+  if (/arco en c|fluoros|radioscop/.test(t)) return "fluoroscopy";
+  if (/densitom/.test(t)) return "densitometry";
+  if (/portatil|movil|rodante/.test(t)) return "xray_mobile";
+  if (/rayos x|radiolog/.test(t)) return "xray_conventional";
+  return undefined;
+}
+
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()).replace(/\b(De|Del|La|Las|Los|Y|En)\b/g, (w) => w.toLowerCase());
+
+function EquipmentForm({ initial, initialFile, existing, installations, onSave, onClose, onSwitchToCchen }: {
+  initial: Partial<Equipment>;
+  initialFile?: File | null;
+  existing: Equipment[];
+  installations: CchenInstallation[];
+  onSave: (d: Partial<Equipment>, authPdf: File | null) => Promise<string | null>;
+  onClose: () => void;
+  onSwitchToCchen: (file: File) => void;
 }) {
-  const [form, setForm] = useState<Partial<Equipment>>(initial);
+  const [form, setForm] = useState<Partial<Equipment>>({ regulator: "seremi", ...initial });
   const [saving, setSaving] = useState(false);
   const [authPdf, setAuthPdf] = useState<File | null>(null);
+  const [lastRead, setLastRead] = useState<AuthorizationFields | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const reader = useAuthorizationReader();
   const set = (k: keyof Equipment, v: unknown) => setForm(f => ({ ...f, [k]: v }));
+  const cchen = form.regulator === "cchen";
+  const activeInst = installations.filter(i => i.status !== "superseded");
 
   async function pickPdf(file: File | null) {
     setAuthPdf(file);
-    if (!file) { reader.reset(); return; }
+    setErr(null);
+    if (!file) { reader.reset(); setLastRead(null); return; }
     const f = await reader.read(file);
-    if (f) {
-      setForm(prev => ({
-        ...prev,
-        authorization_number: f.authorization_number ?? prev.authorization_number,
-        authorization_date: f.authorization_date ?? prev.authorization_date,
-        authorization_expiry: f.authorization_expiry ?? prev.authorization_expiry,
-        authorizing_entity: f.authorizing_entity ?? prev.authorizing_entity,
-        installation_category: f.installation_category ?? prev.installation_category,
-        brand: prev.brand || f.brand || prev.brand,
-        model: prev.model || f.model || prev.model,
-        serial_number: prev.serial_number || f.serial_number || prev.serial_number,
-      }));
+    setLastRead(f);
+    if (f && f.regulator !== "cchen") {
+      setForm(prev => {
+        const next = { ...prev, ...authPatchFromRead(f, prev) };
+        if (!prev.name && f.equipment_type) next.name = titleCase(f.equipment_type) + (f.brand ? ` ${f.brand}` : "");
+        const cat = guessCategory(f.equipment_type);
+        if (cat && (!prev.id && (!prev.category || prev.category === "xray_conventional"))) next.category = cat;
+        if (!prev.clinical_service && cat?.startsWith("dental")) next.clinical_service = "CR Odontológico";
+        return next;
+      });
     }
+  }
+  useEffect(() => { if (initialFile) void pickPdf(initialFile); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Duplicados: mismo código, mismo N° de serie (misma marca) o misma resolución SEREMI.
+  const dups = useMemo(
+    () => findEquipmentDuplicates({ ...form, authorization_number: cchen ? null : form.authorization_number }, existing),
+    [form.id, form.equipment_code, form.serial_number, form.brand, form.authorization_number, cchen, existing], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  /** Pasa a editar el equipo ya registrado, aplicándole los datos leídos del PDF. */
+  function switchToExisting(eq: Equipment) {
+    setForm(lastRead && lastRead.regulator !== "cchen" ? { ...eq, ...authPatchFromRead(lastRead, eq) } : { ...eq });
+    setErr(null);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (dups.length) return;
     setSaving(true);
-    try { await onSave(form, authPdf); } finally { setSaving(false); }
+    setErr(null);
+    try {
+      const payload: Partial<Equipment> = cchen
+        ? { ...form, authorization_number: null, authorization_date: null, authorization_expiry: null, validity_years: null, auto_renewal: null, authorizing_entity: "CCHEN", installation_category: "1ª" }
+        : { ...form, cchen_installation_id: null };
+      const msg = await onSave(payload, cchen ? null : authPdf);
+      if (msg) setErr(msg);
+    } finally { setSaving(false); }
   }
 
   const lbl = "block text-xs font-medium text-muted-foreground mb-1";
   const inp = "w-full border border-border bg-background text-foreground rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40";
   const d10 = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : "");
+  const cchenDoc = reader.state.kind === "done" && reader.state.fields.regulator === "cchen";
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -444,11 +584,53 @@ function EquipmentForm({ initial, onSave, onClose }: {
         <div className="sticky top-0 z-10 bg-background px-6 py-4 border-b flex items-center justify-between">
           <h2 className="font-semibold text-foreground flex items-center gap-2">
             <Wrench size={18} className="text-primary" />
-            {initial.id ? "Editar equipo" : "Nuevo equipo radiológico"}
+            {form.id ? `Editar equipo ${form.equipment_code ?? ""}` : "Nuevo equipo"}
           </h2>
           <button onClick={onClose}><X size={20} className="text-muted-foreground" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <section className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Autoridad que autoriza su operación</p>
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                ["seremi", "SEREMI de Salud", "Equipos radiológicos (2ª y 3ª categoría): una resolución por equipo.", Landmark],
+                ["cchen", "Comisión Chilena de Energía Nuclear", "Medicina nuclear y radioterapia (1ª categoría): el equipo pertenece a una instalación autorizada.", Atom],
+              ] as const).map(([v, t, d, Icon]) => (
+                <button key={v} type="button" onClick={() => set("regulator", v)}
+                  className={`text-left rounded-lg border p-3 transition-colors ${form.regulator === v ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:bg-muted/50"}`}>
+                  <p className="text-sm font-medium text-foreground flex items-center gap-1.5"><Icon size={14} className="text-primary" />{t}</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{d}</p>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {!cchen && (
+            <section className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-4">
+              <label className={lbl}>PDF de la resolución SEREMI (se lee automáticamente: N°, fecha, equipo y datos del hospital)</label>
+              <input type="file" accept="application/pdf,.pdf" className="text-xs" onChange={e => pickPdf(e.target.files?.[0] ?? null)} />
+              {form.id && !authPdf && <p className="text-[11px] text-muted-foreground">El PDF ya cargado se ve en la ficha del equipo. Si elige otro aquí, lo reemplaza.</p>}
+              <ReadResult state={reader.state} expect="seremi" onSwitch={authPdf ? () => onSwitchToCchen(authPdf) : undefined} switchLabel="Registrar como instalación CCHEN" />
+              {authPdf && <LocalPdfPreview file={authPdf} height="40vh" />}
+            </section>
+          )}
+
+          {dups.length > 0 && (
+            <div className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800 space-y-1.5">
+              <p className="flex items-start gap-1.5 font-semibold"><AlertTriangle size={14} className="mt-0.5 shrink-0" />Este equipo ya está registrado: no se puede duplicar.</p>
+              {dups.map(d => (
+                <div key={`${d.field}-${d.existing.id}`} className="flex flex-wrap items-center gap-2">
+                  <span>{d.message}</span>
+                  {d.field !== "equipment_code" && (
+                    <button type="button" onClick={() => switchToExisting(d.existing)} className="rounded bg-red-700 px-2 py-0.5 font-medium text-white hover:bg-red-800">
+                      {lastRead ? "Actualizar ese equipo con los datos leídos" : "Editar ese equipo"}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           <section className="space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-primary">Servicio y equipo</p>
             <div className="grid grid-cols-2 gap-4">
@@ -466,13 +648,16 @@ function EquipmentForm({ initial, onSave, onClose }: {
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <label className={lbl}>Código interno *</label>
-                <input required className={inp} value={form.equipment_code ?? ""} onChange={e => set("equipment_code", e.target.value)} placeholder="RX-IMG-01" />
+                <input required className={inp} value={form.equipment_code ?? ""} onChange={e => set("equipment_code", e.target.value)} placeholder="RX-ODO-01" />
               </div>
               <div className="col-span-2">
                 <label className={lbl}>Nombre del equipo *</label>
-                <input required className={inp} value={form.name ?? ""} onChange={e => set("name", e.target.value)} placeholder="Equipo de rayos X sala 1" />
+                <input required className={inp} value={form.name ?? ""} onChange={e => set("name", e.target.value)} placeholder="Equipo de rayos X dental" />
               </div>
             </div>
+            {!cchen && (
+              <div><label className={lbl}>Tipo según la resolución</label><input className={inp} value={form.equipment_type_label ?? ""} onChange={e => set("equipment_type_label", e.target.value)} placeholder="EQUIPO DE RAYOS X DENTAL" /></div>
+            )}
             <div className="grid grid-cols-3 gap-4">
               <div><label className={lbl}>Marca</label><input className={inp} value={form.brand ?? ""} onChange={e => set("brand", e.target.value)} /></div>
               <div><label className={lbl}>Modelo</label><input className={inp} value={form.model ?? ""} onChange={e => set("model", e.target.value)} /></div>
@@ -488,6 +673,9 @@ function EquipmentForm({ initial, onSave, onClose }: {
               <div><label className={lbl}>Ubicación (sala / piso)</label><input className={inp} value={form.location ?? ""} onChange={e => set("location", e.target.value)} /></div>
               <div><label className={lbl}>Responsable</label><input className={inp} value={form.responsible ?? ""} onChange={e => set("responsible", e.target.value)} /></div>
             </div>
+            {!cchen && (
+              <div><label className={lbl}>Instalado en (dirección según resolución)</label><input className={inp} value={form.installed_address ?? ""} onChange={e => set("installed_address", e.target.value)} /></div>
+            )}
             <div className="grid grid-cols-3 gap-4">
               <div><label className={lbl}>Fecha adquisición</label><input type="date" className={inp} value={d10(form.acquisition_date)} onChange={e => set("acquisition_date", e.target.value)} /></div>
               <div><label className={lbl}>Fecha instalación</label><input type="date" className={inp} value={d10(form.installation_date)} onChange={e => set("installation_date", e.target.value)} /></div>
@@ -495,19 +683,35 @@ function EquipmentForm({ initial, onSave, onClose }: {
             </div>
           </section>
 
+          {cchen ? (
+            <section className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary flex items-center gap-1.5"><Atom size={14} />Instalación autorizada por la CCHEN</p>
+              {activeInst.length === 0 ? (
+                <p className="text-xs text-amber-800">Aún no hay instalaciones CCHEN registradas. Puede guardar el equipo y asociarlo después, o cargar primero la autorización en la pestaña «Instalaciones MN y RT · CCHEN».</p>
+              ) : (
+                <select className={inp} value={form.cchen_installation_id ?? ""} onChange={e => set("cchen_installation_id", e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">— Elegir instalación —</option>
+                  {activeInst.map(i => (
+                    <option key={i.id} value={i.id}>N° {i.authorization_number} · {i.practice ? PRACTICE_LABEL[i.practice] : "Instalación"} · {i.installation_type ?? ""}</option>
+                  ))}
+                </select>
+              )}
+              <p className="text-[11px] text-muted-foreground">La vigencia del equipo es la de la autorización de su instalación. El PDF de la CCHEN se carga en la instalación.</p>
+            </section>
+          ) : (
           <section className="space-y-4 rounded-lg border border-primary/30 bg-primary/5 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-primary flex items-center gap-1.5"><ShieldCheck size={14} />Autorización sanitaria de operación</p>
-            <div className="space-y-2">
-              <label className={lbl}>PDF de la autorización (se lee automáticamente)</label>
-              <input type="file" accept="application/pdf,.pdf" className="text-xs" onChange={e => pickPdf(e.target.files?.[0] ?? null)} />
-              {initial.id && !authPdf && <p className="text-[11px] text-muted-foreground">El PDF ya cargado se ve en la ficha del equipo. Si elige otro aquí, lo reemplaza.</p>}
-              <ReadResult state={reader.state} />
-              {authPdf && <LocalPdfPreview file={authPdf} height="45vh" />}
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary flex items-center gap-1.5"><ShieldCheck size={14} />Resolución SEREMI de Salud</p>
+            <div className="grid grid-cols-3 gap-4">
+              <div><label className={lbl}>N° de resolución</label><input className={inp} value={form.authorization_number ?? ""} onChange={e => set("authorization_number", e.target.value)} /></div>
+              <div><label className={lbl}>Fecha de la resolución</label><input type="date" className={inp} value={d10(form.authorization_date)} onChange={e => set("authorization_date", e.target.value)} /></div>
+              <div><label className={lbl}>Vigente hasta (1er período)</label><input type="date" className={inp} value={d10(form.authorization_expiry)} onChange={e => set("authorization_expiry", e.target.value)} /></div>
             </div>
             <div className="grid grid-cols-3 gap-4">
-              <div><label className={lbl}>N° de autorización / resolución</label><input className={inp} value={form.authorization_number ?? ""} onChange={e => set("authorization_number", e.target.value)} /></div>
-              <div><label className={lbl}>Fecha de emisión</label><input type="date" className={inp} value={d10(form.authorization_date)} onChange={e => set("authorization_date", e.target.value)} /></div>
-              <div><label className={lbl}>Vigente hasta</label><input type="date" className={inp} value={d10(form.authorization_expiry)} onChange={e => set("authorization_expiry", e.target.value)} /></div>
+              <div><label className={lbl}>Vigencia (años)</label><input type="number" min={1} className={inp} value={form.validity_years ?? ""} onChange={e => set("validity_years", e.target.value ? Number(e.target.value) : null)} /></div>
+              <label className="col-span-2 flex items-center gap-2 text-xs text-foreground/80 mt-5">
+                <input type="checkbox" checked={!!form.auto_renewal} onChange={e => set("auto_renewal", e.target.checked)} />
+                Se prorroga automática y sucesivamente por períodos iguales
+              </label>
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div>
@@ -515,21 +719,30 @@ function EquipmentForm({ initial, onSave, onClose }: {
                 <input className={inp} list="entidades-aut" value={form.authorizing_entity ?? ""} onChange={e => set("authorizing_entity", e.target.value)} />
                 <datalist id="entidades-aut">
                   <option value="SEREMI de Salud Región de La Araucanía" />
-                  <option value="CCHEN" />
                 </datalist>
               </div>
               <div>
                 <label className={lbl}>Categoría de instalación</label>
                 <select className={inp} value={form.installation_category ?? ""} onChange={e => set("installation_category", e.target.value)}>
                   <option value="">—</option>
-                  <option value="1ª">1ª categoría</option>
                   <option value="2ª">2ª categoría</option>
                   <option value="3ª">3ª categoría</option>
                 </select>
               </div>
-              <div><label className={lbl}>Titular de la autorización</label><input className={inp} value={form.authorization_holder ?? ""} onChange={e => set("authorization_holder", e.target.value)} /></div>
+              <div><label className={lbl}>N° de trámite</label><input className={inp} value={form.request_number ?? ""} onChange={e => set("request_number", e.target.value)} /></div>
+            </div>
+            <p className="text-xs font-semibold text-foreground/80 pt-1">Titular (CONSIDERANDO)</p>
+            <div className="grid grid-cols-3 gap-4">
+              <div><label className={lbl}>Titular</label><input className={inp} value={form.authorization_holder ?? ""} onChange={e => set("authorization_holder", e.target.value)} /></div>
+              <div><label className={lbl}>RUT titular</label><input className={inp} value={form.holder_rut ?? ""} onChange={e => set("holder_rut", e.target.value)} /></div>
+              <div><label className={lbl}>Representante legal</label><input className={inp} value={form.legal_representative ?? ""} onChange={e => set("legal_representative", e.target.value)} /></div>
+            </div>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="col-span-2"><label className={lbl}>Domicilio</label><input className={inp} value={form.holder_address ?? ""} onChange={e => set("holder_address", e.target.value)} /></div>
+              <div><label className={lbl}>Comuna</label><input className={inp} value={form.holder_comuna ?? ""} onChange={e => set("holder_comuna", e.target.value)} /></div>
             </div>
           </section>
+          )}
 
           <section className="space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-primary">Programa de mantención y control</p>
@@ -558,9 +771,10 @@ function EquipmentForm({ initial, onSave, onClose }: {
             </div>
           </section>
 
+          {err && <p className="text-sm text-red-700 whitespace-pre-line">{err}</p>}
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm border rounded hover:bg-muted/50">Cancelar</button>
-            <button type="submit" disabled={saving || reader.state.kind === "reading"} className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded hover:opacity-90 disabled:opacity-50">
+            <button type="submit" disabled={saving || dups.length > 0 || cchenDoc || reader.state.kind === "reading"} className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded hover:opacity-90 disabled:opacity-50">
               {saving ? "Guardando…" : "Guardar"}
             </button>
           </div>
@@ -578,8 +792,47 @@ export default function EquipmentPage() {
   const [filterCat, setFilterCat] = useState("");
   const [filterSt, setFilterSt]   = useState("");
   const [showForm, setShowForm]   = useState(false);
-  const [editing, setEditing]     = useState<Equipment | null>(null);
+  const [editing, setEditing]     = useState<Partial<Equipment> | null>(null);
   const [error, setError]         = useState("");
+  const [tab, setTab]             = useState<"seremi" | "cchen">("seremi");
+  const [installations, setInstallations] = useState<CchenInstallation[]>([]);
+  const [instLoading, setInstLoading] = useState(true);
+  const [instForm, setInstForm]   = useState<{ initial: Partial<CchenInstallation>; file?: File | null } | null>(null);
+  const [eqFile, setEqFile]       = useState<File | null>(null);
+  const [notice, setNotice]       = useState<string | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "cchen") setTab("cchen");
+  }, []);
+
+  const loadInstallations = useCallback(async () => {
+    try {
+      const r = await fetch("/api/cchen-installations");
+      const d = await r.json();
+      if (r.ok) setInstallations(d.installations ?? []);
+    } catch { /* sin conexión */ }
+    setInstLoading(false);
+  }, []);
+  useEffect(() => { loadInstallations(); }, [loadInstallations]);
+  const instById = useMemo(() => new Map(installations.map(i => [i.id, i])), [installations]);
+
+  function openEquipmentForm(initial: Partial<Equipment> | null, file: File | null = null) {
+    setEditing(initial);
+    setEqFile(file);
+    setShowForm(true);
+  }
+  /** Un PDF de la CCHEN cargado como equipo: se abre como instalación. */
+  function switchToCchen(file: File) {
+    setShowForm(false); setEditing(null); setEqFile(null);
+    setTab("cchen");
+    setInstForm({ initial: {}, file });
+  }
+  /** Una resolución SEREMI cargada como instalación CCHEN: se abre como equipo. */
+  function switchToSeremi(file: File) {
+    setInstForm(null);
+    setTab("seremi");
+    openEquipmentForm({ ...EMPTY }, file);
+  }
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -599,14 +852,14 @@ export default function EquipmentPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function handleSave(form: Partial<Equipment>, authPdf: File | null) {
+  async function handleSave(form: Partial<Equipment>, authPdf: File | null): Promise<string | null> {
     const r = await fetch("/api/equipment", {
       method: form.id ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form)
     });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { alert(d.error ?? "Error"); return; }
+    if (!r.ok) return d.error ?? "No se pudo guardar";
     const id = form.id ?? d?.id;
     if (authPdf && id) {
       try {
@@ -615,10 +868,13 @@ export default function EquipmentPage() {
         await uploadPdfDocs({ module: "equipment", ownerType: "equipment_authorization", ownerId: String(id), files: [authPdf] });
         for (const doc of prev.documents ?? []) await fetch(`/api/module-pdfs?id=${doc.id}`, { method: "DELETE" });
       } catch (e) {
-        alert(`El equipo se guardó, pero el PDF no se pudo subir: ${e instanceof Error ? e.message : "error"}`);
+        setNotice(`El equipo se guardó, pero el PDF no se pudo subir: ${e instanceof Error ? e.message : "error"}`);
+        setShowForm(false); setEditing(null); setEqFile(null); load();
+        return null;
       }
     }
-    setShowForm(false); setEditing(null); load();
+    setShowForm(false); setEditing(null); setEqFile(null); load();
+    return null;
   }
 
   async function handleDelete(id: number) {
@@ -629,13 +885,15 @@ export default function EquipmentPage() {
 
   // Conteo y agrupación por servicio clínico
   const serviceOf = (eq: Equipment) => matchClinicalService(eq.clinical_service) ?? (eq.clinical_service?.trim() || NO_SERVICE);
+  const seremiList = useMemo(() => equipmentList.filter(eq => eq.regulator !== "cchen"), [equipmentList]);
+  const cchenList  = useMemo(() => equipmentList.filter(eq => eq.regulator === "cchen"), [equipmentList]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const eq of equipmentList) m.set(serviceOf(eq), (m.get(serviceOf(eq)) ?? 0) + 1);
+    for (const eq of seremiList) m.set(serviceOf(eq), (m.get(serviceOf(eq)) ?? 0) + 1);
     return m;
-  }, [equipmentList]);
+  }, [seremiList]);
   const otherServices = [...counts.keys()].filter(s => s !== NO_SERVICE && !(CLINICAL_SERVICES as readonly string[]).includes(s));
-  const visible = filterSvc ? equipmentList.filter(eq => serviceOf(eq) === filterSvc) : equipmentList;
+  const visible = filterSvc ? seremiList.filter(eq => serviceOf(eq) === filterSvc) : seremiList;
   const groups = useMemo(() => {
     const order = [...CLINICAL_SERVICES, ...otherServices, NO_SERVICE];
     return order
@@ -661,16 +919,32 @@ export default function EquipmentPage() {
           <Zap size={28} className="text-primary" />
           <div>
             <h1 className="text-2xl font-bold text-foreground">Equipos radiológicos por servicio clínico</h1>
-            <p className="text-sm text-muted-foreground">Equipos generadores de radiaciones ionizantes · autorización sanitaria de operación (DS 3/1985 · DS 133/1984)</p>
+            <p className="text-sm text-muted-foreground">Autorizaciones de operación · SEREMI de Salud (equipos de 2ª y 3ª categoría) y CCHEN (instalaciones de 1ª categoría) · DS 3/1985 · DS 133/1984</p>
           </div>
         </div>
-        <button
-          onClick={() => { setEditing(null); setShowForm(true); }}
-          className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:opacity-90 text-sm font-medium"
-        >
-          <Plus size={16} />Agregar equipo
-        </button>
+        {tab === "seremi" ? (
+          <button
+            onClick={() => openEquipmentForm({ ...EMPTY, clinical_service: filterSvc && filterSvc !== NO_SERVICE ? filterSvc : "" })}
+            className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:opacity-90 text-sm font-medium"
+          >
+            <Plus size={16} />Agregar equipo
+          </button>
+        ) : (
+          <button
+            onClick={() => setInstForm({ initial: {} })}
+            className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:opacity-90 text-sm font-medium"
+          >
+            <Plus size={16} />Cargar autorización CCHEN
+          </button>
+        )}
       </div>
+
+      {notice && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          <p>{notice}</p>
+          <button onClick={() => setNotice(null)}><X size={16} /></button>
+        </div>
+      )}
 
       {/* Alertas */}
       {(authExp > 0 || authSoon > 0 || authMiss > 0 || qaOver > 0 || maintDue > 0 || calDue > 0) && (
@@ -732,11 +1006,51 @@ export default function EquipmentPage() {
         </div>
       )}
 
+      {/* SEREMI de Salud / CCHEN */}
+      <div className="mb-5 flex flex-wrap gap-1 border-b border-border">
+        {([
+          ["seremi", "Equipos radiológicos · SEREMI de Salud", seremiList.length, Landmark],
+          ["cchen", "Instalaciones MN y RT · CCHEN", installations.filter(i => i.status !== "superseded").length, Atom],
+        ] as const).map(([v, label, n, Icon]) => (
+          <button key={v} onClick={() => setTab(v)}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium transition-colors ${tab === v ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+            <Icon size={15} />{label} <span className="text-xs font-normal">({n})</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === "cchen" && (
+        <div className="space-y-6">
+          <CchenInstallationsTab
+            installations={installations}
+            equipment={equipmentList}
+            loading={instLoading}
+            onReload={() => { loadInstallations(); load(true); }}
+            onNew={() => setInstForm({ initial: {} })}
+            onEdit={(i) => setInstForm({ initial: i })}
+            onAddEquipment={(i) => openEquipmentForm({ ...EMPTY, regulator: "cchen", cchen_installation_id: i.id, clinical_service: i.clinical_service ?? (i.practice === "mn" ? "Medicina Nuclear" : ""), category: i.practice === "mn" ? "gamma_camera" : "other" })}
+          />
+          {cchenList.length > 0 && (
+            <section>
+              <h2 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2"><Wrench size={15} className="text-primary" />Equipos de medicina nuclear y radioterapia ({cchenList.length})</h2>
+              <div className="space-y-3">
+                {cchenList.map(eq => (
+                  <EquipmentCard key={eq.id} eq={eq} inst={eq.cchen_installation_id ? instById.get(eq.cchen_installation_id) : null}
+                    onEdit={() => openEquipmentForm(eq)} onDelete={() => handleDelete(eq.id)} onPatched={() => load(true)}
+                    onSwitchToCchen={switchToCchen} onOpenCchen={() => setTab("cchen")} />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {tab === "seremi" && (<>
       {/* Servicios clínicos */}
       <div className="mb-4">
         <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1.5"><Building2 size={13} />Servicios clínicos</p>
         <div className="flex flex-wrap gap-2">
-          <button className={chip(filterSvc === "")} onClick={() => setFilterSvc("")}>Todos ({equipmentList.length})</button>
+          <button className={chip(filterSvc === "")} onClick={() => setFilterSvc("")}>Todos ({seremiList.length})</button>
           {[...CLINICAL_SERVICES, ...otherServices].map(s => (
             <button key={s} className={chip(filterSvc === s)} onClick={() => setFilterSvc(s)}>
               {s} ({counts.get(s) ?? 0})
@@ -774,7 +1088,7 @@ export default function EquipmentPage() {
         <div className="text-center py-16 text-muted-foreground">
           <Wrench size={40} className="mx-auto mb-3 opacity-30" />
           <p>{filterSvc ? "Este servicio aún no tiene equipos registrados." : "No hay equipos registrados"}</p>
-          <button onClick={() => { setEditing(null); setShowForm(true); }} className="mt-3 text-sm text-primary hover:underline">Agregar equipo</button>
+          <button onClick={() => openEquipmentForm({ ...EMPTY, clinical_service: filterSvc && filterSvc !== NO_SERVICE ? filterSvc : "" })} className="mt-3 text-sm text-primary hover:underline">Agregar equipo</button>
         </div>
       ) : (
         <div className="space-y-6">
@@ -790,9 +1104,11 @@ export default function EquipmentPage() {
                   <EquipmentCard
                     key={eq.id}
                     eq={eq}
-                    onEdit={() => { setEditing(eq); setShowForm(true); }}
+                    onEdit={() => openEquipmentForm(eq)}
                     onDelete={() => handleDelete(eq.id)}
                     onPatched={() => load(true)}
+                    onSwitchToCchen={switchToCchen}
+                    onOpenCchen={() => setTab("cchen")}
                   />
                 ))}
               </div>
@@ -801,6 +1117,8 @@ export default function EquipmentPage() {
         </div>
       )}
 
+      </>)}
+
       {/* Panel de documentos del módulo */}
       <div className="mt-8">
         <ModulePdfPanel module="equipment" ownerType="module" title="Documentos generales del módulo" />
@@ -808,9 +1126,25 @@ export default function EquipmentPage() {
 
       {showForm && (
         <EquipmentForm
-          initial={editing ?? { ...EMPTY, clinical_service: filterSvc && filterSvc !== NO_SERVICE ? filterSvc : "" }}
+          key={`${editing?.id ?? "nuevo"}-${eqFile?.name ?? ""}`}
+          initial={editing ?? { ...EMPTY }}
+          initialFile={eqFile}
+          existing={equipmentList}
+          installations={installations}
           onSave={handleSave}
-          onClose={() => { setShowForm(false); setEditing(null); }}
+          onClose={() => { setShowForm(false); setEditing(null); setEqFile(null); }}
+          onSwitchToCchen={switchToCchen}
+        />
+      )}
+
+      {instForm && (
+        <InstallationForm
+          initial={instForm.initial}
+          initialFile={instForm.file}
+          installations={installations}
+          onClose={() => setInstForm(null)}
+          onSaved={(msg) => { setInstForm(null); if (msg) setNotice(msg); loadInstallations(); load(true); }}
+          onSwitchToSeremi={switchToSeremi}
         />
       )}
     </div>

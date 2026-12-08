@@ -437,12 +437,25 @@ export async function computePrPerformance(): Promise<PrPerformance> {
   }
 
   // Autorización sanitaria de operación de equipos generadores (SEREMI / CCHEN)
-  const eqAuth = await rows<Record<string, unknown>>(sql`
+  // Equipos SEREMI: vigencia de su resolución (con prórroga automática si la tiene).
+  // Equipos de MN / RT: vigencia de la autorización CCHEN de su instalación.
+  const eqAuth = (await rows<Record<string, unknown>>(sql`
+    WITH x AS (
+      SELECT CASE WHEN (to_jsonb(e)->>'regulator') = 'cchen' THEN i.expiry_date ELSE e.authorization_expiry END AS exp,
+             COALESCE((to_jsonb(e)->>'auto_renewal')::boolean, false) AND (to_jsonb(e)->>'regulator') IS DISTINCT FROM 'cchen' AS auto
+      FROM equipment e
+      LEFT JOIN cchen_installations i ON i.id = (to_jsonb(e)->>'cchen_installation_id')::int AND i.active
+      WHERE e.active = true AND COALESCE(e.status,'') <> 'retired')
+    SELECT COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE exp < CURRENT_DATE AND NOT auto)::int AS expired,
+           COUNT(*) FILTER (WHERE exp >= CURRENT_DATE AND exp <= CURRENT_DATE + INTERVAL '90 days')::int AS soon,
+           COUNT(*) FILTER (WHERE exp IS NULL)::int AS missing
+    FROM x`)) ?? (await rows<Record<string, unknown>>(sql`
     SELECT COUNT(*)::int AS total,
            COUNT(*) FILTER (WHERE authorization_expiry < CURRENT_DATE)::int AS expired,
            COUNT(*) FILTER (WHERE authorization_expiry >= CURRENT_DATE AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days')::int AS soon,
            COUNT(*) FILTER (WHERE authorization_expiry IS NULL)::int AS missing
-    FROM equipment WHERE active = true AND COALESCE(status,'') <> 'retired'`);
+    FROM equipment WHERE active = true AND COALESCE(status,'') <> 'retired'`));
   if (eqAuth) {
     const t = n(eqAuth[0]?.total), ex = n(eqAuth[0]?.expired), so = n(eqAuth[0]?.soon), mi = n(eqAuth[0]?.missing);
     const ok = t - ex - mi;

@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql, SEED_DEMO } from "@/lib/db";
+import { findEquipmentDuplicates, type EquipmentLike } from "@/lib/equipment-dedupe";
+import { authorizationState, effectiveExpiry } from "@/lib/authorization-pdf";
+import { ensureCchenInstallations } from "@/lib/cchen-installations";
 
 // §54 — Gestión de Equipos y Mantenimiento
 // DS 3/1985 Art. 18 — equipos bajo norma técnica
@@ -76,6 +79,20 @@ async function ensureTable() {
   await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorization_expiry DATE`;
   await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorizing_entity TEXT`;
   await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS authorization_holder TEXT`;
+  // Autoridad reguladora y datos leídos de la resolución (SEREMI) o ligados a la
+  // instalación autorizada por la CCHEN (MN / RT). Migración aditiva.
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS regulator VARCHAR(10)`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS cchen_installation_id INT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS equipment_type_label TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS installed_address TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS holder_rut VARCHAR(20)`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS legal_representative TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS holder_address TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS holder_comuna TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS request_number TEXT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS validity_years INT`;
+  await sql`ALTER TABLE equipment ADD COLUMN IF NOT EXISTS auto_renewal BOOLEAN`;
+  await ensureCchenInstallations();
 
   const count = await sql`SELECT COUNT(*) FROM equipment`;
   if (SEED_DEMO && parseInt(count[0]?.count ?? "0") === 0) {
@@ -89,6 +106,31 @@ async function ensureTable() {
         ('EQ-RP-002', 'Monitor de área (Geiger-Müller)', 'survey_meter', 'FH 40 GL', 'Thermo Scientific', 'SN-TS-RP-2022-003', '2022-02-14', '2022-02-28', 'Sala de espera terapia I-131', 'Encargado Protección Radiológica', 12, '2025-02-28', '2026-02-28', 12, '2025-02-28', '2026-02-28', 6, '2025-08-15', '2026-02-15', 'maintenance', 'DS 3/1985 Art. 50; IEC 60846-1')
     `;
   }
+}
+
+/** Busca equipos activos que choquen con el candidato (código, N° de serie o N° de resolución). */
+async function duplicatesOf(c: EquipmentLike) {
+  const list = await sql`
+    SELECT id, equipment_code, name, brand, model, serial_number, authorization_number, clinical_service
+    FROM equipment WHERE active = TRUE
+  `;
+  const dups = findEquipmentDuplicates(c, list as unknown as (EquipmentLike & { id: number })[]);
+  // El código interno es único también entre equipos dados de baja.
+  if (c.equipment_code && !dups.some((d) => d.field === "equipment_code")) {
+    const [old] = await sql`SELECT id, equipment_code, name FROM equipment WHERE active = FALSE AND upper(equipment_code) = upper(${String(c.equipment_code).trim()}) AND id <> ${Number(c.id ?? 0)}`;
+    if (old) dups.push({ field: "equipment_code", existing: old as EquipmentLike & { id: number }, message: `El código ${c.equipment_code} pertenece a un equipo dado de baja (${old.name}). Use otro código.` });
+  }
+  return dups;
+}
+
+function duplicateResponse(dups: Awaited<ReturnType<typeof duplicatesOf>>) {
+  return NextResponse.json(
+    {
+      error: `Este equipo ya está registrado. ${dups.map((d) => d.message).join(" ")}`,
+      duplicates: dups.map((d) => ({ field: d.field, message: d.message, id: d.existing.id, equipment_code: d.existing.equipment_code, name: d.existing.name })),
+    },
+    { status: 409 },
+  );
 }
 
 export async function GET(req: NextRequest) {
@@ -111,6 +153,9 @@ export async function GET(req: NextRequest) {
     const params: unknown[] = [];
     if (category) { params.push(category); where.push(`category = $${params.length}`); }
     if (status)   { params.push(status);   where.push(`status = $${params.length}`); }
+    const regulator = searchParams.get("regulator");
+    if (regulator === "cchen") where.push(`regulator = 'cchen'`);
+    else if (regulator === "seremi") where.push(`COALESCE(regulator, 'seremi') <> 'cchen'`);
     if (service === "__none__") where.push(`COALESCE(clinical_service, '') = ''`);
     else if (service) { params.push(service); where.push(`clinical_service = $${params.length}`); }
     const equipment = await sql.unsafe(
@@ -118,7 +163,7 @@ export async function GET(req: NextRequest) {
       params,
     );
 
-    const [stats] = await sql`
+    const [base] = await sql`
       SELECT
         COUNT(*) FILTER (WHERE active)                                                   AS total,
         COUNT(*) FILTER (WHERE active AND status='operational')                           AS operational,
@@ -126,13 +171,34 @@ export async function GET(req: NextRequest) {
         COUNT(*) FILTER (WHERE active AND status='out_of_service')                        AS out_of_service,
         COUNT(*) FILTER (WHERE active AND next_maintenance <= CURRENT_DATE + INTERVAL '30 days' AND status='operational') AS maintenance_due,
         COUNT(*) FILTER (WHERE active AND next_calibration <= CURRENT_DATE + INTERVAL '30 days' AND status='operational') AS calibration_due,
-        COUNT(*) FILTER (WHERE active AND next_qa <= CURRENT_DATE AND status='operational') AS qa_overdue,
-        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND authorization_expiry < CURRENT_DATE) AS auth_expired,
-        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND authorization_expiry >= CURRENT_DATE AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days') AS auth_expiring,
-        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND authorization_expiry > CURRENT_DATE + INTERVAL '90 days') AS auth_valid,
-        COUNT(*) FILTER (WHERE active AND status <> 'retired' AND COALESCE(authorization_number,'') = '' AND authorization_expiry IS NULL) AS auth_missing
+        COUNT(*) FILTER (WHERE active AND next_qa <= CURRENT_DATE AND status='operational') AS qa_overdue
       FROM equipment
     `;
+    // Vigencia de la autorización: los equipos SEREMI con prórroga automática se
+    // renuevan por períodos iguales; los equipos CCHEN dependen de su instalación.
+    const authRows = await sql`
+      SELECT e.authorization_number, e.authorization_expiry::text AS authorization_expiry, e.validity_years, e.auto_renewal,
+             e.regulator, i.authorization_number AS inst_number, i.expiry_date::text AS inst_expiry
+      FROM equipment e
+      LEFT JOIN cchen_installations i ON i.id = e.cchen_installation_id AND i.active
+      WHERE e.active AND COALESCE(e.status, '') <> 'retired'
+    `.catch(() => sql`
+      SELECT authorization_number, authorization_expiry::text AS authorization_expiry, validity_years, auto_renewal, regulator,
+             NULL AS inst_number, NULL AS inst_expiry
+      FROM equipment WHERE active AND COALESCE(status, '') <> 'retired'
+    `);
+    const auth = { auth_expired: 0, auth_expiring: 0, auth_valid: 0, auth_missing: 0 };
+    for (const r of authRows as Record<string, unknown>[]) {
+      const cchen = r.regulator === "cchen";
+      const num = (cchen ? r.inst_number : r.authorization_number) as string | null;
+      const exp = cchen ? (r.inst_expiry as string | null) : effectiveExpiry(r.authorization_expiry as string | null, r.validity_years as number | null, r.auto_renewal as boolean | null);
+      const st = authorizationState(num, exp).state;
+      if (st === "vencida") auth.auth_expired++;
+      else if (st === "por_vencer") auth.auth_expiring++;
+      else if (st === "vigente") auth.auth_valid++;
+      else auth.auth_missing++;
+    }
+    const stats = { ...base, ...Object.fromEntries(Object.entries(auth).map(([k, v]) => [k, String(v)])) };
 
     return NextResponse.json({ equipment, stats });
   } catch (e: unknown) {
@@ -166,13 +232,17 @@ export async function POST(req: NextRequest) {
 
     const { equipment_code, name, category = "gamma_camera", model, brand, serial_number, acquisition_date, installation_date, location, responsible, maintenance_freq_months = 6, last_maintenance, next_maintenance, calibration_freq_months = 12, last_calibration, next_calibration, qa_freq_months = 3, last_qa, next_qa, warranty_expiry, status = "operational", references_norm, notes } = body;
     if (!equipment_code || !name) return NextResponse.json({ error: "Código y nombre requeridos" }, { status: 400 });
+    const dups = await duplicatesOf({ equipment_code, name, brand, model, serial_number, authorization_number: body.regulator === "cchen" ? null : body.authorization_number });
+    if (dups.length) return duplicateResponse(dups);
     const v = (x: unknown) => (x === "" || x === undefined ? null : x);
     const num = (x: unknown) => (x === "" || x === null || x === undefined || Number.isNaN(Number(x)) ? null : Number(x));
     const [row] = await sql`
       INSERT INTO equipment (equipment_code, name, category, model, brand, serial_number, acquisition_date, installation_date, location, responsible, maintenance_freq_months, last_maintenance, next_maintenance, calibration_freq_months, last_calibration, next_calibration, qa_freq_months, last_qa, next_qa, warranty_expiry, status, references_norm, notes,
-        clinical_service, tube_serial, manufacture_year, kvp_max, ma_max, installation_category, authorization_number, authorization_date, authorization_expiry, authorizing_entity, authorization_holder)
+        clinical_service, tube_serial, manufacture_year, kvp_max, ma_max, installation_category, authorization_number, authorization_date, authorization_expiry, authorizing_entity, authorization_holder,
+        regulator, cchen_installation_id, equipment_type_label, installed_address, holder_rut, legal_representative, holder_address, holder_comuna, request_number, validity_years, auto_renewal)
       VALUES (${equipment_code}, ${name}, ${category}, ${v(model)}, ${v(brand)}, ${v(serial_number)}, ${v(acquisition_date)}, ${v(installation_date)}, ${v(location)}, ${v(responsible)}, ${maintenance_freq_months}, ${v(last_maintenance)}, ${v(next_maintenance)}, ${calibration_freq_months}, ${v(last_calibration)}, ${v(next_calibration)}, ${qa_freq_months}, ${v(last_qa)}, ${v(next_qa)}, ${v(warranty_expiry)}, ${status}, ${v(references_norm)}, ${v(notes)},
-        ${v(body.clinical_service)}, ${v(body.tube_serial)}, ${num(body.manufacture_year)}, ${num(body.kvp_max)}, ${num(body.ma_max)}, ${v(body.installation_category)}, ${v(body.authorization_number)}, ${v(body.authorization_date)}, ${v(body.authorization_expiry)}, ${v(body.authorizing_entity)}, ${v(body.authorization_holder)})
+        ${v(body.clinical_service)}, ${v(body.tube_serial)}, ${num(body.manufacture_year)}, ${num(body.kvp_max)}, ${num(body.ma_max)}, ${v(body.installation_category)}, ${v(body.authorization_number)}, ${v(body.authorization_date)}, ${v(body.authorization_expiry)}, ${v(body.authorizing_entity)}, ${v(body.authorization_holder)},
+        ${body.regulator === "cchen" ? "cchen" : "seremi"}, ${num(body.cchen_installation_id)}, ${v(body.equipment_type_label)}, ${v(body.installed_address)}, ${v(body.holder_rut)}, ${v(body.legal_representative)}, ${v(body.holder_address)}, ${v(body.holder_comuna)}, ${v(body.request_number)}, ${num(body.validity_years)}, ${typeof body.auto_renewal === "boolean" ? body.auto_renewal : null})
       RETURNING *
     `;
     return NextResponse.json(row, { status: 201 });
@@ -188,12 +258,22 @@ export async function PATCH(req: NextRequest) {
     const { id, ...fields } = body;
     if (!id) return NextResponse.json({ error: "id requerido" }, { status: 400 });
     const allowed = ["name","category","model","brand","serial_number","acquisition_date","installation_date","location","responsible","maintenance_freq_months","last_maintenance","next_maintenance","calibration_freq_months","last_calibration","next_calibration","qa_freq_months","last_qa","next_qa","warranty_expiry","status","observations","references_norm","notes",
-      "clinical_service","tube_serial","manufacture_year","kvp_max","ma_max","installation_category","authorization_number","authorization_date","authorization_expiry","authorizing_entity","authorization_holder"];
+      "clinical_service","tube_serial","manufacture_year","kvp_max","ma_max","installation_category","authorization_number","authorization_date","authorization_expiry","authorizing_entity","authorization_holder",
+      "regulator","cchen_installation_id","equipment_type_label","installed_address","holder_rut","legal_representative","holder_address","holder_comuna","request_number","validity_years","auto_renewal"];
     // Campos vacíos de fecha o número se guardan como NULL.
     const entries = Object.entries(fields)
       .filter(([k]) => allowed.includes(k))
       .map(([k, val]) => [k, val === "" ? null : val] as [string, unknown]);
     if (!entries.length) return NextResponse.json({ error: "Sin campos" }, { status: 400 });
+    if (["serial_number", "authorization_number", "brand"].some((k) => k in fields)) {
+      const [cur] = await sql`SELECT * FROM equipment WHERE id = ${id}`;
+      if (cur) {
+        const merged = { ...cur, ...fields, id };
+        const dups = (await duplicatesOf({ ...merged, equipment_code: null, authorization_number: merged.regulator === "cchen" ? null : merged.authorization_number }))
+          .filter((d) => d.field !== "equipment_code");
+        if (dups.length) return duplicateResponse(dups);
+      }
+    }
     const setClauses = entries.map(([k], i) => `${k} = $${i + 2}`).join(", ");
     const values = [id, ...entries.map(([, v]) => v)];
     const rows = await sql.unsafe(`UPDATE equipment SET ${setClauses}, updated_at=now() WHERE id=$1 AND active=TRUE RETURNING *`, values);
