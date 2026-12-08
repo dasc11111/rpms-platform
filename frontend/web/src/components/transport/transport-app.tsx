@@ -338,7 +338,7 @@ export function TransportApp({
         s.alerts.map((a) => ALERT_LABELS[a] || a).join(", "),
       ];
     });
-    doc.autoTable({ head, body, startY: 45, styles: { fontSize: 7 }, headStyles: { fillColor: [12, 110, 128] } });
+    doc.autoTable({ head, body, startY: 45, styles: { fontSize: 7 }, headStyles: { fillColor: [0, 116, 129] } });
     doc.save("transporte-material-radiactivo-" + new Date().toISOString().slice(0, 10) + ".pdf");
   }
 

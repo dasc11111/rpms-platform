@@ -26,8 +26,8 @@ export const dynamic = "force-dynamic";
 
 // ─── Colores ─────────────────────────────────────────────────────────────────
 const C = {
-  headerBg: [12, 110, 128] as [number, number, number],
-  sectionBg: [12, 110, 128] as [number, number, number],
+  headerBg: [0, 116, 129] as [number, number, number],
+  sectionBg: [0, 116, 129] as [number, number, number],
   white: [255, 255, 255] as [number, number, number],
   grayLight: [245, 247, 250] as [number, number, number],
   grayMid: [200, 210, 220] as [number, number, number],

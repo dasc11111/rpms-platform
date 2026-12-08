@@ -3,45 +3,45 @@
 @tailwind utilities;
 
 /*
- * Paleta "Clínico claro" (aprobada dic. 2026): fondo casi blanco, tarjetas
- * blancas, texto azul pizarra y acento turquesa clínico. Los valores son HSL
+ * Paleta "Clínico intenso" (aprobada dic. 2026): fondo gris frío, tarjetas
+ * blancas, menú lateral verde petróleo y acento turquesa clínico profundo. Los valores son HSL
  * sin envolver para poder usar opacidades de Tailwind (bg-accent/20).
  */
 @layer base {
   :root {
     color-scheme: light;
-    --background: 210 33% 98%;
-    --foreground: 222 47% 12%;
+    --background: 206 24% 94%;
+    --foreground: 200 55% 9%;
     --surface: 0 0% 100%;
-    --surface-elevated: 210 40% 99%;
+    --surface-elevated: 210 33% 98%;
     --surface-overlay: 0 0% 100%;
-    --border: 214 28% 88%;
-    --input: 214 28% 82%;
-    --ring: 189 85% 32%;
-    --muted: 210 36% 95%;
-    --muted-foreground: 215 19% 38%;
-    --accent: 189 85% 32%;
+    --border: 205 20% 81%;
+    --input: 208 17% 73%;
+    --ring: 186 100% 25%;
+    --muted: 207 24% 91%;
+    --muted-foreground: 206 22% 31%;
+    --accent: 186 100% 25%;
     --accent-foreground: 0 0% 100%;
-    --accent-subtle: 187 64% 93%;
-    --primary: 189 85% 32%;
+    --accent-subtle: 186 52% 89%;
+    --primary: 186 100% 25%;
     --primary-foreground: 0 0% 100%;
-    --success: 158 72% 30%;
+    --success: 153 78% 27%;
     --success-foreground: 0 0% 100%;
-    --success-subtle: 152 60% 93%;
-    --warning: 32 92% 40%;
+    --success-subtle: 149 49% 91%;
+    --warning: 26 90% 37%;
     --warning-foreground: 0 0% 100%;
-    --warning-subtle: 40 90% 93%;
-    --danger: 0 72% 48%;
+    --warning-subtle: 38 90% 92%;
+    --danger: 350 85% 42%;
     --danger-foreground: 0 0% 100%;
-    --danger-subtle: 0 85% 95%;
-    --info: 214 80% 46%;
+    --danger-subtle: 353 86% 94%;
+    --info: 224 76% 48%;
     --info-foreground: 0 0% 100%;
-    --info-subtle: 214 90% 95%;
-    --sidebar: 0 0% 100%;
-    --sidebar-foreground: 222 47% 12%;
-    --sidebar-muted: 215 19% 38%;
-    --sidebar-active: 187 64% 93%;
-    --sidebar-active-foreground: 189 85% 26%;
+    --info-subtle: 224 87% 94%;
+    --sidebar: 192 65% 12%;
+    --sidebar-foreground: 185 45% 94%;
+    --sidebar-muted: 189 26% 71%;
+    --sidebar-active: 186 100% 25%;
+    --sidebar-active-foreground: 0 0% 100%;
   }
   * { @apply border-border; }
   body { @apply bg-background text-foreground antialiased; }

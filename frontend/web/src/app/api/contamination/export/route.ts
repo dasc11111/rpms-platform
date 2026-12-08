@@ -170,7 +170,7 @@ if (format === "pdf") {
     body,
     startY: 45,
     styles: { fontSize: 6 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   const arrayBuffer = doc.output("arraybuffer");
   return new NextResponse(Buffer.from(arrayBuffer), {

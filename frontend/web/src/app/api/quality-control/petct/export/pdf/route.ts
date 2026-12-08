@@ -274,7 +274,7 @@ export async function GET(request: NextRequest) {
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     function sectionHeader(y: number, text: string): number {
-      doc.setFillColor(12, 110, 128);
+      doc.setFillColor(0, 116, 129);
       doc.rect(14, y, pageW - 28, 6, "F");
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(8);
@@ -285,7 +285,7 @@ export async function GET(request: NextRequest) {
     }
 
     function drawPageHeader() {
-      doc.setFillColor(12, 110, 128);
+      doc.setFillColor(0, 116, 129);
       doc.rect(0, 0, pageW, 28, "F");
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(12);
@@ -374,7 +374,7 @@ export async function GET(request: NextRequest) {
           COMPLIANCE_STATUS_LABELS[String(r.status)] ?? r.status,
         ]),
         theme: "striped",
-        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [0, 116, 129], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 20 },
@@ -428,7 +428,7 @@ export async function GET(request: NextRequest) {
           fmtStr(t.physicist_reviewed_by),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [0, 116, 129], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 24 },
@@ -486,7 +486,7 @@ export async function GET(request: NextRequest) {
           fmtStr(t.physicist_reviewed_by),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [0, 116, 129], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 22 },
@@ -544,7 +544,7 @@ export async function GET(request: NextRequest) {
           fmtStr(t.physicist_reviewed_by),
         ]),
         theme: "striped",
-        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [0, 116, 129], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 24 },
@@ -603,7 +603,7 @@ export async function GET(request: NextRequest) {
           a.test_code ?? "—",
         ]),
         theme: "striped",
-        headStyles: { fillColor: [12, 110, 128], fontSize: 7.5, textColor: 255 },
+        headStyles: { fillColor: [0, 116, 129], fontSize: 7.5, textColor: 255 },
         bodyStyles: { fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 22 },

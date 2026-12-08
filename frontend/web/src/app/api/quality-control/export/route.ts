@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
       body: summaryBody,
       startY: 55,
       styles: { fontSize: 6.5 },
-      headStyles: { fillColor: [12, 110, 128] },
+      headStyles: { fillColor: [0, 116, 129] },
       columnStyles: { 5: { cellWidth: 260 } },
     });
 
@@ -158,7 +158,7 @@ export async function GET(req: NextRequest) {
       body,
       startY: afterSummaryY + 8,
       styles: { fontSize: 6 },
-      headStyles: { fillColor: [12, 110, 128] },
+      headStyles: { fillColor: [0, 116, 129] },
     });
 
     const arrayBuffer = doc.output("arraybuffer");

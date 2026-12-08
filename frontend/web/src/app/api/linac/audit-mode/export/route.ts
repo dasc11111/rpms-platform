@@ -299,7 +299,7 @@ title("1. RESUMEN DE CUMPLIMIENTO (criterios tecnicos)");
     body: Object.entries(data.cumplimiento).map(([k, v]) => [k, String(v)]),
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -314,7 +314,7 @@ title("2. DESVIACIONES (alertas cientificas)");
       ]),
     startY: y,
     styles: { fontSize: 7 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -324,7 +324,7 @@ title("3. CONTROL DE CALIDAD (QC)");
     body: [[String(data.qc.resumen.total), String(data.qc.resumen.ultimos90dias)]],
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
   doc.autoTable({
@@ -332,7 +332,7 @@ title("3. CONTROL DE CALIDAD (QC)");
     body: data.qc.porEstado.map((r: Record<string, unknown>) => [r.status, String(r.n)]),
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -342,7 +342,7 @@ title("4. PROTECCION RADIOLOGICA (incluye calibraciones y dosimetria ocupacional
     body: data.proteccionRadiologica.map((r: Record<string, unknown>) => [r.category, r.semaphore ?? "-", String(r.n)]),
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -352,7 +352,7 @@ title("5. MANTENIMIENTO");
     body: data.mantenimiento.map((r: Record<string, unknown>) => [r.maintenance_type, r.status, String(r.n)]),
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -362,7 +362,7 @@ title("6. DOCUMENTOS (Medicina Nuclear, por estado de vigencia)");
     body: Object.entries(data.documentos).map(([k, v]) => [k, String(v)]),
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -375,7 +375,7 @@ title("7. REGISTROS / HISTORIAL DE CAMBIOS DE CRITERIOS");
       ]),
     startY: y,
     styles: { fontSize: 7 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -385,7 +385,7 @@ title("8. REFERENCIAS (fuentes de criterios activos)");
     body: data.referencias.map((r: Record<string, unknown>) => [r.source_name ?? "-", r.source_level ?? "-", r.document_version ?? "-"]),
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
   afterTable();
 
@@ -395,7 +395,7 @@ title("9. INCIDENTES Y AUTORIZACIONES");
     body: [].concat(data.incidentes.porEstado.map((r: Record<string, unknown>) => ["Incidente: " + r.status, String(r.n)])).concat(data.autorizaciones.map((r: Record<string, unknown>) => ["Autorizacion: " + (r.doc_type || "-"), (r.expiry_date ? "Vence " + String(r.expiry_date).slice(0,10) : "-")])),
     startY: y,
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [12, 110, 128] },
+    headStyles: { fillColor: [0, 116, 129] },
   });
 
 const arrayBuffer = doc.output("arraybuffer");

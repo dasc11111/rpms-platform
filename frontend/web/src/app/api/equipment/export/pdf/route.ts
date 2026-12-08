@@ -93,7 +93,7 @@ export async function GET() {
     const pageW = 297;
 
     // ── Header ───────────────────────────────────────────────────────────────
-    doc.setFillColor(12, 110, 128);
+    doc.setFillColor(0, 116, 129);
     doc.rect(0, 0, pageW, 30, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -110,7 +110,7 @@ export async function GET() {
     // ── KPI boxes ────────────────────────────────────────────────────────────
     const summaryY = 34;
     const boxes = [
-      { label: "Total equipos", value: String(total), color: [12, 110, 128] as [number, number, number] },
+      { label: "Total equipos", value: String(total), color: [0, 116, 129] as [number, number, number] },
       { label: "Activos", value: String(activos), color: [22, 163, 74] as [number, number, number] },
       { label: "Autorización vencida", value: String(authVencida), color: authVencida > 0 ? [220, 38, 38] as [number, number, number] : [100, 100, 100] as [number, number, number] },
       { label: "Próx. vencer (≤90d)", value: String(authProx), color: authProx > 0 ? [202, 138, 4] as [number, number, number] : [100, 100, 100] as [number, number, number] },
@@ -171,7 +171,7 @@ export async function GET() {
       head: [["Inv.", "Nombre", "Tipo", "Marca/Modelo", "N° Serie", "Ubicación", "Estado", "Clase", "N° Autorizac.", "Emisión", "Venc.", "Est. Autorizac.", "Último Mant.", "Próx. Mant."]],
       body: tableRows.length > 0 ? tableRows : [["Sin equipos registrados", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—"]],
       theme: "grid",
-      headStyles: { fillColor: [12, 110, 128], textColor: 255, fontSize: 6.5, fontStyle: "bold" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 6.5, fontStyle: "bold" },
       bodyStyles: { fontSize: 6, cellPadding: 1.6 },
       columnStyles: {
         0: { cellWidth: 16 },

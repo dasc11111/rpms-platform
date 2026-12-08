@@ -26,8 +26,8 @@ const PW = 297, PH = 210;   // A4 landscape mm
 const ML = 14, MR = 14;
 const CW = PW - ML - MR;    // 269 mm
 
-const HDR_DARK:  [number, number, number] = [12, 110, 128];
-const HDR_MED:   [number, number, number] = [12, 110, 128];
+const HDR_DARK:  [number, number, number] = [0, 116, 129];
+const HDR_MED:   [number, number, number] = [0, 116, 129];
 const HDR_LIGHT: [number, number, number] = [220, 235, 250];
 
 const GREEN:  [number, number, number] = [209, 250, 229];
@@ -381,7 +381,7 @@ export async function GET(): Promise<NextResponse> {
             data.cell.styles.textColor = GTEXT;
           } else if (rec.state === "transferido") {
             data.cell.styles.fillColor = [219, 234, 254];
-            data.cell.styles.textColor = [12, 110, 128];
+            data.cell.styles.textColor = [0, 116, 129];
           } else {
             data.cell.styles.fillColor = [243, 244, 246];
             data.cell.styles.textColor = [75, 85, 99];
@@ -449,7 +449,7 @@ export async function GET(): Promise<NextResponse> {
             data.cell.styles.textColor = GTEXT;
           } else if (rec.state === "en_almacenamiento" || rec.state === "en_decaimiento") {
             data.cell.styles.fillColor = [219, 234, 254];
-            data.cell.styles.textColor = [12, 110, 128];
+            data.cell.styles.textColor = [0, 116, 129];
           } else if (rec.state === "transferido") {
             data.cell.styles.fillColor = [243, 244, 246];
             data.cell.styles.textColor = [75, 85, 99];

@@ -143,7 +143,7 @@ export async function GET(req: NextRequest) {
     const pageW = 297;
 
     // ── Header ─────────────────────────────────────────────────────────────────
-    doc.setFillColor(12, 110, 128);
+    doc.setFillColor(0, 116, 129);
     doc.rect(0, 0, pageW, 30, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -168,7 +168,7 @@ export async function GET(req: NextRequest) {
     // ── KPI boxes ───────────────────────────────────────────────────────────────
     const summaryY = 34;
     const boxes = [
-      { label: "Total embarques", value: String(total), color: [12, 110, 128] as [number, number, number] },
+      { label: "Total embarques", value: String(total), color: [0, 116, 129] as [number, number, number] },
       { label: "Generadores Mo-99/Tc-99m", value: String(moTc99Count), color: [22, 163, 74] as [number, number, number] },
       { label: "Embarques I-131", value: String(i131Count), color: [59, 130, 246] as [number, number, number] },
       {
@@ -241,7 +241,7 @@ export async function GET(req: NextRequest) {
         ? tableRows
         : [["Sin embarques registrados", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—"]],
       theme: "grid",
-      headStyles: { fillColor: [12, 110, 128], textColor: 255, fontSize: 7, fontStyle: "bold" },
+      headStyles: { fillColor: [0, 116, 129], textColor: 255, fontSize: 7, fontStyle: "bold" },
       bodyStyles: { fontSize: 6.5, cellPadding: 1.8 },
       columnStyles: {
         0: { cellWidth: 20, halign: "center" },
