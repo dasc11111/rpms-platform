@@ -34,8 +34,8 @@ export function DoseTrendChart({ data }: { data: DoseQuarterPoint[] }) {
               return `${l}${w ? ` · ${w} POE` : ""}`;
             }}
           />
-          <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          <Bar yAxisId="c" dataKey="collective" name="Dosis colectiva" fill="hsl(var(--accent-subtle))" stroke={ACCENT} strokeOpacity={0.35} radius={[3, 3, 0, 0]} />
+          <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: "hsl(var(--foreground))" }}>{v}</span>} />
+          <Bar yAxisId="c" dataKey="collective" name="Dosis colectiva" fill="hsl(var(--accent) / 0.18)" stroke={ACCENT} strokeOpacity={0.4} radius={[3, 3, 0, 0]} />
           <Line yAxisId="d" type="monotone" dataKey="max" name="Dosis máxima trimestral" stroke={WARN} strokeWidth={2} dot={{ r: 3 }} />
           <Line yAxisId="d" type="monotone" dataKey="mean" name="Dosis media trimestral" stroke={ACCENT} strokeWidth={2} dot={{ r: 3 }} />
           <ReferenceLine yAxisId="d" y={1.6} stroke={WARN} strokeDasharray="4 4"
