@@ -53,7 +53,7 @@ return (
   </p>
   </div>
   <a
-    href="/waste-management"
+    href="/residuos"
     className="flex shrink-0 items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
     >
   <Recycle className="h-3.5 w-3.5" /> Ir a Gestion de Residuos

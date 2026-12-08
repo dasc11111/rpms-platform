@@ -69,7 +69,7 @@ const NUCLEO_OPERACIONAL: ModuleCard[] = [
     status: "activo",
   },
   {
-    href: "/waste-expert",
+    href: "/residuos",
     label: "Gestion de Desechos Radiactivos (Sistema Experto)",
     description: "Evaluacion individual de residuos por ficha: decaimiento (Bateman), metrologia ISO 11929, contaminacion superficial, tasa de dosis y decision regulatoria trazable. Reemplaza al modulo anterior de gestion de residuos.",
     icon: Recycle,
@@ -77,7 +77,7 @@ const NUCLEO_OPERACIONAL: ModuleCard[] = [
     phase: "Fase D (nuevo)",
   },
   {
-    href: "/waste-management",
+    href: "/residuos",
     label: "Etiquetas de Residuos (modulo anterior)",
     description: "Modulo anterior de gestion de residuos. Se mantiene enlazado unicamente por su funcion de etiqueta imprimible, utilizada tambien por Liberacion de Sala, mientras se incorpora al Sistema Experto.",
     icon: Gauge,
@@ -491,7 +491,7 @@ export default async function NuclearMedicinePage() {
       label: "Residuos pendientes",
       value: residuosPendientes,
       status: residuosPendientes > 5 ? "warning" : residuosPendientes > 0 ? "neutral" : "ok",
-      href: "/waste-expert",
+      href: "/residuos",
       detail: residuosPendientes > 0 ? "Sin liberar / en almacenamiento" : "Sin residuos pendientes",
     },
     {

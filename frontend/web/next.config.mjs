@@ -25,6 +25,17 @@ const nextConfig = {
       "/api/documents/fulltext-search": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
     },
   },
+  // Los antiguos submódulos de residuos se reemplazaron por /residuos (dic. 2026).
+  // Las tablas y APIs anteriores se conservan; solo se redirigen las pantallas.
+  async redirects() {
+    return [
+      "/waste-management", "/waste-storage", "/waste-labels", "/waste-items", "/waste-records",
+      "/waste-expert", "/waste-release-criteria", "/waste-contamination-criteria", "/radioactive-waste", "/waste",
+    ].flatMap((source) => [
+      { source, destination: "/residuos", permanent: false },
+      { source: `${source}/:path*`, destination: "/residuos", permanent: false },
+    ]);
+  },
   async headers() {
     return [
       {
