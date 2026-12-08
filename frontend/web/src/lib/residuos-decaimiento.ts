@@ -288,3 +288,14 @@ export function filasDesdeEstadistica(matriz: unknown[][]): { filas: FilaImporta
   }
   return { filas, omitidas };
 }
+
+/** Contaminación estimada a una fecha: A(t) = A0 · e^(−λ·t). */
+export function bqEstimado(r: { bq_cm2: number | null; lambda_dia: number; fecha_dispensa: string }, fechaIso: string): number | null {
+  if (r.bq_cm2 == null || !Number.isFinite(r.bq_cm2)) return null;
+  const t = Math.max(0, diferenciaDias(r.fecha_dispensa, fechaIso));
+  return Math.max(0, r.bq_cm2) * Math.exp(-Number(r.lambda_dia) * t);
+}
+
+/** Pantallas del módulo (rutas /residuos/[vista]). */
+export const VISTAS_RESIDUOS = ["dashboard", "bodega", "registro", "formulas"] as const;
+export type VistaResiduos = (typeof VISTAS_RESIDUOS)[number];

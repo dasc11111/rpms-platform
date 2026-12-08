@@ -55,7 +55,7 @@ function ModuleCard({ id, kpi }: { id: string; kpi: ModuleKPI }) {
     incidents: "/incidents",
     compliance: "/compliance",
     instruments: "/instruments",
-    waste: "/waste-records",
+    waste: "/residuos/registro",
     equipment: "/equipment",
     quality_control: "/quality-control/petct/compliance",
     transport: "/transport",

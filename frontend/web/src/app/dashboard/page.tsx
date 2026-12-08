@@ -369,7 +369,7 @@ export default function DashboardPage() {
             ]} />
 
           {/* Residuos */}
-          <ModuleCard icon={Trash2} label="Residuos" href="/waste-management"
+          <ModuleCard icon={Trash2} label="Residuos" href="/residuos"
             hasIssue={d.waste.pending_auth > 0}
             kpis={[
               { label: "Total activos",     value: d.waste.total },
@@ -433,7 +433,7 @@ export default function DashboardPage() {
             { href: "/regulatory-reports", label: "Reportes CCHEN",       icon: Radio         },
             { href: "/training",           label: "Capacitación",         icon: GraduationCap },
             { href: "/workers",            label: "Trabajadores",         icon: Users         },
-            { href: "/waste-management",   label: "Residuos",             icon: Trash2        },
+            { href: "/residuos",   label: "Residuos",             icon: Trash2        },
           ].map(l => {
             const Icon = l.icon;
             return (

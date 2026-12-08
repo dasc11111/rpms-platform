@@ -137,7 +137,7 @@ export function NuclearMedicineAlertsApp() {
             severity: "media",
             modulo: "Gestion de Residuos",
             text: waste.proximosDecaimiento.length + " rotulo(s) de residuos proximos a completar el decaimiento (8 a 10 semividas).",
-            href: "/waste-management",
+            href: "/residuos",
           });
         }
         if ((waste.liberables?.length ?? 0) > 0) {
@@ -145,7 +145,7 @@ export function NuclearMedicineAlertsApp() {
             severity: "media",
             modulo: "Gestion de Residuos",
             text: waste.liberables.length + " rotulo(s) de residuos alcanzaron el criterio de decaimiento (10 o mas semividas) y estan pendientes de verificacion final.",
-            href: "/waste-management",
+            href: "/residuos",
           });
         }
         if (waste.totals.pendientes > 0) {
@@ -153,7 +153,7 @@ export function NuclearMedicineAlertsApp() {
             severity: "informativa",
             modulo: "Gestion de Residuos",
             text: waste.totals.pendientes + " rotulo(s) de residuos pendientes de verificacion.",
-            href: "/waste-management",
+            href: "/residuos",
           });
         }
       }

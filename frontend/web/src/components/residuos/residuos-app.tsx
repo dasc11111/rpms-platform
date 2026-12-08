@@ -5,21 +5,24 @@
  * (equivalente a la hoja "Estadistica"), parámetros y etiquetas.
  */
 import * as React from "react";
+import Link from "next/link";
 import { clsx } from "clsx";
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend, PieChart, Pie, Cell,
 } from "recharts";
 import {
   Plus, Printer, Upload, Download, Search, Pencil, Trash2, CheckCircle2, RotateCcw, Tag,
 } from "lucide-react";
 import {
   TIPOS, TIPOS_ACTIVOS, tipoInfo, NUCLIDOS, DETECTOR_DEFAULT, estadoResiduo, ESTADO_LABEL,
-  formatoFecha, formatoNumero, hoyIso, diferenciaDias, type EstadoResiduo,
+  formatoFecha, formatoNumero, hoyIso, diferenciaDias, bqEstimado, type EstadoResiduo, type VistaResiduos, type Radionuclido,
 } from "@/lib/residuos-decaimiento";
 import { ModalEtiquetas, Trebol, type RegistroResiduo, type Institucion } from "./etiqueta-residuo";
 import { FormularioIngreso, FormularioEliminacion, ImportarPlanilla, BotonPrimario, BotonSecundario } from "./residuos-formularios";
 
-type Vista = "panel" | "bodega" | "registro" | "parametros";
+const RUTA_VISTA: Record<VistaResiduos, string> = {
+  dashboard: "/residuos", bodega: "/residuos/bodega", registro: "/residuos/registro", formulas: "/residuos/formulas",
+};
 type Periodo = "12m" | "anio" | "todo";
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -72,8 +75,7 @@ function BarraDecaimiento({ r, hoy }: { r: RegistroResiduo; hoy: string }) {
   );
 }
 
-export function ResiduosApp() {
-  const [vista, setVista] = React.useState<Vista>("panel");
+export function ResiduosApp({ vista }: { vista: VistaResiduos }) {
   const [registros, setRegistros] = React.useState<RegistroResiduo[]>([]);
   const [inst, setInst] = React.useState<Institucion>({ name: "", opr_name: "" });
   const [siguiente, setSiguiente] = React.useState(1);
@@ -127,11 +129,11 @@ export function ResiduosApp() {
     reabrir,
   };
 
-  const tabs: { k: Vista; label: string; n?: number }[] = [
-    { k: "panel", label: "Panel" },
+  const tabs: { k: VistaResiduos; label: string; n?: number }[] = [
+    { k: "dashboard", label: "Dashboard" },
     { k: "bodega", label: "Bodega", n: registros.filter((r) => !r.eliminado).length },
     { k: "registro", label: "Registro", n: registros.length },
-    { k: "parametros", label: "Fórmulas y parámetros" },
+    { k: "formulas", label: "Fórmulas y parámetros" },
   ];
 
   return (
@@ -152,12 +154,12 @@ export function ResiduosApp() {
 
       <nav className="flex gap-1 overflow-x-auto border-b border-border" aria-label="Secciones">
         {tabs.map((t) => (
-          <button key={t.k} onClick={() => setVista(t.k)}
+          <Link key={t.k} href={RUTA_VISTA[t.k]} aria-current={vista === t.k ? "page" : undefined}
             className={clsx("-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors",
               vista === t.k ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
             {t.label}
             {t.n != null ? <span className={clsx("rounded-full px-1.5 text-xs tabular-nums", vista === t.k ? "bg-accent text-accent-foreground" : "bg-muted")}>{t.n}</span> : null}
-          </button>
+          </Link>
         ))}
       </nav>
 
@@ -166,7 +168,7 @@ export function ResiduosApp() {
 
       {cargando ? (
         <p className="py-16 text-center text-sm text-muted-foreground">Cargando registro…</p>
-      ) : registros.length === 0 && vista !== "parametros" ? (
+      ) : registros.length === 0 && vista !== "formulas" ? (
         <div className="rounded-lg border border-dashed border-border bg-surface px-6 py-16 text-center">
           <p className="text-lg font-semibold">Aún no hay residuos registrados</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Registra el primer ingreso a la bodega o importa el historial desde la planilla GESTION DE RESIDUOS.xlsm.</p>
@@ -175,8 +177,8 @@ export function ResiduosApp() {
             <BotonPrimario onClick={() => setNuevo(true)}><Plus className="h-4 w-4" />Nuevo ingreso</BotonPrimario>
           </div>
         </div>
-      ) : vista === "panel" ? (
-        <Panel registros={registros} hoy={hoy} acciones={acciones} irBodega={() => setVista("bodega")} />
+      ) : vista === "dashboard" ? (
+        <Panel registros={registros} hoy={hoy} acciones={acciones} />
       ) : vista === "bodega" ? (
         <Bodega registros={registros} hoy={hoy} acciones={acciones} imprimirVarias={setEtiquetas} />
       ) : vista === "registro" ? (
@@ -217,7 +219,7 @@ type Acciones = {
 
 /* ───────────────────────── Panel ───────────────────────── */
 
-function Panel({ registros, hoy, acciones, irBodega }: { registros: RegistroResiduo[]; hoy: string; acciones: Acciones; irBodega: () => void }) {
+function Panel({ registros, hoy, acciones }: { registros: RegistroResiduo[]; hoy: string; acciones: Acciones }) {
   const [periodo, setPeriodo] = React.useState<Periodo>("12m");
   const anio = hoy.slice(0, 4);
   const desde = periodo === "12m" ? `${Number(anio) - 1}${hoy.slice(4, 7)}-01` : periodo === "anio" ? `${anio}-01-01` : "0000-01-01";
@@ -272,6 +274,21 @@ function Panel({ registros, hoy, acciones, irBodega }: { registros: RegistroResi
     return row;
   });
 
+  const composicion = tiposUsados
+    .map((t) => ({ nombre: t.nombre, color: t.color, n: enBodega.filter((r) => r.tipo === t.id).length }))
+    .filter((c) => c.n > 0);
+  const decaimientoNuclido = (Object.keys(NUCLIDOS) as Radionuclido[]).map((nuclido) => {
+    const rs = enBodega.filter((r) => tipoInfo(r.tipo).nuclido === nuclido);
+    let inicial = 0, actual = 0, bajo = 0;
+    for (const r of rs) {
+      inicial += Math.max(0, r.bq_cm2 ?? 0);
+      const h = bqEstimado(r, hoy) ?? 0;
+      actual += h;
+      if (h <= r.limite_bq_cm2) bajo++;
+    }
+    return { nuclido, n: rs.length, inicial, hoy: actual, bajo };
+  });
+
   const periodoTxt = periodo === "12m" ? "últimos 12 meses" : periodo === "anio" ? `año ${anio}` : "todo el historial";
 
   return (
@@ -279,7 +296,7 @@ function Panel({ registros, hoy, acciones, irBodega }: { registros: RegistroResi
       {/* Indicadores */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Indicador titulo="En bodega por eliminar" valor={enBodega.length} detalle={`${enBodega.length - listos.length} en decaimiento`} acento="hsl(var(--info))" />
-        <Indicador titulo="Listos para eliminar" valor={listos.length} detalle={listos.length ? "Fecha de eliminación cumplida" : "Ninguno pendiente hoy"} acento="hsl(var(--warning))" destacado={listos.length > 0} onClick={listos.length ? irBodega : undefined} />
+        <Indicador titulo="Listos para eliminar" valor={listos.length} detalle={listos.length ? "Fecha de eliminación cumplida" : "Ninguno pendiente hoy"} acento="hsl(var(--warning))" destacado={listos.length > 0} href={listos.length ? "/residuos/bodega" : undefined} />
         <Indicador titulo={`Eliminados (${periodoTxt})`} valor={eliminadosPeriodo} detalle={`${registros.filter((r) => r.eliminado).length} en todo el historial`} acento="hsl(var(--success))" />
         <Indicador titulo="Próxima eliminación" valor={proximo ? formatoFecha(proximo.fecha_eliminacion) : "—"} detalle={proximo ? `N° ${proximo.n_etiqueta} · ${tipoInfo(proximo.tipo).nombre} · en ${diferenciaDias(hoy, proximo.fecha_eliminacion)} días` : "Sin residuos en decaimiento"} acento="hsl(var(--accent))" pequeno />
       </div>
@@ -313,7 +330,7 @@ function Panel({ registros, hoy, acciones, irBodega }: { registros: RegistroResi
           </p>
         </Seccion>
 
-        <Seccion titulo="Bodega de residuos" descripcion="Estado actual de lo almacenado por tipo" accion={<button onClick={irBodega} className="text-sm font-medium text-accent hover:underline">Ver bodega</button>}>
+        <Seccion titulo="Bodega de residuos" descripcion="Estado actual de lo almacenado por tipo" accion={<Link href="/residuos/bodega" className="text-sm font-medium text-accent hover:underline">Ver bodega</Link>}>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
@@ -342,6 +359,68 @@ function Panel({ registros, hoy, acciones, irBodega }: { registros: RegistroResi
               </tr>
             </tfoot>
           </table>
+        </Seccion>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
+        <Seccion titulo="Composición de la bodega" descripcion="Residuos almacenados hoy, por tipo">
+          {enBodega.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">La bodega está vacía.</p> : (
+            <div className="flex flex-col items-center gap-4 sm:flex-row">
+              <div className="relative h-48 w-48 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={composicion} dataKey="n" nameKey="nombre" innerRadius="62%" outerRadius="100%" paddingAngle={1.5} stroke="none" isAnimationActive={false}>
+                      {composicion.map((c) => <Cell key={c.nombre} fill={c.color} />)}
+                    </Pie>
+                    <Tooltip contentStyle={{ borderRadius: 6, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-3xl font-bold tabular-nums">{enBodega.length}</span>
+                  <span className="text-xs text-muted-foreground">en bodega</span>
+                </div>
+              </div>
+              <ul className="w-full space-y-1.5 text-sm">
+                {composicion.map((c) => (
+                  <li key={c.nombre} className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} />{c.nombre}</span>
+                    <span className="tabular-nums"><strong>{c.n}</strong> <span className="text-muted-foreground">({Math.round((c.n / enBodega.length) * 100)} %)</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Seccion>
+
+        <Seccion titulo="Decaimiento en bodega por radionúclido" descripcion="Contaminación medida al ingreso y estimada hoy con A = A₀·e^(−λt)">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="pb-2 font-medium">Radionúclido</th>
+                <th className="pb-2 text-right font-medium">Residuos</th>
+                <th className="pb-2 text-right font-medium">Al ingreso (Bq/cm²)</th>
+                <th className="pb-2 text-right font-medium">Hoy (Bq/cm²)</th>
+                <th className="pb-2 text-right font-medium">Bajo el límite hoy</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {decaimientoNuclido.map((d) => (
+                <tr key={d.nuclido}>
+                  <td className="py-2.5 font-medium">{d.nuclido} <span className="font-normal text-muted-foreground">· T½ {NUCLIDOS[d.nuclido].semividaTexto}</span></td>
+                  <td className="py-2.5 text-right tabular-nums">{d.n}</td>
+                  <td className="py-2.5 text-right tabular-nums">{formatoNumero(d.inicial, 1)}</td>
+                  <td className="py-2.5 text-right font-semibold tabular-nums">{formatoNumero(d.hoy, 2)}</td>
+                  <td className="py-2.5 text-right">
+                    <div className="ml-auto flex w-28 items-center gap-2">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-success" style={{ width: `${d.n ? (d.bajo / d.n) * 100 : 0}%` }} /></div>
+                      <span className="w-9 text-right tabular-nums">{d.bajo}/{d.n}</span>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-3 text-xs text-muted-foreground">La estimación orienta la planificación; la eliminación siempre requiere la medición final bajo el límite.</p>
         </Seccion>
       </div>
 
@@ -419,18 +498,19 @@ function Panel({ registros, hoy, acciones, irBodega }: { registros: RegistroResi
   );
 }
 
-function Indicador({ titulo, valor, detalle, acento, destacado, pequeno, onClick }: {
-  titulo: string; valor: React.ReactNode; detalle: string; acento: string; destacado?: boolean; pequeno?: boolean; onClick?: () => void;
+function Indicador({ titulo, valor, detalle, acento, destacado, pequeno, href }: {
+  titulo: string; valor: React.ReactNode; detalle: string; acento: string; destacado?: boolean; pequeno?: boolean; href?: string;
 }) {
-  const Comp = onClick ? "button" : "div";
-  return (
-    <Comp onClick={onClick} className={clsx("relative overflow-hidden rounded-lg border bg-surface px-5 py-4 text-left", destacado ? "border-warning" : "border-border", onClick && "hover:bg-surface-elevated")}>
+  const cls = clsx("relative block overflow-hidden rounded-lg border bg-surface px-5 py-4 text-left", destacado ? "border-warning" : "border-border", href && "hover:bg-surface-elevated");
+  const contenido = (
+    <>
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: acento }} />
       <p className="text-sm text-muted-foreground">{titulo}</p>
       <p className={clsx("mt-1 font-bold tabular-nums tracking-tight", pequeno ? "text-2xl" : "text-4xl")}>{valor}</p>
       <p className="mt-1 truncate text-xs text-muted-foreground">{detalle}</p>
-    </Comp>
+    </>
   );
+  return href ? <Link href={href} className={cls}>{contenido}</Link> : <div className={cls}>{contenido}</div>;
 }
 
 /* ───────────────────────── Bodega ───────────────────────── */
@@ -475,6 +555,9 @@ function Bodega({ registros, hoy, acciones, imprimirVarias }: { registros: Regis
                   <span>Dispensa {formatoFecha(r.fecha_dispensa)}</span>
                   <span>Eliminación {formatoFecha(r.fecha_eliminacion)}</span>
                 </div>
+                {r.bq_cm2 != null ? (
+                  <p className="mt-2 text-xs text-muted-foreground tabular-nums">Ingreso {formatoNumero(r.bq_cm2, 2)} Bq/cm² · hoy ≈ <strong className="text-foreground">{formatoNumero(bqEstimado(r, hoy), 2)}</strong> Bq/cm²</p>
+                ) : null}
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <span className="text-sm">{dias > 0 ? <>Faltan <strong className="tabular-nums">{dias}</strong> días</> : <strong className="text-warning">Fecha cumplida{dias < 0 ? ` hace ${-dias} d` : ""}</strong>}</span>
                   <div className="flex gap-1.5">

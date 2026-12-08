@@ -62,7 +62,7 @@ export const MODULE_LABELS: Record<string, string> = {
   "/room-clearance/stats": "Estadísticas Liberación de Sala",
 
   // ── Residuos Radiactivos ──────────────────────────────────
-  "/waste": "Residuos Radiactivos",
+  "/residuos": "Residuos Radiactivos",
   "/waste-management": "Gestión de Residuos",
   "/waste-expert": "Sistema Experto Residuos",
   "/waste-records": "Fichas de Residuos",
