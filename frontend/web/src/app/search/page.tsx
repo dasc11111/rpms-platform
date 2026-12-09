@@ -1,284 +1,222 @@
 "use client";
-
-
-import { Suspense, useEffect, useRef, useState, useCallback } from "react";
+/**
+ * Búsqueda global: resultados completos del motor de búsqueda del RPMS, con
+ * filtros por módulo y por tipo. Comparte el motor con el buscador principal
+ * (Ctrl K), los buscadores de cada módulo y los de cada pantalla.
+ */
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Loader2, Search, SearchX, Sparkles, X } from "lucide-react";
+import { MODULES } from "@/lib/modules";
 import {
-  Search,
-  Users,
-  Wrench,
-  AlertTriangle,
-  FileText,
-  Syringe,
-  ShieldCheck,
-  Radio,
-  ArrowRight,
-  Loader2,
-  SearchX,
-  Scale,
-} from "lucide-react";
+  Highlight, KIND_META, RECORD_META, recordMeta, getRecent, pushRecent, useGlobalSearch, type PageHit, type RecordHit,
+} from "@/components/search/search-shared";
 
-type ResultType = "worker" | "instrument" | "incident" | "document" | "i131" | "compliance" | "source" | "ordenamiento";
-
-interface SearchResult {
-  id: string;
-  type: ResultType;
-  title: string;
-  subtitle: string;
-  href: string;
-  meta?: string;
-}
-
-const TYPE_META: Record<
-  ResultType,
-  { label: string; icon: React.ComponentType<{ className?: string }>; color: string }
-> = {
-  worker: { label: "Trabajador", icon: Users, color: "bg-blue-100 text-blue-700" },
-  instrument: { label: "Instrumento", icon: Wrench, color: "bg-purple-100 text-purple-700" },
-  incident: { label: "Incidente", icon: AlertTriangle, color: "bg-red-100 text-red-700" },
-  document: { label: "Documento", icon: FileText, color: "bg-muted text-foreground/80" },
-  i131: { label: "I-131", icon: Syringe, color: "bg-green-100 text-green-700" },
-  compliance: { label: "Cumplimiento", icon: ShieldCheck, color: "bg-orange-100 text-orange-700" },
-  source: { label: "Fuente", icon: Radio, color: "bg-yellow-100 text-yellow-700" },
-  ordenamiento: { label: "Normativa", icon: Scale, color: "bg-primary/10 text-primary" },
-};
-
-const SUGGESTIONS = [
-  "dosimetría anual",
-  "calibración instrumento",
-  "incidente INES",
-  "DS 3/1985",
-  "plan emergencia",
-  "cumplimiento NS-06",
-];
-
-function ResultCard({ result }: { result: SearchResult }) {
-  const meta = TYPE_META[result.type] ?? TYPE_META.document;
-  const Icon = meta.icon;
-
-  return (
-    <Link
-      href={result.href}
-      className="group flex items-start gap-4 rounded-xl border border-border/50 bg-background p-4 shadow-sm hover:border-blue-200 hover:shadow-md transition"
-    >
-      <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${meta.color}`}>
-        <Icon className="h-4 w-4" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${meta.color}`}>
-            {meta.label}
-          </span>
-          {result.meta && (
-            <span className="text-xs text-muted-foreground">{result.meta}</span>
-          )}
-        </div>
-        <p className="mt-1 font-medium text-foreground group-hover:text-blue-700 transition">
-          {result.title}
-        </p>
-        {result.subtitle && (
-          <p className="text-xs text-muted-foreground mt-0.5 truncate">{result.subtitle}</p>
-        )}
-      </div>
-      <ArrowRight className="mt-2 h-4 w-4 shrink-0 text-gray-300 group-hover:text-blue-700 transition" />
-    </Link>
-  );
-}
+const EXAMPLES = ["dosimetría", "activímetro", "yodo", "residuos en bodega", "delantal plomado", "calibración"];
 
 function SearchContent() {
-  const searchParams = useSearchParams();
+  const sp = useSearchParams();
   const router = useRouter();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState(sp.get("q") ?? "");
+  const [moduleFilter, setModuleFilter] = useState<string | null>(sp.get("module"));
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
 
-  const initialQ = searchParams.get("q") ?? "";
-  const [query, setQuery] = useState(initialQ);
-  const [displayQuery, setDisplayQuery] = useState(initialQ);
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => setRecent(getRecent()), []);
 
-  const doSearch = useCallback(async (q: string) => {
-    if (!q || q.trim().length < 2) {
-      setResults([]);
-      setSearched(false);
-      return;
-    }
-    setLoading(true);
-    setSearched(true);
-    try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q.trim())}`);
-      const json = await res.json();
-      setResults(json.results ?? []);
-    } catch {
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Initial load from URL param
+  // Mantener la URL sincronizada (compartible) sin recargar.
   useEffect(() => {
-    if (initialQ && initialQ.length >= 2) {
-      doSearch(initialQ);
-    }
-    inputRef.current?.focus();
-  }, [initialQ, doSearch]);
+    const t = setTimeout(() => {
+      const p = new URLSearchParams();
+      if (query.trim()) p.set("q", query.trim());
+      if (moduleFilter) p.set("module", moduleFilter);
+      router.replace(p.toString() ? `/search?${p}` : "/search", { scroll: false });
+      if (query.trim().length >= 2) pushRecent(query);
+    }, 600);
+    return () => clearTimeout(t);
+  }, [query, moduleFilter, router]);
 
-  const handleChange = (val: string) => {
-    setDisplayQuery(val);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      setQuery(val);
-      doSearch(val);
-      // Update URL without reload
-      const url = val.trim() ? `/search?q=${encodeURIComponent(val.trim())}` : "/search";
-      router.replace(url, { scroll: false });
-    }, 350);
-  };
+  const { pages, records, loading, suggestion, active } = useGlobalSearch(query, { limit: 100, pageLimit: 20 });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    doSearch(displayQuery);
-  };
+  const moduleCounts = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const p of pages) c.set(p.moduleSlug, (c.get(p.moduleSlug) ?? 0) + 1);
+    for (const r of records) if (r.moduleSlug) c.set(r.moduleSlug, (c.get(r.moduleSlug) ?? 0) + 1);
+    return c;
+  }, [pages, records]);
 
-  // Group results by type
-  const groups = new Map<ResultType, SearchResult[]>();
-  for (const r of results) {
-    if (!groups.has(r.type)) groups.set(r.type, []);
-    groups.get(r.type)!.push(r);
-  }
+  const typeCounts = useMemo(() => {
+    const c = new Map<string, number>();
+    if (pages.length) c.set("__pages", pages.filter((p) => !moduleFilter || p.moduleSlug === moduleFilter).length);
+    for (const r of records) if (!moduleFilter || r.moduleSlug === moduleFilter) c.set(r.type, (c.get(r.type) ?? 0) + 1);
+    return c;
+  }, [pages, records, moduleFilter]);
 
-  const totalTypes = groups.size;
+  const shownPages: PageHit[] = pages.filter((p) => (!moduleFilter || p.moduleSlug === moduleFilter) && (!typeFilter || typeFilter === "__pages"));
+  const shownRecords: RecordHit[] = records.filter((r) => (!moduleFilter || r.moduleSlug === moduleFilter) && (!typeFilter || typeFilter === r.type));
+  const total = shownPages.length + shownRecords.length;
+
+  const chip = (on: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+      on ? "border-accent bg-accent text-accent-foreground" : "border-border bg-surface text-foreground hover:border-accent"
+    }`;
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-8">
-      {/* Header */}
+    <div className="mx-auto max-w-4xl space-y-5 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Search className="h-6 w-6 text-blue-500" />
-          Búsqueda Global
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Busca en trabajadores, instrumentos, incidentes, documentos, cumplimiento y más
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Búsqueda en todo el sistema</h1>
+        <p className="text-sm text-muted-foreground">
+          Encuentra módulos, pantallas y registros aunque escribas sin tildes, con errores o con otra palabra para lo mismo.
         </p>
       </div>
 
-      {/* Search box */}
-      <form onSubmit={handleSubmit} className="relative">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground pointer-events-none" />
+      <label className="relative block" data-rpms-linker="off">
+        <span className="sr-only">Buscar</span>
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-accent" />
+        {loading && <Loader2 className="absolute right-11 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
         <input
-          ref={inputRef}
-          type="text"
-          value={displayQuery}
-          onChange={(e) => handleChange(e.target.value)}
-          placeholder="Buscar trabajador, instrumento, incidente, documento…"
-          className="w-full rounded-2xl border border-border bg-background pl-11 pr-4 py-3.5 text-base shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition"
-          autoComplete="off"
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Nombre, RUN, código, equipo, documento, radionúclido…"
+          className="h-12 w-full rounded-lg border border-border bg-surface-elevated pl-12 pr-11 text-base shadow-sm outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-ring"
         />
-        {loading && (
-          <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-700 animate-spin" />
+        {query && (
+          <button type="button" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted" aria-label="Borrar">
+            <X className="h-4 w-4" />
+          </button>
         )}
-      </form>
+      </label>
 
-      {/* Suggestions (when empty) */}
-      {!searched && !loading && (
-        <div>
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Búsquedas frecuentes
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                onClick={() => {
-                  setDisplayQuery(s);
-                  handleChange(s);
-                }}
-                className="rounded-full border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition"
-              >
-                {s}
-              </button>
+      {!active && (
+        <div className="space-y-4">
+          {recent.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Recientes:</span>
+              {recent.map((r) => (
+                <button key={r} type="button" className={chip(false)} onClick={() => setQuery(r)}>{r}</button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground">Prueba con:</span>
+            {EXAMPLES.map((r) => (
+              <button key={r} type="button" className={chip(false)} onClick={() => setQuery(r)}>{r}</button>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Results */}
-      {searched && !loading && results.length === 0 && (
-        <div className="text-center py-12">
-          <SearchX className="mx-auto h-12 w-12 text-gray-300 mb-3" />
-          <p className="font-medium text-muted-foreground">Sin resultados para &ldquo;{query}&rdquo;</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Intenta con otro término o revisa la ortografía.
-          </p>
-        </div>
-      )}
-
-      {results.length > 0 && (
-        <>
-          <div className="text-sm text-muted-foreground">
-            {results.length} resultado{results.length !== 1 ? "s" : ""} en {totalTypes} módulo{totalTypes !== 1 ? "s" : ""}
-            {query && ` para "${query}"`}
-          </div>
-
-          <div className="space-y-6">
-            {Array.from(groups.entries()).map(([type, typeResults]) => {
-              const meta = TYPE_META[type] ?? TYPE_META.document;
-              const Icon = meta.icon;
+          <div className="grid gap-2 sm:grid-cols-2">
+            {MODULES.map((m) => {
+              const Icon = m.icon;
               return (
-                <section key={type}>
-                  <h2 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                    <Icon className="h-3.5 w-3.5" />
-                    {meta.label}s ({typeResults.length})
-                  </h2>
-                  <div className="space-y-2">
-                    {typeResults.map((r) => (
-                      <ResultCard key={r.id} result={r} />
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {/* Module links */}
-      {!searched && !loading && (
-        <div>
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Acceso directo a módulos
-          </p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {Object.entries(TYPE_META).map(([type, meta]) => {
-              const Icon = meta.icon;
-              const href =
-                type === "worker" ? "/workers"
-                : type === "instrument" ? "/instruments"
-                : type === "incident" ? "/incidents"
-                : type === "document" ? "/documents"
-                : type === "i131" ? "/i131"
-                : type === "compliance" ? "/compliance"
-                : type === "ordenamiento" ? "/ordenamiento"
-                : "/sources";
-              return (
-                <Link
-                  key={type}
-                  href={href}
-                  className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-background p-3 hover:border-blue-200 hover:shadow-sm transition"
-                >
-                  <span className={`flex h-7 w-7 items-center justify-center rounded-md ${meta.color}`}>
-                    <Icon className="h-3.5 w-3.5" />
+                <Link key={m.slug} href={`/modulos/${m.slug}`} className="flex items-start gap-3 rounded-lg border border-border bg-surface p-3 hover:border-accent">
+                  <Icon className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+                  <span>
+                    <span className="block text-sm font-medium text-foreground">{m.title}</span>
+                    <span className="line-clamp-2 text-xs text-muted-foreground">{m.description}</span>
                   </span>
-                  <span className="text-sm font-medium text-foreground/80">{meta.label}s</span>
                 </Link>
               );
             })}
           </div>
         </div>
+      )}
+
+      {active && (
+        <>
+          {suggestion && (
+            <button type="button" onClick={() => setQuery(suggestion)} className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Sparkles className="h-4 w-4 text-accent" />
+              ¿Quisiste decir <span className="font-semibold text-accent hover:underline">{suggestion}</span>?
+            </button>
+          )}
+
+          {moduleCounts.size > 0 && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por módulo">
+                <button type="button" className={chip(!moduleFilter)} onClick={() => { setModuleFilter(null); setTypeFilter(null); }}>
+                  Todos los módulos <span className="opacity-75">{pages.length + records.length}</span>
+                </button>
+                {MODULES.filter((m) => moduleCounts.has(m.slug)).map((m) => (
+                  <button key={m.slug} type="button" className={chip(moduleFilter === m.slug)} onClick={() => { setModuleFilter(m.slug); setTypeFilter(null); }}>
+                    {m.short} <span className="opacity-75">{moduleCounts.get(m.slug)}</span>
+                  </button>
+                ))}
+              </div>
+              {typeCounts.size > 1 && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por tipo">
+                  <button type="button" className={chip(!typeFilter)} onClick={() => setTypeFilter(null)}>Todo</button>
+                  {Array.from(typeCounts.entries()).filter(([, n]) => n > 0).map(([t, n]) => (
+                    <button key={t} type="button" className={chip(typeFilter === t)} onClick={() => setTypeFilter(t)}>
+                      {t === "__pages" ? "Pantallas y módulos" : RECORD_META[t]?.label ?? t} <span className="opacity-75">{n}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {!loading && total === 0 && (
+            <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border py-12 text-center">
+              <SearchX className="h-8 w-8 text-muted-foreground" />
+              <p className="text-sm text-foreground">Nada coincide con «{query}».</p>
+              <p className="text-xs text-muted-foreground">Prueba con menos palabras, un RUN sin puntos o el código del equipo.</p>
+            </div>
+          )}
+
+          {shownPages.length > 0 && (
+            <section className="space-y-1">
+              <h2 className="text-sm font-semibold text-foreground">Pantallas y módulos</h2>
+              <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+                {shownPages.map((p) => {
+                  const Icon = KIND_META[p.kind].icon;
+                  return (
+                    <li key={p.id}>
+                      <Link href={p.href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent-subtle">
+                        <Icon className="h-4 w-4 shrink-0 text-accent" />
+                        <span className="min-w-0 flex-1">
+                          <Highlight text={p.title} query={query} className="block truncate text-sm font-medium text-foreground" />
+                          <span className="block truncate text-xs text-muted-foreground">{p.kind === "module" ? p.hint : p.breadcrumb}</span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">{KIND_META[p.kind].label}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {shownRecords.length > 0 && (
+            <section className="space-y-1">
+              <h2 className="text-sm font-semibold text-foreground">Registros <span className="font-normal text-muted-foreground">({shownRecords.length})</span></h2>
+              <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+                {shownRecords.map((r) => {
+                  const meta = recordMeta(r.type);
+                  const Icon = meta.icon;
+                  return (
+                    <li key={r.id}>
+                      <Link href={r.href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent-subtle">
+                        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1">
+                          <Highlight text={r.title} query={query} className="block truncate text-sm font-medium text-foreground" />
+                          <span className="block truncate text-xs text-muted-foreground">
+                            <span className="font-medium text-foreground/70">{meta.label}</span>
+                            {r.subtitle ? ` · ${r.subtitle}` : ""}
+                          </span>
+                        </span>
+                        <span className="hidden shrink-0 text-right text-[11px] text-muted-foreground sm:block">
+                          {r.moduleTitle}
+                          {r.meta && <span className="block">{r.meta}</span>}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </>
       )}
     </div>
   );
@@ -286,14 +224,7 @@ function SearchContent() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={
-      <div className="p-6 max-w-3xl mx-auto">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          <span>Cargando búsqueda…</span>
-        </div>
-      </div>
-    }>
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Cargando búsqueda…</div>}>
       <SearchContent />
     </Suspense>
   );

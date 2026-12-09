@@ -4,6 +4,8 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { AuthProvider } from "@/components/auth/auth-provider";
+import { Suspense } from "react";
+import { SearchLinker } from "@/components/search/search-linker";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
@@ -20,6 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <div className="flex flex-1 flex-col">
                                 <Topbar />
                                 <main className="flex-1 overflow-y-auto">{children}</main>
+                                <Suspense fallback={null}><SearchLinker /></Suspense>
                       </div>
               </div>
             </AuthProvider>

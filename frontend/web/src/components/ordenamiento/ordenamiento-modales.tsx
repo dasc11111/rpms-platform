@@ -210,7 +210,7 @@ export function ModalEnviar({ doc, usuario, onClose }: { doc: Documento; usuario
           <label className="mb-1 block text-xs font-semibold text-muted-foreground">Trabajadores (con correo registrado)</label>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar por nombre, servicio o correo…" className={clsx(campo, "pl-9")} />
+            <input data-rpms-linker="off" value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar por nombre, servicio o correo…" className={clsx(campo, "pl-9")} />
           </div>
           <ul className="mt-1.5 max-h-44 overflow-auto rounded-md border border-border">
             {visibles.length === 0 ? <li className="px-3 py-2 text-xs text-muted-foreground">{lista.length ? "Sin coincidencias." : "No hay trabajadores con correo registrado."}</li> : null}
