@@ -11,7 +11,7 @@ import {
   ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine, Legend, Cell, ReferenceArea,
 } from "recharts";
 import {
-  Plus, Upload, FileDown, Pencil, Trash2, Gauge, CheckCircle2, AlertTriangle, Clock, FileSpreadsheet, Settings2, Save, X, Info,
+  Plus, Upload, Eye, Pencil, PenLine, Trash2, Gauge, CheckCircle2, AlertTriangle, Clock, FileSpreadsheet, Settings2, Save, X, Info,
 } from "lucide-react";
 import {
   calcularPrecision, calcularLinealidad, calcularFondo, calcularGeometria, vencimiento,
@@ -23,6 +23,12 @@ import {
 import type { Equipo, Control } from "@/lib/activimetro-tecdoc-db";
 import { Dialogo, Campo, inputCls, BotonPrimario, BotonSecundario } from "@/components/residuos/residuos-formularios";
 import { ImportarPlanillaActivimetro } from "./importar-planilla";
+import { VistaPreviaInforme } from "./vista-previa";
+import type { DatosInforme } from "@/lib/activimetro-informe";
+
+/** Abre la vista previa (imprimir / PDF) desde cualquier parte del módulo. */
+const PreviaCtx = React.createContext<(d: DatosInforme) => void>(() => {});
+const useVistaPrevia = () => React.useContext(PreviaCtx);
 
 const RUTA: Record<VistaActivimetro, string> = {
   panel: "/quality-control/activimetro",
@@ -106,6 +112,7 @@ export function ActivimetroApp({ vista }: { vista: VistaActivimetro }) {
   const [importar, setImportar] = React.useState(false);
   const [fichaAbierta, setFichaAbierta] = React.useState(false);
   const [editar, setEditar] = React.useState<Control | null>(null);
+  const [previa, setPrevia] = React.useState<DatosInforme | null>(null);
 
   const cargar = React.useCallback(async () => {
     setError(null);
@@ -158,6 +165,7 @@ export function ActivimetroApp({ vista }: { vista: VistaActivimetro }) {
   const comunes = { equipo, controles: delEquipo, hoy, onBaja: darDeBaja, onEditar, editar, onGuardar: guardar };
 
   return (
+    <PreviaCtx.Provider value={setPrevia}>
     <div className="mx-auto max-w-[1400px] space-y-5 p-4 md:p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
@@ -177,6 +185,8 @@ export function ActivimetroApp({ vista }: { vista: VistaActivimetro }) {
             </select>
           ) : null}
           <BotonSecundario onClick={() => setFichaAbierta(true)}><Settings2 className="h-4 w-4" />Ficha del equipo</BotonSecundario>
+          <Link href={vista === "panel" || vista === "historial" || vista === "formulas" ? RUTA.precision : RUTA[vista]}
+            className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3.5 py-2 text-sm font-medium hover:bg-muted"><PenLine className="h-4 w-4" />Ingreso manual</Link>
           <BotonPrimario onClick={() => setImportar(true)}><Upload className="h-4 w-4" />Importar planilla Excel</BotonPrimario>
         </div>
       </header>
@@ -228,7 +238,9 @@ export function ActivimetroApp({ vista }: { vista: VistaActivimetro }) {
       {importar ? (
         <ImportarPlanillaActivimetro onClose={() => setImportar(false)} onImportado={(m, id) => { setImportar(false); if (id) setEquipoId(id); setAviso(m); cargar(); }} />
       ) : null}
+      {previa ? <VistaPreviaInforme datos={previa} onClose={() => setPrevia(null)} /> : null}
     </div>
+    </PreviaCtx.Provider>
   );
 }
 
@@ -385,17 +397,24 @@ function GraficoFondo({ filas, base }: { filas: { fecha: string; lectura: number
 
 /* ───────────────────────── tabla común ───────────────────────── */
 
-async function pdf(c: Control, equipo: Equipo | null, todos: Control[]) {
-  const { descargarPdfControl } = await import("@/lib/activimetro-tecdoc-pdf");
-  let fondo: { lineaBase: number | null; variacion: number | null } | undefined;
-  if (c.tipo === "fondo") {
-    const r = calcularFondo(todos.filter((x) => x.tipo === "fondo").map((x) => ({ id: x.id, fecha: x.fecha, lectura: Number(x.entrada.lectura) })));
-    fondo = { lineaBase: r.lineaBase, variacion: r.filas.find((f) => f.id === c.id)?.variacion ?? null };
-  }
-  await descargarPdfControl({ tipo: c.tipo, fecha: c.fecha, responsable: c.responsable, observaciones: c.observaciones, estado: c.estado, entrada: c.entrada, equipo, fondo });
+function datosFondo(todos: Control[], equipo: Equipo | null): DatosInforme {
+  const lista = todos.filter((x) => x.tipo === "fondo");
+  const r = calcularFondo(lista.map((x) => ({ id: x.id, fecha: x.fecha, lectura: Number(x.entrada.lectura), unidad: String(x.entrada.unidad ?? ""), observacion: x.observaciones })));
+  const ultimo = r.filas[r.filas.length - 1];
+  return {
+    tipo: "fondo", fecha: ultimo?.fecha ?? hoyLocal(), responsable: lista.find((x) => x.responsable)?.responsable ?? equipo?.fisico_medico ?? null,
+    observaciones: null, estado: r.resultado, entrada: {}, equipo,
+    fondo: { lineaBase: r.lineaBase, maxVariacion: r.maxVariacion, filas: r.filas.map((f) => ({ fecha: f.fecha, lectura: f.lectura, unidad: f.unidad, variacion: f.variacion, estado: f.estado, observacion: f.observacion })) },
+  };
+}
+
+function datosControl(c: Control, equipo: Equipo | null, todos: Control[]): DatosInforme {
+  if (c.tipo === "fondo") return datosFondo(todos, equipo);
+  return { tipo: c.tipo, fecha: c.fecha, responsable: c.responsable, observaciones: c.observaciones, estado: c.estado, entrada: c.entrada, equipo };
 }
 
 function TablaControles({ controles, equipo, todos, onEditar, onBaja, mostrarTipo = true }: { controles: Control[]; equipo: Equipo | null; todos: Control[]; onEditar?: (c: Control) => void; onBaja?: (c: Control) => void; mostrarTipo?: boolean }) {
+  const abrir = useVistaPrevia();
   if (!controles.length) return <p className="py-8 text-center text-sm text-muted-foreground">Sin controles registrados.</p>;
   return (
     <div className="overflow-x-auto">
@@ -424,7 +443,7 @@ function TablaControles({ controles, equipo, todos, onEditar, onBaja, mostrarTip
                 {c.observaciones ?? ""}
               </td>
               <td className="whitespace-nowrap py-2 text-right">
-                <button onClick={() => pdf(c, equipo, todos)} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" title="Informe PDF" aria-label="Informe PDF"><FileDown className="h-4 w-4" /></button>
+                <button onClick={() => abrir(datosControl(c, equipo, todos))} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" title="Vista previa, imprimir o PDF" aria-label="Vista previa, imprimir o PDF"><Eye className="h-4 w-4" /></button>
                 {onEditar ? <button onClick={() => onEditar(c)} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" title="Corregir" aria-label="Corregir"><Pencil className="h-4 w-4" /></button> : null}
                 {onBaja ? <button onClick={() => onBaja(c)} className="rounded p-1.5 text-muted-foreground hover:bg-danger-subtle hover:text-danger" title="Dar de baja" aria-label="Dar de baja"><Trash2 className="h-4 w-4" /></button> : null}
               </td>
@@ -445,13 +464,15 @@ function useCabecera(editar: Control | null, tipo: TipoControl, equipo: Equipo |
   return { ed, fecha, setFecha, responsable, setResponsable, observaciones, setObservaciones };
 }
 
-function PieFormulario({ ed, guardando, error, onCancelar, onGuardar, resultado }: { ed: Control | null; guardando: boolean; error: string | null; onCancelar: () => void; onGuardar: () => void; resultado: Resultado }) {
+function PieFormulario({ ed, guardando, error, onCancelar, onGuardar, resultado, previa }: { ed: Control | null; guardando: boolean; error: string | null; onCancelar: () => void; onGuardar: () => void; resultado: Resultado; previa: () => DatosInforme }) {
+  const abrir = useVistaPrevia();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
       <div className="flex items-center gap-2 text-sm">Resultado: <ResultadoChip r={resultado} grande /></div>
       <div className="flex flex-wrap items-center gap-2">
         {error ? <span className="text-sm text-danger">{error}</span> : null}
         {ed ? <BotonSecundario onClick={onCancelar}><X className="h-4 w-4" />Cancelar corrección</BotonSecundario> : null}
+        <BotonSecundario onClick={() => abrir(previa())}><Eye className="h-4 w-4" />Vista previa / imprimir</BotonSecundario>
         <BotonPrimario onClick={onGuardar} disabled={guardando}><Save className="h-4 w-4" />{guardando ? "Guardando…" : ed ? "Guardar corrección" : "Guardar control"}</BotonPrimario>
       </div>
     </div>
@@ -522,7 +543,7 @@ function FormPrecision({ equipo, hoy, editar, onEditar, onGuardar, ultimo }: Com
   };
 
   return (
-    <Seccion titulo={cab.ed ? `Corregir control del ${fmtFecha(cab.ed.fecha)}` : "Nuevo control de precisión y exactitud"} descripcion="10 lecturas sucesivas de la fuente de referencia, misma geometría y radionúclido. Frecuencia trimestral.">
+    <Seccion titulo={cab.ed ? `Corregir control del ${fmtFecha(cab.ed.fecha)}` : "Nuevo control de precisión y exactitud"} descripcion="Ingreso manual: 10 lecturas sucesivas de la fuente de referencia, misma geometría y radionúclido. Los cálculos se actualizan mientras escribe. Frecuencia trimestral.">
       <div className="space-y-5">
         <Cabecera c={cab} />
         <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
@@ -607,7 +628,8 @@ function FormPrecision({ equipo, hoy, editar, onEditar, onGuardar, ultimo }: Com
             </div>
           </aside>
         </div>
-        <PieFormulario ed={cab.ed} guardando={g.guardando} error={g.error} onCancelar={() => onEditar(null)} onGuardar={guardar} resultado={r.resultado} />
+        <PieFormulario ed={cab.ed} guardando={g.guardando} error={g.error} onCancelar={() => onEditar(null)} onGuardar={guardar} resultado={r.resultado}
+          previa={() => ({ tipo: "precision", fecha: cab.fecha, responsable: cab.responsable || null, observaciones: cab.observaciones || null, estado: r.resultado, entrada: { ...e, fecha_medicion: cab.fecha } as unknown as Record<string, unknown>, equipo, borrador: true })} />
       </div>
     </Seccion>
   );
@@ -646,7 +668,7 @@ function FormLinealidad({ equipo, hoy, editar, onEditar, onGuardar }: Comunes) {
   };
 
   return (
-    <Seccion titulo={cab.ed ? `Corregir prueba del ${fmtFecha(cab.ed.fecha)}` : "Nueva prueba de linealidad"} descripcion="Decaimiento de una fuente de vida media corta de alta actividad (A0 ≥ dosis clínica máxima, ref. 100 mCi / 4 GBq), 8‑10 lecturas durante 48‑72 h.">
+    <Seccion titulo={cab.ed ? `Corregir prueba del ${fmtFecha(cab.ed.fecha)}` : "Nueva prueba de linealidad"} descripcion="Ingreso manual con cálculo automático. Decaimiento de una fuente de vida media corta de alta actividad (A0 ≥ dosis clínica máxima, ref. 100 mCi / 4 GBq), 8‑10 lecturas durante 48‑72 h.">
       <div className="space-y-5">
         <Cabecera c={cab} />
         <fieldset className="grid gap-4 rounded-md border border-border bg-surface-elevated p-4 sm:grid-cols-5">
@@ -716,7 +738,8 @@ function FormLinealidad({ equipo, hoy, editar, onEditar, onGuardar }: Comunes) {
             ) : null}
           </aside>
         </div>
-        <PieFormulario ed={cab.ed} guardando={g.guardando} error={g.error} onCancelar={() => onEditar(null)} onGuardar={guardar} resultado={r.resultado} />
+        <PieFormulario ed={cab.ed} guardando={g.guardando} error={g.error} onCancelar={() => onEditar(null)} onGuardar={guardar} resultado={r.resultado}
+          previa={() => ({ tipo: "linealidad", fecha: cab.fecha, responsable: cab.responsable || null, observaciones: cab.observaciones || null, estado: r.resultado, entrada: e as unknown as Record<string, unknown>, equipo, borrador: true })} />
       </div>
     </Seccion>
   );
@@ -725,6 +748,7 @@ function FormLinealidad({ equipo, hoy, editar, onEditar, onGuardar }: Comunes) {
 /* ───────────────────────── 3. Respuesta al fondo ───────────────────────── */
 
 function VistaFondo({ equipo, controles, hoy, editar, onEditar, onBaja, onGuardar }: Comunes) {
+  const abrir = useVistaPrevia();
   const lista = controles.filter((c) => c.tipo === "fondo");
   const res = calcularFondo(lista.map((c) => ({ id: c.id, fecha: c.fecha, lectura: Number(c.entrada.lectura), unidad: String(c.entrada.unidad ?? ""), observacion: c.observaciones })));
   const ed = editar?.tipo === "fondo" ? editar : null;
@@ -749,7 +773,7 @@ function VistaFondo({ equipo, controles, hoy, editar, onEditar, onBaja, onGuarda
 
   return (
     <div className="space-y-5">
-      <Seccion titulo={ed ? `Corregir lectura del ${fmtFecha(ed.fecha)}` : "Registrar lectura semanal de fondo"} descripcion="Sin fuentes en el pozo ni cerca del equipo. La línea base es el promedio de las primeras 4 lecturas.">
+      <Seccion titulo={ed ? `Corregir lectura del ${fmtFecha(ed.fecha)}` : "Registrar lectura semanal de fondo"} descripcion="Ingreso manual con cálculo automático. Sin fuentes en el pozo ni cerca del equipo; la línea base es el promedio de las primeras 4 lecturas.">
         <div className="grid items-end gap-4 sm:grid-cols-6">
           <Campo label="Fecha"><input type="date" className={inputCls} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>
           <Campo label="Lectura de fondo"><NumInput value={lectura} onChange={setLectura} /></Campo>
@@ -781,7 +805,8 @@ function VistaFondo({ equipo, controles, hoy, editar, onEditar, onBaja, onGuarda
         </Seccion>
       </div>
 
-      <Seccion titulo="Lecturas registradas">
+      <Seccion titulo="Lecturas registradas" descripcion="El informe de esta categoría incluye todas las lecturas, la línea base y los límites."
+        accion={<BotonSecundario onClick={() => abrir(datosFondo(controles, equipo))} disabled={!lista.length}><Eye className="h-4 w-4" />Vista previa / imprimir</BotonSecundario>}>
         {res.filas.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -800,7 +825,6 @@ function VistaFondo({ equipo, controles, hoy, editar, onEditar, onBaja, onGuarda
                       <td className="py-2 pr-3"><ResultadoChip r={f.estado} /></td>
                       <td className="max-w-[260px] truncate py-2 pr-3 text-muted-foreground">{f.observacion ?? ""}</td>
                       <td className="whitespace-nowrap py-2 text-right">
-                        <button onClick={() => pdf(c, equipo, controles)} className="rounded p-1.5 text-muted-foreground hover:bg-muted" title="Informe PDF" aria-label="Informe PDF"><FileDown className="h-4 w-4" /></button>
                         <button onClick={() => onEditar(c)} className="rounded p-1.5 text-muted-foreground hover:bg-muted" title="Corregir" aria-label="Corregir"><Pencil className="h-4 w-4" /></button>
                         <button onClick={() => onBaja(c)} className="rounded p-1.5 text-muted-foreground hover:bg-danger-subtle hover:text-danger" title="Dar de baja" aria-label="Dar de baja"><Trash2 className="h-4 w-4" /></button>
                       </td>
@@ -846,7 +870,7 @@ function FormGeometria({ equipo, hoy, editar, onEditar, onGuardar }: Comunes) {
     if (ok && !cab.ed) setE((x) => ({ ...x, lecturas: x.lecturas.map((l) => ({ ...l, valor: null })) }));
   };
   return (
-    <Seccion titulo={cab.ed ? `Corregir prueba del ${fmtFecha(cab.ed.fecha)}` : "Nueva prueba de geometría / volumen"} descripcion="Misma actividad diluida a distintos volúmenes. La fila 1 es el volumen de referencia clínico habitual.">
+    <Seccion titulo={cab.ed ? `Corregir prueba del ${fmtFecha(cab.ed.fecha)}` : "Nueva prueba de geometría / volumen"} descripcion="Ingreso manual con cálculo automático. Misma actividad diluida a distintos volúmenes; la fila 1 es el volumen de referencia clínico habitual.">
       <div className="space-y-5">
         <Cabecera c={cab} />
         <fieldset className="grid gap-4 rounded-md border border-border bg-surface-elevated p-4 sm:grid-cols-3">
@@ -903,7 +927,8 @@ function FormGeometria({ equipo, hoy, editar, onEditar, onGuardar }: Comunes) {
             ) : null}
           </aside>
         </div>
-        <PieFormulario ed={cab.ed} guardando={g.guardando} error={g.error} onCancelar={() => onEditar(null)} onGuardar={guardar} resultado={r.resultado} />
+        <PieFormulario ed={cab.ed} guardando={g.guardando} error={g.error} onCancelar={() => onEditar(null)} onGuardar={guardar} resultado={r.resultado}
+          previa={() => ({ tipo: "geometria", fecha: cab.fecha, responsable: cab.responsable || null, observaciones: cab.observaciones || null, estado: r.resultado, entrada: e as unknown as Record<string, unknown>, equipo, borrador: true })} />
       </div>
     </Seccion>
   );

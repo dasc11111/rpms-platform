@@ -91,3 +91,24 @@ describe("utilidades", () => {
     expect(vencimiento("fondo", "2026-11-01", "2026-12-09").estado).toBe("vencido");
   });
 });
+
+import { armarInforme } from "@/lib/activimetro-informe";
+
+describe("Informe (vista previa y PDF)", () => {
+  it("arma el informe de precisión con las 10 lecturas y el resultado", () => {
+    const inf = armarInforme({
+      tipo: "precision", fecha: "2026-10-19", responsable: null, observaciones: null, estado: "PASO", equipo: null,
+      entrada: { radionuclido: "Cs-137", actividad_cert: 0.219, unidad_cert: "mCi", fecha_cert: "2016-01-21", vida_media: 30.27, unidad_vida_media: "años", fondo: 0.471, unidad_lectura: "µCi", lecturas: LECTURAS.map((valor) => ({ valor })) },
+    });
+    expect(inf.resultado).toBe("PASO");
+    const tabla = inf.secciones.find((s) => s.tabla)!.tabla!;
+    expect(tabla.body).toHaveLength(10);
+    expect(tabla.body[7]![4]).toBe("0,237");
+  });
+  it("informe de fondo de toda la categoría", () => {
+    const inf = armarInforme({ tipo: "fondo", fecha: "2026-02-02", responsable: null, observaciones: null, estado: "", entrada: {}, equipo: null,
+      fondo: { lineaBase: 10, maxVariacion: 20, filas: [{ fecha: "2026-01-05", lectura: 10, variacion: 0, estado: "DENTRO" }, { fecha: "2026-02-02", lectura: 12, variacion: 20, estado: "INVESTIGAR" }] } });
+    expect(inf.resultado).toBe("INVESTIGAR");
+    expect(inf.secciones.find((s) => s.tabla)!.tabla!.resaltar).toEqual([1]);
+  });
+});
