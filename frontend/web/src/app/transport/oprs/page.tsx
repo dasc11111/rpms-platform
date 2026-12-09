@@ -6,7 +6,7 @@ import { RefreshCw, Shield, Plus, Pencil, Trash2, Check, X } from "lucide-react"
 
 interface OPR { id: number; name: string; }
 
-const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-300";
+const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
 export default function TransportOPRsPage() {
   const [oprs, setOprs] = useState<OPR[]>([]);
@@ -60,24 +60,23 @@ export default function TransportOPRsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/50 p-6">
-      <div className="max-w-2xl mx-auto space-y-6">
+    <div>
+      <div className="max-w-5xl space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-purple-100"><Shield className="h-6 w-6 text-purple-700" /></div>
             <div>
-              <h1 className="text-2xl font-bold text-foreground">OPRs de Transporte Radiactivo</h1>
+              <h2 className="text-lg font-semibold text-foreground">OPRs de Transporte Radiactivo</h2>
               <p className="text-sm text-muted-foreground">Oficiales de Protección Radiológica autorizados para transporte</p>
             </div>
           </div>
           <button onClick={() => fetchData()} disabled={loading}><RefreshCw className={`h-5 w-5 text-muted-foreground hover:text-muted-foreground ${loading ? "animate-spin" : ""}`} /></button>
         </div>
 
-        {msg && <div className="bg-purple-50 border border-purple-200 rounded-lg px-4 py-2 text-sm text-purple-700">{msg}</div>}
+        {msg && <div className="bg-accent-subtle border border-accent/30 rounded-lg px-4 py-2 text-sm text-accent">{msg}</div>}
 
         {/* Info banner */}
-        <div className="bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 text-xs text-purple-700">
-          <strong>OPR (Oficial de Protección Radiológica):</strong> Persona calificada responsable de supervisar la protección radiológica durante el transporte de materiales radiactivos, según DS 12/2010 y CCHEN.
+        <div className="bg-accent-subtle border border-accent/30 rounded-xl px-4 py-3 text-xs text-accent">
+          <strong>OPR (Oficial de Protección Radiológica):</strong> Persona calificada responsable de supervisar la protección radiológica durante el transporte de materiales radiactivos, según el DS N° 133/1984 (autorización de desempeño) y la autorización CCHEN de transporte.
         </div>
 
         {/* Add form */}
@@ -85,7 +84,7 @@ export default function TransportOPRsPage() {
           <h2 className="font-semibold text-foreground mb-3 flex items-center gap-2"><Plus className="h-4 w-4 text-green-500" /> Nuevo OPR</h2>
           <div className="flex gap-3">
             <input className={inp} value={newName} onChange={e => setNewName(e.target.value)} placeholder="Nombre completo del OPR" onKeyDown={e => e.key === "Enter" && handleAdd()} />
-            <button onClick={handleAdd} disabled={adding} className="shrink-0 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-lg">
+            <button onClick={handleAdd} disabled={adding} className="shrink-0 bg-accent hover:bg-accent/90 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-lg">
               {adding ? "…" : "Registrar"}
             </button>
           </div>
@@ -119,7 +118,7 @@ export default function TransportOPRsPage() {
                       </>
                     ) : (
                       <>
-                        <button onClick={() => startEdit(o)} className="text-blue-500 hover:text-blue-700"><Pencil className="h-4 w-4" /></button>
+                        <button onClick={() => startEdit(o)} className="text-accent hover:text-accent"><Pencil className="h-4 w-4" /></button>
                         <button onClick={() => handleDelete(o.id, o.name)} className="text-red-700 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                       </>
                     )}
@@ -133,7 +132,7 @@ export default function TransportOPRsPage() {
         {/* Regulatory footer */}
         <div className="rounded-xl border border-border bg-background px-5 py-4 text-xs text-muted-foreground leading-relaxed">
           <p className="font-semibold text-muted-foreground mb-1">Marco normativo aplicable</p>
-          <p>DS N°12/2010 MINSAL — Artículo 32: requisitos del Oficial de Protección Radiológica para transporte. IAEA Safety Standards SSR-6 (Rev.1) — Responsabilidades de los OPRs en operaciones de transporte. CCHEN ORD — Habilitación y registro de OPRs para transporte de materiales radiactivos.</p>
+          <p>DS N° 133/1984, MINSAL — Autorización de desempeño del personal de instalaciones radiactivas. DS N° 12/1985, Ministerio de Minería — Reglamento para el transporte seguro de materiales radiactivos. OIEA SSR-6 (Rev. 1), 2018 — Programa de protección radiológica para el transporte.</p>
         </div>
       </div>
     </div>

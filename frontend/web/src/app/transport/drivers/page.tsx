@@ -6,7 +6,7 @@ import { RefreshCw, Truck, Plus, Pencil, Trash2, Check, X } from "lucide-react";
 
 interface Driver { id: number; name: string; company: string | null; }
 
-const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300";
+const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
 export default function TransportDriversPage() {
   const [drivers, setDrivers] = useState<Driver[]>([]);
@@ -62,20 +62,19 @@ export default function TransportDriversPage() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/50 p-6">
-      <div className="max-w-3xl mx-auto space-y-6">
+    <div>
+      <div className="max-w-5xl space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-100"><Truck className="h-6 w-6 text-blue-700" /></div>
             <div>
-              <h1 className="text-2xl font-bold text-foreground">Conductores de Transporte Radiactivo</h1>
-              <p className="text-sm text-muted-foreground">Registro de conductores autorizados DS 12/2010 · IAEA SSR-6</p>
+              <h2 className="text-lg font-semibold text-foreground">Conductores de Transporte Radiactivo</h2>
+              <p className="text-sm text-muted-foreground">Registro de conductores autorizados DS N° 12/1985 · OIEA SSR-6</p>
             </div>
           </div>
           <button onClick={() => fetchData()} disabled={loading}><RefreshCw className={`h-5 w-5 text-muted-foreground hover:text-muted-foreground ${loading ? "animate-spin" : ""}`} /></button>
         </div>
 
-        {msg && <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 text-sm text-blue-700">{msg}</div>}
+        {msg && <div className="bg-accent-subtle border border-accent/30 rounded-lg px-4 py-2 text-sm text-accent">{msg}</div>}
 
         {/* Add form */}
         <div className="bg-background rounded-xl border border-border shadow-sm p-5">
@@ -90,7 +89,7 @@ export default function TransportDriversPage() {
               <input className={inp} value={newCompany} onChange={e => setNewCompany(e.target.value)} placeholder="Empresa (opcional)" />
             </div>
           </div>
-          <button onClick={handleAdd} disabled={adding} className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-lg">
+          <button onClick={handleAdd} disabled={adding} className="bg-accent hover:bg-accent/90 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-lg">
             {adding ? "Registrando…" : "Registrar conductor"}
           </button>
         </div>
@@ -124,7 +123,7 @@ export default function TransportDriversPage() {
                         </span>
                       ) : (
                         <span className="flex justify-end gap-2">
-                          <button onClick={() => startEdit(d)} className="text-blue-500 hover:text-blue-700"><Pencil className="h-4 w-4" /></button>
+                          <button onClick={() => startEdit(d)} className="text-accent hover:text-accent"><Pencil className="h-4 w-4" /></button>
                           <button onClick={() => handleDelete(d.id, d.name)} className="text-red-700 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                         </span>
                       )}
@@ -139,7 +138,7 @@ export default function TransportDriversPage() {
         {/* Regulatory footer */}
         <div className="rounded-xl border border-border bg-background px-5 py-4 text-xs text-muted-foreground leading-relaxed">
           <p className="font-semibold text-muted-foreground mb-1">Marco normativo aplicable</p>
-          <p>DS N°12/2010 MINSAL — Requisitos de idoneidad para conductores de vehículos que transporten material radiactivo. IAEA Safety Standards SSR-6 (Rev.1) — Calificación del personal de transporte. DS N°133/1984 — Reglamento de Seguridad Radiológica. CCHEN ORD sobre habilitación de conductores para transporte de materiales radiactivos.</p>
+          <p>DS N° 12/1985, Ministerio de Minería — Reglamento para el transporte seguro de materiales radiactivos. OIEA SSR-6 (Rev. 1), 2018 — Capacitación del personal que participa en el transporte, según sus funciones. DS N° 298/1994, MTT — Requisitos para conductores de vehículos con cargas peligrosas.</p>
         </div>
       </div>
     </div>

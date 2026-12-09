@@ -344,11 +344,11 @@ export const MODULES: AppModule[] = [
         ],
       },
       {
-        title: "Transporte",
+        title: "Transporte de material radiactivo",
         links: [
-          { href: "/transport", label: "Transporte radiactivo" },
-          { href: "/transport/dashboard", label: "Dashboard de transporte" },
-          { href: "/transport/dispatch-documents", label: "Documentos de despacho" },
+          { href: "/transport", label: "Panel de transporte", hint: "Envíos, cumplimiento SSR-6, categorías de bulto y autorización" },
+          { href: "/transport/envios", label: "Registro de envíos" },
+          { href: "/transport/dispatch-documents", label: "Guías de despacho" },
           { href: "/transport/authorization", label: "Autorización CCHEN de transporte" },
           { href: "/transport/oprs", label: "OPR de transporte" },
           { href: "/transport/drivers", label: "Conductores autorizados" },
