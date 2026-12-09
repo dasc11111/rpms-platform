@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X, AlertTriangle } from "lucide-react";
 import { AutocompleteInput } from "./autocomplete-input";
+import { INDICACIONES, MCI_A_GBQ, TOLERANCIA_ACTIVIDAD_PCT, UMBRAL_HOSPITALIZACION_MCI, bandaDe, clasificarIndicacion, desviacionPct } from "@/lib/i131-analitica";
 import { MESES, daysInMonth, runValido, RESPONSABLE_FIJO, type I131Record } from "@/lib/i131";
 
 type FormState = {
@@ -204,7 +205,13 @@ export function I131FormModal({
       lactancia_consultada: form.lactancia_consultada || null,
       segunda_verificacion_responsable: form.segunda_verificacion_responsable || null,
       bloqueo_tiroideo_considerado: form.bloqueo_tiroideo_considerado || null,
-      actividad_dentro_tolerancia: siNoToBool(form.actividad_dentro_tolerancia),
+      // Si no se marcó a mano, se deduce de la desviación prescrita vs administrada.
+      actividad_dentro_tolerancia: form.actividad_dentro_tolerancia
+        ? siNoToBool(form.actividad_dentro_tolerancia)
+        : (() => {
+            const dev = desviacionPct(form.cantidad_solicitada === "" ? null : Number(form.cantidad_solicitada), form.dosis_administrada === "" ? null : Number(form.dosis_administrada));
+            return dev == null ? null : Math.abs(dev) <= TOLERANCIA_ACTIVIDAD_PCT;
+          })(),
       informacion_radioproteccion_entregada: siNoToBool(form.informacion_radioproteccion_entregada),
       force,
     };
@@ -396,6 +403,7 @@ export function I131FormModal({
                 placeholder="ej. alta con 30 uSv/h"
               />
             </div>
+            <ResumenActividad solicitada={form.cantidad_solicitada} administrada={form.dosis_administrada} diagnostico={form.diagnostico} />
 
             <div>
               <label className={FIELD_LABEL}>Partida</label>
@@ -609,6 +617,29 @@ export function I131FormModal({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Cálculo en vivo: GBq, desviación prescrita vs administrada, banda e indicación. */
+function ResumenActividad({ solicitada, administrada, diagnostico }: { solicitada: string; administrada: string; diagnostico: string }) {
+  const adm = administrada === "" ? null : Number(administrada);
+  const sol = solicitada === "" ? null : Number(solicitada);
+  if (adm == null || !Number.isFinite(adm)) return null;
+  const dev = desviacionPct(sol, adm);
+  const ind = clasificarIndicacion(diagnostico);
+  const fuera = dev != null && Math.abs(dev) > TOLERANCIA_ACTIVIDAD_PCT;
+  return (
+    <div className="col-span-full flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+      <span><b className="tabular-nums">{(adm * MCI_A_GBQ).toFixed(2)} GBq</b> ({(adm * 37).toFixed(0)} MBq)</span>
+      {dev != null ? (
+        <span className={fuera ? "font-semibold text-danger" : "text-success"}>
+          Desviación {dev > 0 ? "+" : ""}{dev.toFixed(1)} % {fuera ? `(fuera de ±${TOLERANCIA_ACTIVIDAD_PCT} %)` : "(dentro de tolerancia)"}
+        </span>
+      ) : <span className="text-muted-foreground">Ingrese la actividad solicitada para verificar ±{TOLERANCIA_ACTIVIDAD_PCT} %</span>}
+      <span>Banda {bandaDe(adm).nombre}</span>
+      <span style={{ color: INDICACIONES[ind].color }}>{INDICACIONES[ind].nombre}</span>
+      {adm > UMBRAL_HOSPITALIZACION_MCI ? <span className="text-warning">Terapia &gt; {UMBRAL_HOSPITALIZACION_MCI} mCi: registrar tasa de dosis a 1 m al alta</span> : null}
     </div>
   );
 }

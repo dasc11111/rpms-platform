@@ -37,10 +37,8 @@ export const MODULE_LABELS: Record<string, string> = {
 
   // ── I-131 ─────────────────────────────────────────────────
   "/i131": "Administración I-131",
-  "/i131/stats": "Estadísticas I-131",
-  "/i131/isolation": "Aislamiento I-131",
+  "/i131/registros": "Registros I-131",
   "/i131/suggestions": "Sugerencias I-131",
-  "/i131/export": "Exportar I-131",
 
   // ── Contaminación ─────────────────────────────────────────
   "/contamination": "Registro de Contaminación",

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { ensureI131Schema, filtrosI131 } from "@/lib/i131-db";
 import {
     I131_SUGGESTION_FIELDS,
     RESPONSABLE_FIJO,
@@ -8,24 +9,6 @@ import {
 } from "@/lib/i131";
 
 export const dynamic = "force-dynamic";
-
-const FILTER_FIELDS: Record<string, string> = {
-    paciente: "paciente_nombre",
-    run: "paciente_run",
-    radiofarmaco: "radiofarmaco",
-    medico_solicitante: "medico_solicitante",
-    procedencia: "procedencia",
-    diagnostico: "diagnostico",
-    tipo_examen: "tipo_examen",
-    equipo: "equipo",
-    motivo: "motivo",
-    protocolo: "protocolo",
-    prevision: "prevision",
-    ficha_clinica: "ficha_clinica",
-    partida: "partida",
-    pedido_numero: "pedido_numero",
-    sala: "sala",
-};
 
 const SORTABLE = new Set([
     "admin_date",
@@ -41,64 +24,15 @@ const SORTABLE = new Set([
     "procedencia",
     "tipo_examen",
     "equipo",
-    "sala",
   ]);
 
-function buildFilters(searchParams: URLSearchParams) {
-    const conditions: string[] = [];
-    const params: unknown[] = [];
-
-  for (const [key, column] of Object.entries(FILTER_FIELDS)) {
-        const val = searchParams.get(key);
-        if (val) {
-                params.push(`%${val}%`);
-                conditions.push(`${column} ILIKE $${params.length}`);
-        }
-  }
-
-  const year = searchParams.get("year");
-    if (year) {
-          params.push(Number(year));
-          conditions.push(`admin_year = $${params.length}`);
-    }
-    const month = searchParams.get("month");
-    if (month) {
-          params.push(Number(month));
-          conditions.push(`admin_month = $${params.length}`);
-    }
-    const day = searchParams.get("day");
-    if (day) {
-          params.push(Number(day));
-          conditions.push(`admin_day = $${params.length}`);
-    }
-
-  const dateFrom = searchParams.get("dateFrom");
-    if (dateFrom) {
-          params.push(dateFrom);
-          conditions.push(`admin_date >= $${params.length}`);
-    }
-    const dateTo = searchParams.get("dateTo");
-    if (dateTo) {
-          params.push(dateTo);
-          conditions.push(`admin_date <= $${params.length}`);
-    }
-
-  const q = searchParams.get("q");
-    if (q) {
-          params.push(`%${q}%`);
-          const idx = params.length;
-          conditions.push(
-                  `(paciente_nombre ILIKE $${idx} OR ficha_clinica ILIKE $${idx} OR paciente_run ILIKE $${idx} OR pedido_numero ILIKE $${idx} OR partida ILIKE $${idx})`
-                );
-    }
-
-  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-    return { where, params };
-}
+// Identidad del paciente para numerar terapias y sumar actividad acumulada:
+// RUN normalizado si existe; si no, nombre en mayúsculas.
+const PACIENTE_KEY = `coalesce(nullif(upper(regexp_replace(coalesce(paciente_run,''), '[.\\- ]', '', 'g')), ''), upper(trim(paciente_nombre)))`;
 
 export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
-    const { where, params } = buildFilters(searchParams);
+    const { where, params } = filtrosI131(searchParams);
 
   const sortField = searchParams.get("sort") ?? "admin_date";
     const sortCol = SORTABLE.has(sortField) ? sortField : "admin_date";
@@ -108,20 +42,27 @@ export async function GET(req: NextRequest) {
     const pageSize = Math.min(500, Math.max(1, Number(searchParams.get("pageSize") ?? "50")));
     const offset = (page - 1) * pageSize;
 
-  const countQuery = `SELECT COUNT(*)::int AS count FROM i131_administrations ${where}`;
+  const countQuery = `SELECT COUNT(*)::int AS count, COALESCE(SUM(dosis_administrada),0)::float8 AS total_mci FROM i131_administrations ${where}`;
     const { rows: countRows } = await sql.query(countQuery, params);
     const total = countRows[0]?.count ?? 0;
+    const totalMci = countRows[0]?.total_mci ?? 0;
 
   const dataParams = [...params, pageSize, offset];
     const dataQuery = `
-        SELECT * FROM i131_administrations
+        SELECT * FROM (
+          SELECT a.*,
+                 row_number() OVER (PARTITION BY ${PACIENTE_KEY} ORDER BY admin_date, id)::int AS n_terapia,
+                 count(*) OVER (PARTITION BY ${PACIENTE_KEY})::int AS terapias_paciente,
+                 sum(dosis_administrada) OVER (PARTITION BY ${PACIENTE_KEY} ORDER BY admin_date, id)::float8 AS acumulada_mci
+            FROM i131_administrations a
+        ) i131_administrations
             ${where}
                 ORDER BY ${sortCol} ${dir}, id ${dir}
                     LIMIT $${params.length + 1} OFFSET $${params.length + 2}
                       `;
     const { rows } = await sql.query(dataQuery, dataParams);
 
-  return NextResponse.json({ rows, total, page, pageSize });
+  return NextResponse.json({ rows, total, totalMci, page, pageSize });
 }
 
 async function upsertSuggestions(body: Record<string, unknown>) {
@@ -141,6 +82,7 @@ async function upsertSuggestions(body: Record<string, unknown>) {
 
 export async function POST(req: NextRequest) {
     const body = await req.json();
+    await ensureI131Schema();
 
   const admin_year = Number(body.admin_year);
     const admin_month = Number(body.admin_month);

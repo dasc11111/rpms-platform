@@ -49,6 +49,7 @@ export type RoomReleaseRecord = {
   status: RoomReleaseStatus;
   waste_label_generated: boolean;
   puntos_medicion: ActaPuntoMedicion[] | null;
+  detector?: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 };
@@ -315,6 +316,12 @@ export type ActaPuntoMedicion = {
   tasa_dosis_usv_h: number | null;
   actividad_bq_cm2: number;
   observacion: "Contaminado" | "No Contaminado";
+  // Desde dic. 2026 (acta con características del detector): lectura en la unidad
+  // del equipo (cps/cpm), incertidumbre k=2, límite de detección y límite aplicado.
+  incertidumbre_bq_cm2?: number | null;
+  mda_bq_cm2?: number | null;
+  bajo_ld?: boolean;
+  limite_bq_cm2?: number;
 };
 
 export function clasificarActaPunto(

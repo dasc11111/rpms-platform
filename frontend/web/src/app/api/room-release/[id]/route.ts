@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { ensureRoomReleaseSchema } from "@/lib/room-release-db";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   const body = await req.json();
+  await ensureRoomReleaseSchema();
+  const detector = body.detector && typeof body.detector === "object" ? JSON.stringify(body.detector) : null;
 
   const release_date = (body.release_date ?? "").toString();
   const service = (body.service ?? "").toString().trim();
@@ -70,6 +73,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       observaciones = ${body.observaciones ?? null},
       status = ${body.status ?? "liberado"},
       puntos_medicion = ${puntosMedicion ? JSON.stringify(puntosMedicion) : null},
+      detector = COALESCE(${detector}::jsonb, detector),
       updated_at = now()
     WHERE id = ${id}
     RETURNING *

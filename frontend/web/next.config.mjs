@@ -34,10 +34,26 @@ const nextConfig = {
     ].flatMap((source) => [
       { source, destination: "/residuos", permanent: false },
       { source: `${source}/:path*`, destination: "/residuos", permanent: false },
-    ]).concat([
+    ]).concat(
+      // Medicina Nuclear (dic. 2026): el "Dashboard MN" y "Alertas MN" se
+      // unificaron en el Panel de Medicina Nuclear.
+      ["/nuclear-medicine/dashboard", "/nuclear-medicine/alerts"].map((source) => ({ source, destination: "/nuclear-medicine", permanent: false })),
+      // Activímetro: las 14 sub‑pantallas anteriores se reemplazaron por el
+      // control TECDOC‑602 (Anexo QA 08). Tablas y APIs anteriores se conservan.
+      [
+        "dashboard", "alerts", "compliance", "trend", "report", "baseline", "constancy", "purity",
+        "radionuclide-accuracy", "equipment", "inspection", "audit", "evidence", "service-events",
+      ].map((v) => ({ source: `/quality-control/activimetro/${v}`, destination: "/quality-control/activimetro", permanent: false })),
+      // Terapia I‑131: se eliminó el aislamiento; estadísticas y exportación
+      // quedaron dentro del Panel y de Registros.
+      [
+        { source: "/i131/isolation", destination: "/i131", permanent: false },
+        { source: "/i131/stats", destination: "/i131", permanent: false },
+        { source: "/i131/export", destination: "/i131/registros", permanent: false },
+      ],
       // EPP: el inventario general (tabla antigua ppe_items) se unificó en /ppe-radiation.
-      { source: "/ppe", destination: "/ppe-radiation/inventario", permanent: false },
-    ]);
+      [{ source: "/ppe", destination: "/ppe-radiation/inventario", permanent: false }],
+    );
   },
   async headers() {
     return [
