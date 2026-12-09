@@ -51,6 +51,8 @@ const nextConfig = {
         { source: "/i131/stats", destination: "/i131", permanent: false },
         { source: "/i131/export", destination: "/i131/registros", permanent: false },
       ],
+      // EPP: el inventario general (tabla antigua ppe_items) se unificó en /ppe-radiation.
+      [{ source: "/ppe", destination: "/ppe-radiation/inventario", permanent: false }],
     );
   },
   async headers() {

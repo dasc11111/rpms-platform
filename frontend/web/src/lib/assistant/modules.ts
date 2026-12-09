@@ -86,7 +86,7 @@ export const MODULE_LABELS: Record<string, string> = {
   "/instruments/maintenances": "Mantenimientos",
   "/maintenances-overview": "Resumen de Mantenimientos",
   "/ppe-radiation": "EPP Radiológico",
-  "/ppe": "Equipos de Protección Personal",
+  "/ppe-radiation/inventario": "Inventario de EPP radiológico",
 
   // ── Fuentes Radiactivas ───────────────────────────────────
   "/sources": "Fuentes Radiactivas",
@@ -115,8 +115,8 @@ export const MODULE_LABELS: Record<string, string> = {
   "/linac/export": "Exportar LINAC",
 
   // ── Transporte ────────────────────────────────────────────
-  "/transport": "Transporte Radiactivo",
-  "/transport/dashboard": "Dashboard Transporte",
+  "/transport": "Panel de Transporte Radiactivo",
+  "/transport/envios": "Registro de Envíos de Transporte",
   "/transport/authorization": "Autorización de Transporte CCHEN",
   "/transport/drivers": "Conductores Autorizados",
   "/transport/oprs": "OPRs de Transporte",
