@@ -269,8 +269,13 @@ export async function buscar(consulta: string, opciones: { carpetaId?: number | 
   }
 
   // 2) Grupos: término + corrección + sinónimos
-  const grupos = lista.map((t) => {
-    const alternativas = [t, ...(correcciones[t] ? [correcciones[t]] : []), ...sinonimos(t)];
+  // La última palabra puede estar a medio escribir: además del término (que el
+  // diccionario español reduce a su raíz) se busca un prefijo más corto, para
+  // que «radiactiv» encuentre «radiactivas» (raíz «radiact»).
+  const escribiendo = !/\s$/.test(consulta);
+  const grupos = lista.map((t, i) => {
+    const corto = escribiendo && i === lista.length - 1 && t.length >= 6 && !/\d/.test(t) ? [t.slice(0, Math.max(5, t.length - 3))] : [];
+    const alternativas = [t, ...corto, ...(correcciones[t] ? [correcciones[t]] : []), ...sinonimos(t)];
     return [...new Set(alternativas.map(terminoTs).filter(Boolean))];
   }).filter((g) => g.length);
   if (!grupos.length) return { ...vacia, ms: Date.now() - t0 };
