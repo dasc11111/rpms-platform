@@ -11,13 +11,20 @@ interface AssistantSettingsState {
   temperature: number;
   maxTokens: number;
   hasApiKey: boolean;
+  env?: { gemini: boolean; anthropic: boolean };
 }
 
 const PROVIDERS = [
-  { id: "mock", label: "Demostración (sin proveedor real)" },
-  { id: "openai", label: "OpenAI (Proveedor A)" },
-  { id: "anthropic", label: "Anthropic (Proveedor B)" },
+  { id: "auto", label: "Automático (motor experto local + IA si hay clave)" },
+  { id: "local", label: "Solo motor experto local (gratis, sin IA externa)" },
+  { id: "gemini", label: "Google Gemini (capa gratuita, sin tarjeta)" },
+  { id: "anthropic", label: "Anthropic Claude (de pago)" },
 ];
+
+const MODEL_HINT: Record<string, string> = {
+  gemini: "gemini-flash-latest (por defecto)",
+  anthropic: "claude-haiku-5-5 (por defecto)",
+};
 
 export default function AssistantSettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -25,7 +32,8 @@ export default function AssistantSettingsPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
-  const [provider, setProvider] = useState("mock");
+  const [provider, setProvider] = useState("auto");
+  const [env, setEnv] = useState<{ gemini: boolean; anthropic: boolean }>({ gemini: false, anthropic: false });
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [temperature, setTemperature] = useState(0.3);
@@ -38,7 +46,8 @@ export default function AssistantSettingsPage() {
       .then((r) => r.json())
       .then((data: AssistantSettingsState) => {
         if (!active) return;
-        setProvider(data.provider || "mock");
+        setProvider(data.provider || "auto");
+        if (data.env) setEnv(data.env);
         setModel(data.model || "");
         setTemperature(typeof data.temperature === "number" ? data.temperature : 0.3);
         setMaxTokens(typeof data.maxTokens === "number" ? data.maxTokens : 800);
@@ -89,10 +98,29 @@ export default function AssistantSettingsPage() {
         Volver a Ajustes
       </Link>
       <h1 className="mb-1 text-lg font-semibold">Asistente Inteligente</h1>
-      <p className="mb-6 text-xs text-muted-foreground">
-        Configura el proveedor de inteligencia artificial que utilizará el Asistente Inteligente. Esta
-        configuración se puede cambiar en cualquier momento sin afectar la interfaz del asistente.
+      <p className="mb-3 text-xs text-muted-foreground">
+        El asistente responde al instante con datos reales del sistema (trabajadores, dosis, dosímetros, equipos,
+        vencimientos, normativa e indicadores) usando su motor experto local, que es gratuito y no necesita clave.
+        Si además agregas una clave de IA, entiende preguntas abiertas y redacta respuestas más completas usando las
+        mismas consultas de solo lectura.
       </p>
+      <div className="mb-6 rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed">
+        <p className="mb-1 font-medium">Activar Gemini gratis (sin tarjeta de crédito)</p>
+        <ol className="list-decimal space-y-0.5 pl-4 text-muted-foreground">
+          <li>
+            Entra a{" "}
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-accent underline">
+              aistudio.google.com/apikey
+            </a>{" "}
+            con una cuenta de Google y pulsa «Create API key».
+          </li>
+          <li>Copia la clave (empieza con «AIza…»).</li>
+          <li>Aquí elige «Google Gemini», pega la clave y guarda.</li>
+        </ol>
+        <p className="mt-1.5 text-muted-foreground">
+          Estado: {env.gemini ? "clave Gemini configurada en Vercel ✅" : env.anthropic ? "clave Claude configurada en Vercel ✅" : hasApiKey ? "clave guardada en Ajustes ✅" : "sin clave: funciona con el motor local."}
+        </p>
+      </div>
 
       {loading ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -122,7 +150,7 @@ export default function AssistantSettingsPage() {
               type="text"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="Ej: gpt-4o-mini, claude-3-5-sonnet-20241022"
+              placeholder={MODEL_HINT[provider] ?? "No aplica"}
               className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:border-accent"
             />
           </div>

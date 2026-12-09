@@ -469,6 +469,20 @@ function score(query: string, entry: KnowledgeEntry): number {
   return hits;
 }
 
+/** Mejor respuesta de la base de conocimiento, o null si no hay coincidencia suficiente. */
+export function matchKnowledge(userMessage: string, minScore = 2): string | null {
+  let best: KnowledgeEntry | null = null;
+  let bestScore = 0;
+  for (const entry of KNOWLEDGE_BASE) {
+    const s = score(userMessage, entry);
+    if (s > bestScore) {
+      bestScore = s;
+      best = entry;
+    }
+  }
+  return best && bestScore >= minScore ? best.answer : null;
+}
+
 export function localAnswer(userMessage: string, moduleLabel?: string): string {
   if (!userMessage.trim()) return WELCOME_ANSWER;
 
