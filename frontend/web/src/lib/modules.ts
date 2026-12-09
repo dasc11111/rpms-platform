@@ -214,7 +214,6 @@ export const MODULES: AppModule[] = [
         title: "Medicina nuclear",
         links: [
           { href: "/quality-control", label: "Panel de control de calidad" },
-          { href: "/quality-control/activimetro", label: "Activímetro" },
           { href: "/quality-control/gammacamara", label: "Gammacámara" },
           { href: "/quality-control/spect", label: "SPECT" },
           { href: "/quality-control/petct", label: "PET/CT" },
@@ -276,42 +275,26 @@ export const MODULES: AppModule[] = [
     home: "/nuclear-medicine",
     sections: [
       {
+        // Una entrada por función. Las sub‑vistas (estadísticas, exportar,
+        // alertas…) se abren como pestañas dentro de cada función.
         title: "Medicina nuclear",
         links: [
-          { href: "/nuclear-medicine", label: "Medicina nuclear" },
-          { href: "/nuclear-medicine/dashboard", label: "Dashboard MN" },
-          { href: "/nuclear-medicine/patients", label: "Pacientes" },
-          { href: "/nuclear-medicine/incidents", label: "Incidentes MN" },
-          { href: "/nuclear-medicine/alerts", label: "Alertas MN" },
-          { href: "/nuclear-medicine/references", label: "Referencias" },
+          { href: "/nuclear-medicine", label: "Panel de Medicina Nuclear", hint: "Indicadores, alertas y estado del activímetro" },
+          { href: "/i131", label: "Terapia con I‑131", hint: "Administraciones, aislamiento y alta, estadísticas" },
+          { href: "/petct", label: "PET/CT", hint: "Exámenes, estadísticas y alertas" },
           { href: "/radiopharmacy", label: "Radiofarmacia" },
+          { href: "/room-clearance", label: "Liberación de salas", hint: "Contaminación de laboratorio y sala" },
+          { href: "/room-release", label: "Alta de habitación I‑131", hint: "Acta de liberación de habitación hospitalizada" },
+          { href: "/nuclear-medicine/patients", label: "Pacientes y tratamientos" },
+          { href: "/nuclear-medicine/incidents", label: "Incidentes MN" },
+          { href: "/nuclear-medicine/references", label: "Referencias técnicas" },
           { href: "/radionuclides", label: "Catálogo de radionúclidos" },
         ],
       },
       {
-        title: "Terapia con I‑131",
+        title: "Control de calidad",
         links: [
-          { href: "/i131", label: "Administración I‑131" },
-          { href: "/i131/isolation", label: "Aislamiento y alta" },
-          { href: "/i131/stats", label: "Estadísticas I‑131" },
-          { href: "/i131/suggestions", label: "Sugerencias" },
-          { href: "/i131/export", label: "Exportar registros" },
-        ],
-      },
-      {
-        title: "PET/CT",
-        links: [
-          { href: "/petct", label: "Exámenes PET/CT" },
-          { href: "/petct/dashboard", label: "Dashboard PET/CT" },
-          { href: "/petct/alerts", label: "Alertas PET/CT" },
-        ],
-      },
-      {
-        title: "Liberación de salas",
-        links: [
-          { href: "/room-clearance", label: "Liberación de salas MN" },
-          { href: "/room-clearance/stats", label: "Estadísticas de liberación" },
-          { href: "/room-release", label: "Liberación de sala (rótulo)" },
+          { href: "/quality-control/activimetro", label: "Control de calidad del activímetro", hint: "TECDOC‑602 · Anexo QA 08" },
         ],
       },
     ],

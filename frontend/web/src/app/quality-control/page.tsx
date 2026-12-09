@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
-import { ensureActivimetroQcTables } from "@/lib/qc-activimetro-db";
+import { ensureActivimetroTecdocTables } from "@/lib/activimetro-tecdoc-db";
+import { vencimiento, type TipoControl } from "@/lib/activimetro-tecdoc";
 import { ensureGammacamaraQcTables } from "@/lib/qc-gammacamara-db";
 import { ensureSpectQcTables } from "@/lib/qc-spect-db";
 import { ensurePetCtQcTables } from "@/lib/qc-petct-db";
@@ -22,44 +23,24 @@ interface ModuleStats {
 }
 
 async function getActivimetroStats(): Promise<ModuleStats> {
+  // Control TECDOC‑602 (Anexo QA 08): tabla qc_activimetro_tecdoc_controles.
   try {
-    // Latest test per (instrument, test_type)
-    const { rows: lastTests } = await sql`
-      SELECT DISTINCT ON (instrument_id, test_type)
-        instrument_id, test_type, test_date, result_status
-      FROM qc_activimetro_tests
-      ORDER BY instrument_id, test_type, test_date DESC, id DESC
-    `;
-    // Tolerances
-    const { rows: tolerances } = await sql`
-      SELECT test_type, frequency_days FROM qc_activimetro_tolerances WHERE active = true
-    `;
-    const { rows: countRow } = await sql`SELECT COUNT(*)::int AS n FROM qc_activimetro_tests`;
-    const { rows: lastRow } = await sql`SELECT MAX(test_date)::text AS d FROM qc_activimetro_tests`;
-
-    const freqMap = Object.fromEntries(tolerances.map((t) => [t.test_type, t.frequency_days as number]));
-    const today = new Date();
+    await ensureActivimetroTecdocTables();
+    const hoy = new Date().toISOString().slice(0, 10);
+    const { rows: ultimos } = await sql`
+      SELECT DISTINCT ON (tipo) tipo, fecha::text AS fecha, estado
+      FROM qc_activimetro_tecdoc_controles WHERE activo ORDER BY tipo, fecha DESC, id DESC`;
+    const { rows: tot } = await sql`SELECT COUNT(*)::int AS n, MAX(fecha)::text AS d FROM qc_activimetro_tecdoc_controles WHERE activo`;
     let overdue = 0, upcoming = 0, outOfControl = 0, warning = 0;
-    for (const t of lastTests) {
-      const status = t.result_status as string;
-      if (status === "fuera_control_3de" || status === "no_cumple") outOfControl++;
-      else if (status === "alerta_2de" || status === "advertencia") warning++;
-      const freq = freqMap[t.test_type as string];
-      if (freq) {
-        const lastDate = new Date((t.test_date as string) + "T12:00:00");
-        const daysSince = (today.getTime() - lastDate.getTime()) / 86400000;
-        if (daysSince > freq) overdue++;
-        else if (daysSince > freq * 0.85) upcoming++;
-      }
+    for (const t of ["precision", "linealidad", "fondo", "geometria"] as TipoControl[]) {
+      const u = ultimos.find((r) => r.tipo === t);
+      if (u?.estado === "NO PASO") outOfControl++;
+      else if (u?.estado === "INVESTIGAR") warning++;
+      const v = vencimiento(t, (u?.fecha as string) ?? null, hoy);
+      if (v.estado === "vencido" || v.estado === "sin_registro") overdue++;
+      else if (v.estado === "por_vencer") upcoming++;
     }
-    return {
-      totalTests: (countRow[0]?.n as number) ?? 0,
-      lastTestDate: (lastRow[0]?.d as string) ?? null,
-      outOfControl,
-      warning,
-      overdueTests: overdue,
-      upcomingTests: upcoming,
-    };
+    return { totalTests: Number(tot[0]?.n ?? 0), lastTestDate: (tot[0]?.d as string) ?? null, outOfControl, warning, overdueTests: overdue, upcomingTests: upcoming };
   } catch {
     return { totalTests: 0, lastTestDate: null, outOfControl: 0, warning: 0, overdueTests: 0, upcomingTests: 0 };
   }
@@ -328,7 +309,7 @@ function ModuleCard({ mod }: { mod: ModuleCard }) {
 
 export default async function QualityControlHubPage() {
   await Promise.all([
-    ensureActivimetroQcTables(),
+    ensureActivimetroTecdocTables(),
     ensureGammacamaraQcTables(),
     ensureSpectQcTables(),
     ensurePetCtQcTables(),
@@ -349,11 +330,11 @@ export default async function QualityControlHubPage() {
       stats: activimetroStats,
       color: "bg-blue-500/5",
       navLinks: [
-        { href: "/quality-control/activimetro/dashboard", label: "Tablero" },
-        { href: "/quality-control/activimetro/alerts", label: "Alertas" },
-        { href: "/quality-control/activimetro/compliance", label: "Cumplimiento" },
-        { href: "/quality-control/activimetro/trend", label: "Tendencia" },
-        { href: "/quality-control/activimetro/report", label: "Informe PDF" },
+        { href: "/quality-control/activimetro/precision", label: "Precisión y exactitud" },
+        { href: "/quality-control/activimetro/linealidad", label: "Linealidad" },
+        { href: "/quality-control/activimetro/fondo", label: "Fondo" },
+        { href: "/quality-control/activimetro/geometria", label: "Geometría" },
+        { href: "/quality-control/activimetro/historial", label: "Registro histórico" },
       ],
     },
     {

@@ -465,8 +465,8 @@ export async function computePrPerformance(): Promise<PrPerformance> {
     SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'no_cumple')::int AS fail
     FROM linac_qc_tests WHERE test_date >= CURRENT_DATE - INTERVAL '12 months'`);
   const qcActiv = await rows<Record<string, unknown>>(sql`
-    SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE result_status IN ('no_cumple','falla','fuera_tolerancia'))::int AS fail
-    FROM qc_activimetro_tests WHERE test_date >= CURRENT_DATE - INTERVAL '12 months'`);
+    SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE estado IN ('NO PASO','INVESTIGAR'))::int AS fail
+    FROM qc_activimetro_tecdoc_controles WHERE activo AND fecha >= CURRENT_DATE - INTERVAL '12 months'`);
   if (qcLinac || qcActiv) {
     const t = n(qcLinac?.[0]?.total) + n(qcActiv?.[0]?.total);
     const f = n(qcLinac?.[0]?.fail) + n(qcActiv?.[0]?.fail);

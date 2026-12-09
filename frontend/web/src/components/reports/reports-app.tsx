@@ -258,7 +258,7 @@ const REPORT_TYPES = [
     format: "PDF",
     regulation: "DS 133/1984",
     exportType: undefined,
-    pageHref: "/quality-control/activimetro/report",
+    pageHref: "/quality-control/activimetro/historial",
   },
   {
     id: "qc_gammacamara",

@@ -1,623 +1,120 @@
 import Link from "next/link";
-import {
-  Syringe,
-  Biohazard,
-  Trash2,
-  Recycle,
-  Users,
-  AlertTriangle,
-  BarChart3,
-  ShieldAlert,
-  BookOpen,
-  ExternalLink,
-  Radiation,
-  ClipboardCheck,
-  Truck,
-  Gauge,
-  ScanLine,
-  Orbit,
-  Atom,
-  CheckCircle,
-  XCircle,
-  Clock,
-  Zap,
-  HeartPulse,
-} from "lucide-react";
-import { sql } from "@/lib/db";
-
-type ModuleCard = {
-  href: string;
-  label: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  status: "activo" | "proximo";
-  phase?: string;
-};
-
-// Fase D+ (Medicina Nuclear) - Gestion de Desechos Radiactivos: el modulo
-// anterior (/waste-management) fue reemplazado como entrada principal por el
-// nuevo Sistema Experto (/waste-expert), construido bajo el PROMPT MAESTRO
-// DEFINITIVO especifico de desechos (Motores 1-5: fisica nuclear, metrologia
-// ISO 11929, contaminacion superficial, tasa de dosis y decision regulatoria
-// trazable por ficha individual). Ese prompt instruyo explicitamente
-// reemplazar el modulo anterior. Conforme a la Seccion 1 (conservar, no
-// borrar) y a la Seccion 60 (proponer fusion, no eliminar sin justificacion)
-// de este Prompt Maestro de Medicina Nuclear, /waste-management NO se elimino:
-// se mantiene enlazado por separado porque Liberacion de Sala
-// (/room-release/label/[id]) depende de su funcion de etiqueta imprimible,
-// que aun no fue incorporada al Sistema Experto.
-const NUCLEO_OPERACIONAL: ModuleCard[] = [
-  {
-    href: "/i131",
-    label: "Administracion de I-131",
-    description: "Registro de administraciones de radiofarmacos, dosis, pacientes y restricciones post-tratamiento.",
-    icon: Syringe,
-    status: "activo",
-  },
-  {
-    href: "/contamination",
-    label: "Contaminacion",
-    description: "Monitoreo, limites y registro historico de contaminacion superficial y personal.",
-    icon: Biohazard,
-    status: "activo",
-  },
-  {
-    href: "/room-release",
-    label: "Liberacion de Sala",
-    description: "Criterios y actas de liberacion de habitaciones tras hospitalizacion con radiofarmacos.",
-    icon: Trash2,
-    status: "activo",
-  },
-  {
-    href: "/residuos",
-    label: "Gestion de Desechos Radiactivos (Sistema Experto)",
-    description: "Evaluacion individual de residuos por ficha: decaimiento (Bateman), metrologia ISO 11929, contaminacion superficial, tasa de dosis y decision regulatoria trazable. Reemplaza al modulo anterior de gestion de residuos.",
-    icon: Recycle,
-    status: "activo",
-    phase: "Fase D (nuevo)",
-  },
-  {
-    href: "/residuos",
-    label: "Etiquetas de Residuos (modulo anterior)",
-    description: "Modulo anterior de gestion de residuos. Se mantiene enlazado unicamente por su funcion de etiqueta imprimible, utilizada tambien por Liberacion de Sala, mientras se incorpora al Sistema Experto.",
-    icon: Gauge,
-    status: "activo",
-    phase: "legado",
-  },
-];
-
-// Fase 23 (Medicina Nuclear) — Registro de Exámenes PET/CT: registro
-// individual de exámenes PET/CT con radiofármaco, dosis administrada (MBq),
-// uptake, estado del examen, alertas en tiempo real y trazabilidad por
-// paciente. Integrado con el módulo de Trazabilidad (Fase 24) para que los
-// exámenes PET/CT aparezcan en la línea de tiempo del paciente.
-const PETCT_EXAMENES: ModuleCard[] = [
-  {
-    href: "/petct",
-    label: "Registro de Exámenes PET/CT",
-    description: "Registro individual de exámenes: radiofármaco, dosis administrada (MBq), uptake, estado del examen y alertas en tiempo real (captacion vencida, alta retrasada). DS 133/1984 Art. 22-26, IAEA HHS No. 1.",
-    icon: ScanLine,
-    status: "activo",
-    phase: "Fase 23 (nuevo)",
-  },
-  {
-    href: "/petct/dashboard",
-    label: "Dashboard PET/CT",
-    description: "Panel analítico: exámenes por estado, distribución de radiofármacos, carga de trabajo y alertas activas del servicio PET/CT.",
-    icon: BarChart3,
-    status: "activo",
-    phase: "Fase 23C (nuevo)",
-  },
-];
-
-const TRAZABILIDAD: ModuleCard[] = [
-  {
-    href: "/nuclear-medicine/patients",
-    label: "Pacientes y Tratamientos",
-    description: "Vista de trazabilidad de solo lectura: combina I-131, Liberacion de Sala, Residuos y Examenes PET/CT por RUN del paciente. No crea ni modifica registros.",
-    icon: Users,
-    status: "activo",
-    phase: "Fase 1 + 24 (actualizado)",
-  },
-];
-
-const REFERENCIAS_CRITERIOS: ModuleCard[] = [
-  {
-    href: "/nuclear-medicine/references",
-    label: "Referencias Tecnicas y Criterios Radiologicos",
-    description: "Catalogo trazable de referencias ARPANSA, IAEA, ICRP y criterios radiologicos citados por normativa chilena o procedimientos internos. No calcula ni aplica valores automaticamente.",
-    icon: BookOpen,
-    status: "activo",
-    phase: "Fase 13 (nuevo)",
-  },
-];
-
-const ANALITICA: ModuleCard[] = [
-  {
-    href: "/nuclear-medicine/dashboard",
-    label: "Dashboard de Medicina Nuclear",
-    description: "Vista consolidada de solo lectura: agrega los indicadores ya calculados por I-131, Contaminacion, Liberacion de Sala y Residuos. No crea ni modifica registros.",
-    icon: BarChart3,
-    status: "activo",
-    phase: "Fase 8 (nuevo)",
-  },
-];
-
-// Fase 10 (Medicina Nuclear) - Alertas: vista de solo lectura que agrega
-// alertas ya clasificadas por los modulos existentes (Contaminacion,
-// Liberacion de Sala, Gestion de Residuos, Instrumentos y Calibracion,
-// Transporte). No define nuevos limites, formulas ni clasificaciones (ver
-// seccion 55 del prompt maestro, no invencion). No consulta datos de
-// Control de Calidad (seccion 2, exclusion absoluta).
-const ALERTAS: ModuleCard[] = [
-  {
-    href: "/nuclear-medicine/alerts",
-    label: "Alertas de Medicina Nuclear",
-    description: "Alertas criticas, medias e informativas que agregan los niveles ya calculados por Contaminacion, Liberacion de Sala, Residuos, Instrumentos y Transporte.",
-    icon: ShieldAlert,
-    status: "activo",
-    phase: "Fase 10 (nuevo)",
-  },
-];
-
-// Fase 15 (Medicina Nuclear) - ARPANSA RPS 14.2, Seccion 15 (Base DETECTORES).
-// Reutiliza el modulo general de Instrumentos y Calibracion ya existente en
-// la plataforma (compartido entre todas las areas), extendido con campos
-// opcionales especificos de MN (radionuclido, eficiencia, area activa,
-// geometria). No se creo un modulo ni una tabla nueva, para cumplir con las
-// reglas 2/32 y 16/32 de Fase 0 (no duplicar, priorizar reciclaje de codigo).
-const INSTRUMENTOS: ModuleCard[] = [
-  {
-    href: "/instruments",
-    label: "Instrumentos y Detectores",
-    description: "Modulo compartido de Instrumentos y Calibracion de la plataforma, extendido con datos de detectores de Medicina Nuclear (radionuclido, eficiencia, area activa, geometria).",
-    icon: Radiation,
-    status: "activo",
-    phase: "Fase 15",
-  },
-];
-
-// Fase 16 (Medicina Nuclear) - ARPANSA RPS 14.2. CONTROL DE CALIDAD es un modulo
-// nuevo (pruebas internas de constancia, exactitud, linealidad, geometria,
-// uniformidad, resolucion y sensibilidad, complementarias a la calibracion
-// externa del modulo Instrumentos y Calibracion). TRANSPORTE reutiliza el
-// modulo /transport ya existente en la plataforma (I-131 y Mo-99/Tc-99m),
-// que hasta ahora no estaba enlazado desde este hub. No se duplico codigo
-// en ninguno de los dos casos (reglas 2/32 y 16/32 de Fase 0).
-//
-// Fase 19/20/21/22 (Prompt maestro CC): el Control de Calidad "tal cual" del
-// documento fuente (Activimetro) y de IAEA TECDOC-602 (Gammacamara, SPECT) o
-// de IAEA Human Health Series No. 1 (PET/CT) se implemento como modulos
-// independientes propios, enlazados aqui de forma explicita para que no
-// queden accesibles solo por URL directa.
-const CALIDAD_Y_TRANSPORTE: ModuleCard[] = [
-  {
-    href: "/quality-control",
-    label: "Control de Calidad",
-    description: "Pruebas internas de constancia, exactitud, linealidad y geometria para activimetros y equipos de deteccion, complementarias a la calibracion externa.",
-    icon: ClipboardCheck,
-    status: "activo",
-    phase: "Fase 16",
-  },
-  {
-    href: "/quality-control/activimetro",
-    label: "Control de Calidad - Modulo 1: Activimetro",
-    description: "Precision, exactitud, linealidad, respuesta de fondo y geometria/volumen del activimetro, con multiples lecturas, calculo automatico y avisos de vencimiento (documento QA proporcionado por el usuario + IAEA TECDOC-602).",
-    icon: Gauge,
-    status: "activo",
-    phase: "Fase 19 (nuevo)",
-  },
-  {
-    href: "/quality-control/gammacamara",
-    label: "Control de Calidad - Modulo 2: Gammacamara",
-    description: "Uniformidad (intrinseca/extrinseca), resolucion espacial y sensibilidad de la gammacamara planar, conforme a IAEA TECDOC-602, con avisos de vencimiento.",
-    icon: ScanLine,
-    status: "activo",
-    phase: "Fase 20 (nuevo)",
-  },
-  {
-    href: "/quality-control/spect",
-    label: "Control de Calidad - Modulo 3: SPECT",
-    description: "Centro de Rotacion (COR) y Uniformidad Tomografica especificas de la adquisicion tomografica SPECT, conforme a IAEA TECDOC-602, con avisos de vencimiento.",
-    icon: Orbit,
-    status: "activo",
-    phase: "Fase 21 (nuevo)",
-  },
-  {
-    href: "/quality-control/petct",
-    label: "Control de Calidad - Modulo 4: PET/CT",
-    description: "Calibracion Cruzada (exactitud cuantitativa/SUV) y Uniformidad de Imagen especificas de PET, conforme a IAEA Human Health Series No. 1, con avisos de vencimiento. No incluye control de calidad del componente CT.",
-    icon: Atom,
-    status: "activo",
-    phase: "Fase 22 (nuevo)",
-  },
-  {
-    href: "/transport",
-    label: "Transporte de Material Radiactivo",
-    description: "Modulo existente de la plataforma para despachos de I-131 y generadores Mo-99/Tc-99m: dosis, senaletica, choferes y documentos de autorizacion.",
-    icon: Truck,
-    status: "activo",
-    phase: "Fase 16",
-  },
-];
-
-const EMERGENCIAS: ModuleCard[] = [
-  {
-    href: "/nuclear-medicine/incidents",
-    label: "Emergencias e Incidentes (MN)",
-    description: "Registro cualitativo de derrames, perdida de material, exposiciones y notificacion de incidentes. Severidad clasificada manualmente, sin umbrales numericos automaticos.",
-    icon: AlertTriangle,
-    status: "activo",
-    phase: "Fase 12 (nuevo)",
-  },
-];
-
-// Fase 25 (Linac) — Aceleradores Lineales (CML): inventario de unidades Linac,
-// autorizaciones, control de calidad (QC) y mantención periódica. DS 133/1984,
-// IAEA Safety Reports No. 38. Módulo independiente con tablas propias
-// (linac_units, linac_qc_alerts, linac_maintenance_alerts).
-const LINAC: ModuleCard[] = [
-  {
-    href: "/linac",
-    label: "Aceleradores Lineales (CML)",
-    description: "Inventario de unidades Linac con autorizaciones, acceptance testing, commissioning, baseline, QC, mantención, incidentes y auditorías. DS 133/1984, IAEA Safety Reports No. 38.",
-    icon: Zap,
-    status: "activo",
-    phase: "Fase 25 (nuevo)",
-  },
-];
-
-// Fase 25 (Radioterapia) — SIGR: instalaciones de radioterapia con
-// autorización, auditorías, incidentes abiertos y acciones correctivas
-// pendientes. DS 133/1984 Cap. IV, IAEA Safety Standards Series SS-115.
-const RADIOTERAPIA: ModuleCard[] = [
-  {
-    href: "/radioterapia",
-    label: "Instalaciones de Radioterapia (SIGR)",
-    description: "Instalaciones de radioterapia con estado de autorización, auditorías, incidentes abiertos, acciones correctivas, vencimientos y gestión integral. DS 133/1984 Cap. IV, IAEA SS-115.",
-    icon: HeartPulse,
-    status: "activo",
-    phase: "Fase 25 (nuevo)",
-  },
-];
-
-function ModuleGrid({ items }: { items: ModuleCard[] }) {
-  return (
-    <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {items.map((m) => {
-        const Icon = m.icon;
-        if (m.status === "activo") {
-          return (
-            <Link
-              key={m.href}
-              href={m.href}
-              className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 hover:bg-muted/40"
-            >
-              <div className="flex items-center gap-2">
-                <Icon className="h-4 w-4 text-accent" strokeWidth={2} />
-                <span className="text-sm font-medium">{m.label}</span>
-                {m.phase && (
-                  <span className="ml-auto rounded px-1.5 py-0.5 text-[10px] font-medium bg-accent-subtle text-foreground">
-                    {m.phase}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">{m.description}</p>
-            </Link>
-          );
-        }
-        return (
-          <div
-            key={m.label}
-            className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-surface/50 p-4 opacity-70"
-          >
-            <div className="flex items-center gap-2">
-              <Icon className="h-4 w-4 text-muted-foreground" strokeWidth={2} />
-              <span className="text-sm font-medium">{m.label}</span>
-              {m.phase && (
-                <span className="ml-auto rounded px-1.5 py-0.5 text-[10px] font-medium bg-muted text-muted-foreground">
-                  {m.phase}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">{m.description}</p>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+import { clsx } from "clsx";
+import { Syringe, ScanLine, FlaskConical, DoorOpen, BedDouble, Recycle, ShieldAlert, Gauge, AlertTriangle, Info, ArrowRight } from "lucide-react";
+import { panelMedicinaNuclear, type AlertaMN } from "@/lib/mn-panel";
+import { GraficoI131 } from "@/components/nuclear-medicine/mn-grafico-i131";
 
 export const dynamic = "force-dynamic";
 
-// ─── KPI strip types ──────────────────────────────────────────────────────────
+const f = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
+const num = (x: number, d = 0) => x.toLocaleString("es-CL", { maximumFractionDigits: d });
 
-type KpiStatus = "ok" | "warning" | "danger" | "neutral";
-
-interface NmKpi {
-  label: string;
-  value: number | string;
-  status: KpiStatus;
-  href?: string;
-  detail?: string;
-}
-
-function NmKpiCard({ kpi }: { kpi: NmKpi }) {
-  const bg: Record<KpiStatus, string> = {
-    ok: "bg-green-50 border-green-200 dark:bg-green-950/20 dark:border-green-800",
-    warning: "bg-yellow-50 border-yellow-200 dark:bg-yellow-950/20 dark:border-yellow-800",
-    danger: "bg-red-50 border-red-200 dark:bg-red-950/20 dark:border-red-800",
-    neutral: "bg-surface border-border",
-  };
-  const txt: Record<KpiStatus, string> = {
-    ok: "text-green-700 dark:text-green-400",
-    warning: "text-yellow-700 dark:text-yellow-400",
-    danger: "text-red-700 dark:text-red-400",
-    neutral: "text-foreground",
-  };
-  const icon = kpi.status === "ok" ? (
-    <CheckCircle className="h-4 w-4 text-green-500" />
-  ) : kpi.status === "warning" ? (
-    <Clock className="h-4 w-4 text-yellow-500" />
-  ) : kpi.status === "danger" ? (
-    <XCircle className="h-4 w-4 text-red-500" />
-  ) : null;
-
-  const inner = (
-    <div className={`rounded-lg border p-3 ${bg[kpi.status]}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className={`text-[11px] font-medium opacity-80 ${txt[kpi.status]} truncate`}>{kpi.label}</p>
-          <p className={`mt-0.5 text-xl font-bold ${txt[kpi.status]}`}>{kpi.value}</p>
-          {kpi.detail && <p className={`mt-0.5 text-[10px] opacity-70 ${txt[kpi.status]}`}>{kpi.detail}</p>}
-        </div>
-        {icon}
-      </div>
-    </div>
-  );
-
-  if (kpi.href) {
-    return <Link href={kpi.href} className="block hover:opacity-90 transition-opacity">{inner}</Link>;
-  }
-  return inner;
-}
-
-export default async function NuclearMedicinePage() {
-  // ─── Real-time KPIs ─────────────────────────────────────────────────────────
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-
-  let adminHoy = 0;
-  let adminMes = 0;
-  let enSala = 0;
-  let contamAbiertos = 0;
-  let residuosPendientes = 0;
-  let incidentesAbiertos = 0;
-
-  try {
-    const { rows } = await sql`
-      SELECT
-        COUNT(*) FILTER (WHERE admin_date = CURRENT_DATE)::int AS admin_hoy,
-        COUNT(*) FILTER (WHERE admin_year = ${year} AND admin_month = ${month})::int AS admin_mes
-      FROM i131_administrations
-    `;
-    adminHoy = Number((rows[0] as any)?.admin_hoy ?? 0);
-    adminMes = Number((rows[0] as any)?.admin_mes ?? 0);
-  } catch {}
-
-  try {
-    const { rows } = await sql`
-      SELECT COUNT(*)::int AS count FROM room_release_records WHERE status = 'en_sala'
-    `;
-    enSala = Number((rows[0] as any)?.count ?? 0);
-  } catch {}
-
-  try {
-    const { rows } = await sql`
-      SELECT COUNT(*)::int AS count FROM contamination_records
-      WHERE estado = 'ABIERTO' AND monitor_date >= CURRENT_DATE - INTERVAL '30 days'
-    `;
-    contamAbiertos = Number((rows[0] as any)?.count ?? 0);
-  } catch {}
-
-  try {
-    const { rows } = await sql`
-      SELECT COUNT(*)::int AS count FROM radioactive_waste_labels WHERE status = 'pendiente'
-    `;
-    residuosPendientes = Number((rows[0] as any)?.count ?? 0);
-  } catch {}
-
-  try {
-    const { rows } = await sql`
-      SELECT COUNT(*)::int AS count FROM nm_incidents WHERE status = 'abierto'
-    `;
-    incidentesAbiertos = Number((rows[0] as any)?.count ?? 0);
-  } catch {}
-
-  let petctHoy = 0;
-  let petctActivos = 0;
-  try {
-    const { rows } = await sql`
-      SELECT
-        COUNT(*) FILTER (WHERE injection_datetime::date = CURRENT_DATE)::int AS hoy,
-        COUNT(*) FILTER (WHERE state IN ('en_espera', 'en_examen'))::int AS activos
-      FROM petct_examinations
-    `;
-    petctHoy = Number((rows[0] as any)?.hoy ?? 0);
-    petctActivos = Number((rows[0] as any)?.activos ?? 0);
-  } catch {}
-
-  // Fase 25 — Linac y Radioterapia KPIs
-  let linacQcAlerts = 0;
-  let linacMaintAlerts = 0;
-  let rtIncidentes = 0;
-  try {
-    const { rows } = await sql`SELECT COUNT(*)::int AS count FROM linac_qc_alerts WHERE status = 'abierta'`;
-    linacQcAlerts = Number((rows[0] as any)?.count ?? 0);
-  } catch {}
-  try {
-    const { rows } = await sql`SELECT COUNT(*)::int AS count FROM linac_maintenance_alerts WHERE status = 'abierta'`;
-    linacMaintAlerts = Number((rows[0] as any)?.count ?? 0);
-  } catch {}
-  try {
-    const { rows } = await sql`SELECT COUNT(*)::int AS count FROM rt_incidents WHERE status = 'abierto'`;
-    rtIncidentes = Number((rows[0] as any)?.count ?? 0);
-  } catch {}
-
-  const kpis: NmKpi[] = [
-    {
-      label: "Administraciones hoy",
-      value: adminHoy,
-      status: "neutral",
-      href: "/i131",
-      detail: `${adminMes} este mes`,
-    },
-    {
-      label: "Pacientes en sala",
-      value: enSala,
-      status: enSala > 0 ? "warning" : "ok",
-      href: "/room-release",
-      detail: enSala > 0 ? "Pendientes de liberación" : "Sin hospitalizaciones activas",
-    },
-    {
-      label: "Contam. abiertas (30 d)",
-      value: contamAbiertos,
-      status: contamAbiertos > 0 ? "danger" : "ok",
-      href: "/contamination",
-      detail: contamAbiertos > 0 ? "Requieren acción correctiva" : "Sin eventos abiertos",
-    },
-    {
-      label: "Residuos pendientes",
-      value: residuosPendientes,
-      status: residuosPendientes > 5 ? "warning" : residuosPendientes > 0 ? "neutral" : "ok",
-      href: "/residuos",
-      detail: residuosPendientes > 0 ? "Sin liberar / en almacenamiento" : "Sin residuos pendientes",
-    },
-    {
-      label: "Incidentes abiertos",
-      value: incidentesAbiertos,
-      status: incidentesAbiertos > 0 ? "danger" : "ok",
-      href: "/nuclear-medicine/incidents",
-      detail: incidentesAbiertos > 0 ? "Requieren cierre" : "Sin incidentes abiertos",
-    },
-    {
-      label: "Exámenes PET/CT hoy",
-      value: petctHoy,
-      status: "neutral",
-      href: "/petct",
-      detail: petctActivos > 0 ? `${petctActivos} activo${petctActivos > 1 ? "s" : ""}` : "Sin pacientes activos",
-    },
-    {
-      label: "Alertas QC Linac",
-      value: linacQcAlerts,
-      status: linacQcAlerts > 0 ? "danger" : "ok",
-      href: "/linac",
-      detail: linacQcAlerts > 0 ? "Controles vencidos o fallidos" : "Sin alertas QC",
-    },
-    {
-      label: "Mantención Linac",
-      value: linacMaintAlerts,
-      status: linacMaintAlerts > 0 ? "warning" : "ok",
-      href: "/linac",
-      detail: linacMaintAlerts > 0 ? "Mantenciones pendientes" : "Sin alertas mantención",
-    },
-    {
-      label: "Incidentes RT",
-      value: rtIncidentes,
-      status: rtIncidentes > 0 ? "danger" : "ok",
-      href: "/radioterapia",
-      detail: rtIncidentes > 0 ? "Incidentes SIGR abiertos" : "Sin incidentes abiertos",
-    },
-  ];
-
+function Kpi({ icon: Icon, titulo, valor, detalle, href, tono }: { icon: React.ElementType; titulo: string; valor: string; detalle: string; href: string; tono?: "warning" | "danger" }) {
   return (
-    <div className="mx-auto max-w-[1400px] p-6">
-      <div className="mb-1 flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold tracking-tight">Medicina Nuclear</h1>
+    <Link href={href} className="group flex flex-col rounded-lg border border-border bg-surface p-4 transition-colors hover:border-accent">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-muted-foreground">{titulo}</span>
+        <Icon className={clsx("h-5 w-5", tono === "danger" ? "text-danger" : tono === "warning" ? "text-warning" : "text-accent")} />
       </div>
-      <p className="mb-4 max-w-3xl text-xs text-muted-foreground">
-        Punto de entrada unificado para los modulos de Medicina Nuclear. Los modulos existentes se mantienen
-        operativos sin cambios; esta vista los organiza conforme al mapeo realizado en la Fase 0 (auditoria),
-        usando ARPANSA RPS 14.2 como referencia tecnica estructural, no como normativa chilena.
-      </p>
+      <p className="mt-2 text-3xl font-bold tabular-nums tracking-tight">{valor}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{detalle}</p>
+    </Link>
+  );
+}
 
-      {/* KPI strip — real-time operational summary */}
-      <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-9">
-        {kpis.map((kpi) => (
-          <NmKpiCard key={kpi.label} kpi={kpi} />
-        ))}
+const NIVEL: Record<AlertaMN["nivel"], { cls: string; Icon: React.ElementType; label: string }> = {
+  critica: { cls: "border-danger/30 bg-danger-subtle text-danger", Icon: ShieldAlert, label: "Crítica" },
+  media: { cls: "border-warning/30 bg-warning-subtle text-warning", Icon: AlertTriangle, label: "Atención" },
+  info: { cls: "border-info/30 bg-info-subtle text-info", Icon: Info, label: "Info" },
+};
+
+const CHIP: Record<string, string> = {
+  PASO: "bg-success-subtle text-success", DENTRO: "bg-success-subtle text-success", "NO PASO": "bg-danger-subtle text-danger",
+  INVESTIGAR: "bg-warning-subtle text-warning", PENDIENTE: "bg-muted text-muted-foreground",
+};
+const VENC: Record<string, string> = { al_dia: "Al día", por_vencer: "Por vencer", vencido: "Vencido", sin_registro: "Sin registro" };
+
+export default async function MedicinaNuclearPanel() {
+  const p = await panelMedicinaNuclear();
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5 p-4 md:p-6">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight">Panel de Medicina Nuclear</h1>
+        <p className="text-sm text-muted-foreground">Resumen de terapias, salas, residuos y control de calidad del servicio. Cada indicador abre su registro de origen.</p>
+      </header>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi icon={Syringe} titulo="Terapias I‑131 (12 meses)" valor={p.i131 ? num(p.i131.doce) : "—"} href="/i131"
+          detalle={p.i131 ? `${num(p.i131.mes)} este mes · ${num(p.i131.pacientes12)} pacientes · ${num(p.i131.mci12, 0)} mCi` : "Sin datos"} />
+        <Kpi icon={DoorOpen} titulo="Liberación de salas (30 días)" valor={p.salas ? num(p.salas.evaluaciones30) : "—"} href="/room-clearance"
+          tono={p.salas?.noLiberadas90 ? "warning" : undefined}
+          detalle={p.salas ? `Última ${f(p.salas.ultima)} · ${p.salas.noLiberadas90} no liberadas (90 d)` : "Sin datos"} />
+        <Kpi icon={Recycle} titulo="Residuos en bodega" valor={p.residuos ? num(p.residuos.bodega) : "—"} href="/residuos/bodega"
+          tono={p.residuos?.listos ? "warning" : undefined}
+          detalle={p.residuos ? `${p.residuos.listos} listos para eliminar · próximo ${f(p.residuos.proxima)}` : "Sin datos"} />
+        <Kpi icon={ShieldAlert} titulo="Incidentes abiertos" valor={p.incidentes ? num(p.incidentes.abiertos) : "—"} href="/nuclear-medicine/incidents"
+          tono={p.incidentes?.abiertos ? "danger" : undefined}
+          detalle={p.incidentes ? `${p.incidentes.doce} registrados en 12 meses` : "Sin datos"} />
       </div>
 
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Nucleo operacional (en produccion)</h2>
-      </div>
-      <ModuleGrid items={NUCLEO_OPERACIONAL} />
+      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+        <section className="rounded-lg border border-border bg-surface">
+          <header className="flex items-end justify-between border-b border-border px-5 py-3.5">
+            <div>
+              <h2 className="text-[15px] font-semibold">Terapias con I‑131 por mes</h2>
+              <p className="text-xs text-muted-foreground">Últimos 12 meses · última administración {f(p.i131?.ultima)}</p>
+            </div>
+            <Link href="/i131/stats" className="text-sm font-medium text-accent hover:underline">Estadísticas</Link>
+          </header>
+          <div className="p-5">{p.i131 ? <GraficoI131 serie={p.i131.serie} /> : <p className="py-10 text-center text-sm text-muted-foreground">Sin datos de I‑131.</p>}</div>
+        </section>
 
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Exámenes PET/CT (en producción)</h2>
+        <section className="rounded-lg border border-border bg-surface">
+          <header className="border-b border-border px-5 py-3.5">
+            <h2 className="text-[15px] font-semibold">Alertas</h2>
+            <p className="text-xs text-muted-foreground">Calculadas desde los registros del servicio</p>
+          </header>
+          <div className="space-y-2 p-4">
+            {p.alertas.length ? p.alertas.map((a, i) => {
+              const N = NIVEL[a.nivel];
+              return (
+                <Link key={i} href={a.href} className={clsx("flex items-start gap-2.5 rounded-md border px-3 py-2.5 text-sm hover:opacity-90", N.cls)}>
+                  <N.Icon className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span><span className="font-semibold">{a.modulo}:</span> {a.texto}</span>
+                </Link>
+              );
+            }) : <p className="py-8 text-center text-sm text-muted-foreground">Sin alertas.</p>}
+          </div>
+        </section>
       </div>
-      <ModuleGrid items={PETCT_EXAMENES} />
 
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Trazabilidad</h2>
-      </div>
-      <ModuleGrid items={TRAZABILIDAD} />
+      <section className="rounded-lg border border-border bg-surface">
+        <header className="flex items-end justify-between border-b border-border px-5 py-3.5">
+          <div>
+            <h2 className="text-[15px] font-semibold">Control de calidad del activímetro</h2>
+            <p className="text-xs text-muted-foreground">OIEA TECDOC‑602 · Anexo QA 08</p>
+          </div>
+          <Link href="/quality-control/activimetro" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">Abrir <ArrowRight className="h-3.5 w-3.5" /></Link>
+        </header>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          {(p.activimetro ?? []).map((a) => (
+            <Link key={a.tipo} href={`/quality-control/activimetro/${a.tipo}`} className="rounded-md border border-border p-3 hover:border-accent">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-sm font-medium"><Gauge className="h-4 w-4 text-accent" />{a.nombre}</span>
+                <span className={clsx("rounded-full px-2 py-0.5 text-xs font-semibold", CHIP[a.estado] ?? CHIP.PENDIENTE)}>{a.estado}</span>
+              </div>
+              <p className={clsx("mt-1.5 text-xs", a.venc === "vencido" ? "text-danger" : a.venc === "por_vencer" ? "text-warning" : "text-muted-foreground")}>
+                Último {f(a.fecha)} · {VENC[a.venc]}{a.proxima ? ` · próximo ${f(a.proxima)}` : ""}
+              </p>
+            </Link>
+          ))}
+        </div>
+      </section>
 
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Analitica</h2>
-      </div>
-      <ModuleGrid items={ANALITICA} />
-
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Alertas</h2>
-      </div>
-      <ModuleGrid items={ALERTAS} />
-
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Referencias y criterios</h2>
-      </div>
-      <ModuleGrid items={REFERENCIAS_CRITERIOS} />
-
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Instrumentos y Calibracion (modulo compartido de la plataforma)</h2>
-      </div>
-      <ModuleGrid items={INSTRUMENTOS} />
-
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Control de Calidad y Transporte</h2>
-      </div>
-      <ModuleGrid items={CALIDAD_Y_TRANSPORTE} />
-
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Emergencias e Incidentes (en produccion)</h2>
-      </div>
-      <ModuleGrid items={EMERGENCIAS} />
-
-      {/* Fase 25 — Linac y Radioterapia */}
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Aceleradores Lineales — CML (en producción)</h2>
-      </div>
-      <ModuleGrid items={LINAC} />
-
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Radioterapia — SIGR (en producción)</h2>
-      </div>
-      <ModuleGrid items={RADIOTERAPIA} />
-
-      <div className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="mb-2 text-sm font-semibold">Documentacion de referencia</h2>
-        <p className="mb-3 text-xs text-muted-foreground">
-          ARPANSA RPS 14.2 (Radiation Protection in Nuclear Medicine) es la referencia tecnica estructural
-          utilizada para auditar y disenar esta seccion. No debe interpretarse como normativa chilena; los
-          requisitos regulatorios vigentes estan en Documentos, Medicina Nuclear, Normativa Nacional.
-        </p>
-        <Link
-          href="/documents"
-          className="inline-flex items-center gap-1.5 text-xs text-accent hover:underline"
-        >
-          Ir a Documentos <ExternalLink className="h-3 w-3" strokeWidth={2} />
-        </Link>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Kpi icon={ScanLine} titulo="Exámenes PET/CT (12 meses)" valor={p.petct ? num(p.petct.doce) : "—"} href="/petct" detalle={`Último ${f(p.petct?.ultima)}`} />
+        <Kpi icon={FlaskConical} titulo="Preparaciones radiofarmacia (12 meses)" valor={p.radiofarmacia ? num(p.radiofarmacia.doce) : "—"} href="/radiopharmacy" detalle={`Última ${f(p.radiofarmacia?.ultima)}`} />
+        <Kpi icon={BedDouble} titulo="Altas de habitación I‑131" valor={p.altas ? num(p.altas.total) : "—"} href="/room-release" detalle={`Última ${f(p.altas?.ultima)}`} />
       </div>
     </div>
   );

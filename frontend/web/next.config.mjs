@@ -34,7 +34,17 @@ const nextConfig = {
     ].flatMap((source) => [
       { source, destination: "/residuos", permanent: false },
       { source: `${source}/:path*`, destination: "/residuos", permanent: false },
-    ]);
+    ]).concat(
+      // Medicina Nuclear (dic. 2026): el "Dashboard MN" y "Alertas MN" se
+      // unificaron en el Panel de Medicina Nuclear.
+      ["/nuclear-medicine/dashboard", "/nuclear-medicine/alerts"].map((source) => ({ source, destination: "/nuclear-medicine", permanent: false })),
+      // Activímetro: las 14 sub‑pantallas anteriores se reemplazaron por el
+      // control TECDOC‑602 (Anexo QA 08). Tablas y APIs anteriores se conservan.
+      [
+        "dashboard", "alerts", "compliance", "trend", "report", "baseline", "constancy", "purity",
+        "radionuclide-accuracy", "equipment", "inspection", "audit", "evidence", "service-events",
+      ].map((v) => ({ source: `/quality-control/activimetro/${v}`, destination: "/quality-control/activimetro", permanent: false })),
+    );
   },
   async headers() {
     return [
