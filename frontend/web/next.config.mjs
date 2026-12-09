@@ -34,6 +34,9 @@ const nextConfig = {
     ].flatMap((source) => [
       { source, destination: "/residuos", permanent: false },
       { source: `${source}/:path*`, destination: "/residuos", permanent: false },
+    ]).concat([
+      // EPP: el inventario general (tabla antigua ppe_items) se unificó en /ppe-radiation.
+      { source: "/ppe", destination: "/ppe-radiation/inventario", permanent: false },
     ]);
   },
   async headers() {

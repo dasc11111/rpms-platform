@@ -88,7 +88,7 @@ export const MODULE_LABELS: Record<string, string> = {
   "/instruments/maintenances": "Mantenimientos",
   "/maintenances-overview": "Resumen de Mantenimientos",
   "/ppe-radiation": "EPP Radiológico",
-  "/ppe": "Equipos de Protección Personal",
+  "/ppe-radiation/inventario": "Inventario de EPP radiológico",
 
   // ── Fuentes Radiactivas ───────────────────────────────────
   "/sources": "Fuentes Radiactivas",

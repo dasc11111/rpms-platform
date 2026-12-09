@@ -160,7 +160,7 @@ export const MODULES: AppModule[] = [
           { href: "/classified-zones", label: "Zonas clasificadas" },
           { href: "/zone-access", label: "Control de acceso" },
           { href: "/ppe-radiation", label: "EPP radiológico" },
-          { href: "/ppe", label: "EPP radiológico (inventario general)" },
+          { href: "/ppe-radiation/inventario", label: "EPP radiológico: inventario y QR" },
         ],
       },
     ],
