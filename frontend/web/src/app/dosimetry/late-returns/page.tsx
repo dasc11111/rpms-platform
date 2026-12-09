@@ -1,6 +1,7 @@
 "use client";
 
 
+import { PeriodoBadge } from "@/components/dosimetry/trimestre";
 import { useEffect, useState, useMemo } from "react";
 import {
   Clock, Search, RefreshCw, AlertTriangle, CheckCircle2, Filter,
@@ -197,7 +198,7 @@ export default function DosimetryLateReturnsPage() {
                       <td className="px-4 py-2.5 font-medium text-foreground">{r.nombre ?? "—"}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">{r.run}</td>
                       <td className="px-4 py-2.5 text-muted-foreground max-w-[160px] truncate">{r.departamento ?? "—"}</td>
-                      <td className="px-4 py-2.5 text-foreground/80">{r.period_label}</td>
+                      <td className="px-4 py-2.5 whitespace-nowrap"><PeriodoBadge label={r.period_label} /></td>
                       <td className="px-4 py-2.5 text-foreground/80 font-mono text-xs">{r.fecha_lectura ?? "—"}</td>
                       <td className="px-4 py-2.5">
                         {r.alerta_dosis ? (

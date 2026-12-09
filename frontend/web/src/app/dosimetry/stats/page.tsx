@@ -24,6 +24,8 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { TRIMESTRES, colorTrimestre } from "@/lib/trimestres";
+import { Dosimetro } from "@/components/dosimetry/trimestre";
 
 interface Summary {
   total_workers: number;
@@ -483,21 +485,36 @@ export default function DosimetryStatsPage() {
                 <TrendingUp className="h-4 w-4 text-blue-500" />
                 Tendencia dosis colectiva trimestral (últimos 4 trimestres)
               </h2>
-              <div className="flex items-end gap-1 h-32">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {data.trend.map((t) => {
-                  const h = Math.max(4, (Number(t.collective_dose) / maxTrendDose) * 100);
+                  const [yy, qq] = t.month.split("-");
+                  const tc = colorTrimestre(qq) ?? TRIMESTRES[1];
+                  const dose = Number(t.collective_dose);
+                  const h = Math.max(4, (dose / maxTrendDose) * 100);
                   return (
-                    <div key={t.month} className="flex flex-col items-center flex-1 min-w-0 group">
-                      <div className="relative w-full flex flex-col justify-end" style={{ height: "96px" }}>
+                    <div
+                      key={t.month}
+                      className="flex flex-col rounded-xl border p-3"
+                      style={{ borderColor: tc.border, background: `linear-gradient(180deg, ${tc.soft} 0%, #FFFFFF 70%)` }}
+                      title={`${tc.codigo} ${yy}: ${dose.toFixed(2)} mSv·persona · ${t.workers_monitored} TOE`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Dosimetro q={tc.q} size={46} />
+                        <div className="leading-tight">
+                          <p className="text-sm font-bold" style={{ color: tc.ink }}>{tc.codigo} {yy}</p>
+                          <p className="text-[11px] text-muted-foreground">{tc.mesesLargo}</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex h-20 items-end rounded-md bg-muted/40 px-3">
                         <div
-                          className="w-full rounded-t bg-blue-400 group-hover:bg-blue-500 transition"
-                          style={{ height: `${h}%` }}
-                          title={`${t.month}: ${Number(t.collective_dose).toFixed(1)} mSv · ${t.workers_monitored} TOE`}
+                          className="w-full rounded-t-md border border-b-0"
+                          style={{ height: `${h}%`, background: tc.fill, borderColor: tc.strong }}
                         />
                       </div>
-                      <span className="text-[9px] text-muted-foreground mt-1 rotate-45 origin-left truncate">
-                        {t.month.slice(5)}
-                      </span>
+                      <p className="mt-2 text-lg font-bold tabular-nums text-foreground">
+                        {dose.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">mSv·persona</span>
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">{Number(t.workers_monitored).toLocaleString("es-CL")} TOE monitoreados</p>
                     </div>
                   );
                 })}

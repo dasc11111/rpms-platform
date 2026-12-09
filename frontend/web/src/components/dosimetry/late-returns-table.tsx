@@ -1,5 +1,6 @@
 "use client";
 
+import { PeriodoBadge } from "@/components/dosimetry/trimestre";
 import { useMemo, useState } from "react";
 import { Clock } from "lucide-react";
 import { downloadCsv } from "@/lib/csv";
@@ -80,7 +81,7 @@ export function LateReturnsTable({ rows }: { rows: LateReturnRow[] }) {
                 <td className="px-3 py-2.5 text-muted-foreground">{r.departamento || "-"}</td>
                 <td className="px-3 py-2.5 font-medium">{r.nombre}</td>
                 <td className="px-3 py-2.5 text-muted-foreground">{r.run}</td>
-                <td className="px-3 py-2.5 text-muted-foreground">{r.period_label}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap"><PeriodoBadge label={r.period_label} /></td>
                 <td className="px-3 py-2.5 text-muted-foreground">{r.dosimetro || "-"}</td>
                 <td className="px-3 py-2.5 text-muted-foreground">{r.fecha_lectura}</td>
                 <td className="px-3 py-2.5">{r.alerta_dosis ? "Si" : "No"}</td>

@@ -6,6 +6,8 @@ import {
   RefreshCw, PenLine, Save, X, UserCheck, UserX, RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TRIMESTRES } from "@/lib/trimestres";
+import { TrimestreBadge, TrimestreSelector, TrimestreTh } from "@/components/dosimetry/trimestre";
 
 // ─── Tipos POE CCHEN ─────────────────────────────────────────────────────────
 interface KPIs {
@@ -1007,11 +1009,8 @@ export default function DosimetriaPage() {
             {tab !== "anual" && (
               <div>
                 <label className="text-xs text-muted-foreground">Trimestre</label>
-                <select value={fTrim} onChange={e=>setFTrim(e.target.value)}
-                  className="block mt-1 px-3 py-1.5 border rounded text-sm bg-background min-w-[80px]">
-                  <option value="">Todos</option>
-                  {TRIMS.map(t=><option key={t} value={t}>T{t}</option>)}
-                </select>
+                <TrimestreSelector compact className="mt-1 block" value={fTrim || null}
+                  onChange={n=>setFTrim(n ? String(n) : "")} />
               </div>
             )}
             <div>
@@ -1180,7 +1179,7 @@ export default function DosimetriaPage() {
                 )}
                 {registros.map(r => (
                   <tr key={r.id} className="border-t hover:bg-blue-50 transition-colors">
-                    <td className="px-2 py-1.5 font-medium text-blue-700 whitespace-nowrap">{r.periodo}</td>
+                    <td className="px-2 py-1.5 whitespace-nowrap" title={r.periodo}><TrimestreBadge q={r.trimestre} year={r.anio} /></td>
                     <td className="px-2 py-1.5 whitespace-nowrap max-w-[160px] truncate" title={r.nombre}>{r.nombre}</td>
                     <td className="px-2 py-1.5 text-muted-foreground">{r.rut}</td>
                     <td className="px-2 py-1.5 max-w-[120px] truncate" title={r.departamento}>{r.departamento}</td>
@@ -1212,7 +1211,14 @@ export default function DosimetriaPage() {
             <table className="w-full text-sm">
               <thead className="bg-muted/50">
                 <tr>
-                  {["Año","Nombre","RUT","Departamento","T1 mSv","T2 mSv","T3 mSv","T4 mSv","Total Anual","Trims. reportados","Estado"]
+                  {["Año","Nombre","RUT","Departamento"]
+                    .map(h => <th key={h} className="px-3 py-2 text-left font-medium text-muted-foreground whitespace-nowrap">{h}</th>)}
+                  {([1,2,3,4] as const).map(q => (
+                    <th key={q} className="px-3 py-2 text-center font-medium whitespace-nowrap" style={{ background: TRIMESTRES[q].soft }}>
+                      <TrimestreTh q={q} /> <span className="text-muted-foreground font-normal">mSv</span>
+                    </th>
+                  ))}
+                  {["Total Anual","Trims. reportados","Estado"]
                     .map(h => <th key={h} className="px-3 py-2 text-left font-medium text-muted-foreground whitespace-nowrap">{h}</th>)}
                 </tr>
               </thead>
@@ -1227,10 +1233,10 @@ export default function DosimetriaPage() {
                       <td className="px-3 py-2 max-w-[180px] truncate" title={r.nombre}>{r.nombre}</td>
                       <td className="px-3 py-2 text-muted-foreground text-xs">{r.rut}</td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">{r.departamento}</td>
-                      <td className="px-3 py-2 text-center">{fmt(r.t1)}</td>
-                      <td className="px-3 py-2 text-center">{fmt(r.t2)}</td>
-                      <td className="px-3 py-2 text-center">{fmt(r.t3)}</td>
-                      <td className="px-3 py-2 text-center">{fmt(r.t4)}</td>
+                      <td className="px-3 py-2 text-center tabular-nums" style={{ background: TRIMESTRES[1].soft + "8C" }}>{fmt(r.t1)}</td>
+                      <td className="px-3 py-2 text-center tabular-nums" style={{ background: TRIMESTRES[2].soft + "8C" }}>{fmt(r.t2)}</td>
+                      <td className="px-3 py-2 text-center tabular-nums" style={{ background: TRIMESTRES[3].soft + "8C" }}>{fmt(r.t3)}</td>
+                      <td className="px-3 py-2 text-center tabular-nums" style={{ background: TRIMESTRES[4].soft + "8C" }}>{fmt(r.t4)}</td>
                       <td className="px-3 py-2 text-center font-bold">
                         <span className={over?"text-red-600":"text-green-700"}>{total.toFixed(2)}</span>
                       </td>
@@ -1267,7 +1273,7 @@ export default function DosimetriaPage() {
                   {devFP.length === 0 && <tr><td colSpan={9} className="text-center py-10 text-muted-foreground">Sin registros</td></tr>}
                   {devFP.map(d => (
                     <tr key={d.id} className="border-t hover:bg-orange-50">
-                      <td className="px-3 py-2 font-medium text-orange-700 whitespace-nowrap">{d.periodo}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" title={d.periodo}><TrimestreBadge q={d.trimestre} year={d.anio} /></td>
                       <td className="px-3 py-2 max-w-[180px] truncate" title={d.nombre}>{d.nombre}</td>
                       <td className="px-3 py-2 text-muted-foreground text-xs">{d.rut}</td>
                       <td className="px-3 py-2 text-xs">{d.departamento}</td>
@@ -1305,7 +1311,7 @@ export default function DosimetriaPage() {
                   {noDev.length === 0 && <tr><td colSpan={9} className="text-center py-10 text-muted-foreground">Sin registros</td></tr>}
                   {noDev.map(n => (
                     <tr key={n.id} className={`border-t hover:bg-red-50 ${n.extraviado?"bg-rose-50":""}`}>
-                      <td className="px-3 py-2 font-medium text-red-700 whitespace-nowrap">{n.periodo}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" title={n.periodo}><TrimestreBadge q={n.trimestre} year={n.anio} /></td>
                       <td className="px-3 py-2 max-w-[180px] truncate" title={n.nombre}>{n.nombre}</td>
                       <td className="px-3 py-2 text-muted-foreground text-xs">{n.rut}</td>
                       <td className="px-3 py-2 text-xs">{n.departamento}</td>

@@ -7,6 +7,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
+import { TrimestreBadge, TrimestreSelector, TrimestreTick } from "@/components/dosimetry/trimestre";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import { Download, FileSpreadsheet, LayoutDashboard, PackageCheck, PackageX, UserX, RefreshCw } from "lucide-react";
 import { BotonSecundario } from "@/components/residuos/residuos-formularios";
@@ -209,12 +210,6 @@ function Panel() {
             {anios.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
         </label>
-        <label className="text-xs text-muted-foreground">Trimestre<br />
-          <select className={filtroCls} value={trim} onChange={(e) => setTrim(e.target.value)}>
-            <option value="todos">Todos</option>
-            {[1, 2, 3, 4].map((t) => <option key={t} value={t}>T{t}</option>)}
-          </select>
-        </label>
         <label className="text-xs text-muted-foreground">Servicio clínico<br />
           <select className={filtroCls} value={serv} onChange={(e) => setServ(e.target.value)}>
             <option value="todos">Todos</option>
@@ -223,6 +218,14 @@ function Panel() {
         </label>
         <BotonSecundario onClick={cargar}><RefreshCw className="h-4 w-4" />Actualizar</BotonSecundario>
       </div>
+
+      <TrimestreSelector
+        value={trim === "todos" ? null : trim}
+        onChange={(n) => setTrim(n ? String(n) : "todos")}
+        year={anio === "todos" ? null : anio}
+        disponibles={anio === "todos" ? undefined : [...new Set(delAnio.map((u) => u.quarter))]}
+        conteos={anio === "todos" ? undefined : Object.fromEntries([1, 2, 3, 4].map((n) => [n, delAnio.filter((u) => u.quarter === n && (serv === "todos" || u.servicio === serv)).length]))}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Indicador titulo="Dosímetros" valor={k.total} detalle="Asignados o informados en el período" color="hsl(var(--primary))" />
@@ -236,12 +239,12 @@ function Panel() {
         {serie.length ? (
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={serie} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+              <BarChart data={serie} margin={{ top: 4, right: 8, left: -12, bottom: 14 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis dataKey="periodo" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+                <XAxis dataKey="periodo" interval={0} tick={<TrimestreTick />} stroke="hsl(var(--muted-foreground))" />
                 <YAxis fontSize={11} allowDecimals={false} stroke="hsl(var(--muted-foreground))" />
                 <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 12, paddingTop: 22 }} />
                 {ESTADOS_PANEL.map((e) => <Bar key={e} dataKey={e} stackId="a" fill={COLOR_ESTADO[e]} isAnimationActive={false} />)}
               </BarChart>
             </ResponsiveContainer>
@@ -298,7 +301,7 @@ function Panel() {
             <tbody>
               {detalle.slice(0, 500).map((u) => (
                 <tr key={`${u.codigo}-${u.year}-${u.quarter}`} className="border-b border-border/60">
-                  <td className={td}>T{u.quarter}-{u.year}</td>
+                  <td className={td}><TrimestreBadge q={u.quarter} year={u.year} /></td>
                   <td className={clsx(td, "font-mono text-xs")}>{u.codigo}</td>
                   <td className={td}>{u.worker_name ?? "—"}</td>
                   <td className={td}>{u.worker_rut ?? "—"}</td>

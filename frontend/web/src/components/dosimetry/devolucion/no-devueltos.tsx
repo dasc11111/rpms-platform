@@ -5,6 +5,7 @@
  * seguimiento (citación, entrevista) y el PDF de la entrevista con vista previa.
  */
 import * as React from "react";
+import { TrimestreBadge } from "@/components/dosimetry/trimestre";
 import { clsx } from "clsx";
 import { FileText, Loader2, Save, X } from "lucide-react";
 import { BotonPrimario, BotonSecundario, inputCls } from "@/components/residuos/residuos-formularios";
@@ -128,7 +129,7 @@ export function NoDevueltos() {
                     <td className={td}>
                       <span className={clsx("inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold", p.veces >= 3 ? "bg-danger text-white" : p.veces === 2 ? "bg-warning/20 text-warning" : "bg-muted")}>{p.veces}</span>
                     </td>
-                    <td className={td}>{p.trimestres.join(" · ")}</td>
+                    <td className={td}><span className="inline-flex gap-1">{p.trimestres.map((t) => <TrimestreBadge key={t} q={t} />)}</span></td>
                     <td className={td}><span className={clsx("rounded-full px-2 py-0.5 text-xs font-medium", COLOR_SEG[p.seguimiento.estado])}>{p.seguimiento.estado}</span></td>
                     <td className={td}>
                       {p.seguimiento.fecha_entrevista ? fmtFecha(p.seguimiento.fecha_entrevista) : ""}
@@ -154,7 +155,7 @@ export function NoDevueltos() {
             <tbody>
               {detalle.map((u) => (
                 <tr key={`${u.codigo}-${u.quarter}`} className="border-b border-border/60">
-                  <td className={td}>T{u.quarter}-{u.year}</td>
+                  <td className={td}><TrimestreBadge q={u.quarter} year={u.year} /></td>
                   <td className={clsx(td, "font-mono text-xs")}>{u.codigo}{u.extraviado ? <span className="ml-1 text-xs text-danger">(extraviado)</span> : null}</td>
                   <td className={td}>{u.worker_name ?? "—"}</td>
                   <td className={td}>{u.worker_rut ?? "—"}</td>
@@ -226,7 +227,7 @@ function FichaSeguimiento({ persona, detalle, onClose, onSaved }: {
             <ul className="space-y-1 text-sm">
               {detalle.map((u) => (
                 <li key={`${u.codigo}-${u.quarter}`} className="flex flex-wrap gap-x-3">
-                  <span className="font-medium">T{u.quarter}-{u.year}</span>
+                  <TrimestreBadge q={u.quarter} year={u.year} />
                   <span className="font-mono text-xs leading-5">{u.codigo}</span>
                   <span className="text-xs leading-5 text-muted-foreground">{ORIGEN_LABEL[u.fuente]}</span>
                 </li>

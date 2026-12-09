@@ -2,6 +2,8 @@
 
 
 import { useEffect, useState, useMemo } from "react";
+import { TRIMESTRES } from "@/lib/trimestres";
+import { TrimestreTh } from "@/components/dosimetry/trimestre";
 import {
   Activity, Search, Download, AlertTriangle, Users, TrendingUp, Filter,
 } from "lucide-react";
@@ -263,10 +265,10 @@ export default function DosimetryAnnualSummaryPage() {
                     <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">RUN</th>
                     <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">Departamento</th>
                     <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">Tipo</th>
-                    <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">T1</th>
-                    <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">T2</th>
-                    <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">T3</th>
-                    <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">T4</th>
+                    <th className="text-right px-4 py-3 font-semibold text-xs" style={{ background: TRIMESTRES[1].soft }}><TrimestreTh q={1} /></th>
+                    <th className="text-right px-4 py-3 font-semibold text-xs" style={{ background: TRIMESTRES[2].soft }}><TrimestreTh q={2} /></th>
+                    <th className="text-right px-4 py-3 font-semibold text-xs" style={{ background: TRIMESTRES[3].soft }}><TrimestreTh q={3} /></th>
+                    <th className="text-right px-4 py-3 font-semibold text-xs" style={{ background: TRIMESTRES[4].soft }}><TrimestreTh q={4} /></th>
                     <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">Total mSv</th>
                     <th className="px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide min-w-[120px]">% Límite</th>
                     <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">Estado</th>
@@ -287,10 +289,10 @@ export default function DosimetryAnnualSummaryPage() {
                         <td className="px-4 py-2.5">
                           <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-1.5 py-0.5 rounded">{r.tipod ?? "—"}</span>
                         </td>
-                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t1, r.tipod)}`}>{fmtDose(r.t1)}</td>
-                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t2, r.tipod)}`}>{fmtDose(r.t2)}</td>
-                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t3, r.tipod)}`}>{fmtDose(r.t3)}</td>
-                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t4, r.tipod)}`}>{fmtDose(r.t4)}</td>
+                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t1, r.tipod)}`} style={{ background: TRIMESTRES[1].soft + "8C" }}>{fmtDose(r.t1)}</td>
+                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t2, r.tipod)}`} style={{ background: TRIMESTRES[2].soft + "8C" }}>{fmtDose(r.t2)}</td>
+                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t3, r.tipod)}`} style={{ background: TRIMESTRES[3].soft + "8C" }}>{fmtDose(r.t3)}</td>
+                        <td className={`px-4 py-2.5 text-right tabular-nums ${doseColor(r.t4, r.tipod)}`} style={{ background: TRIMESTRES[4].soft + "8C" }}>{fmtDose(r.t4)}</td>
                         <td className={`px-4 py-2.5 text-right tabular-nums font-semibold ${doseColor(r.total, r.tipod)}`}>{r.total.toFixed(2)}</td>
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2">
