@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { catalogVocabulary, searchCatalog } from "@/lib/search/catalog";
 import { searchRecords } from "@/lib/search/records";
 import { suggestCorrection } from "@/lib/search/fuzzy";
+import { buscarParaBusquedaGlobal } from "@/lib/ordenamiento";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,28 @@ export async function GET(req: NextRequest) {
     vocabulary = res.vocabulary;
   } catch {
     records = [];
+  }
+
+  // Ordenamiento Nuclear y Radiológico: búsqueda por nombre y contenido de las normas (PDF).
+  if (!onlyModule || moduleSlug === "ordenamiento") {
+    try {
+      const normas = await buscarParaBusquedaGlobal(q, onlyModule ? limit : 6);
+      const hits = normas.map((n, i) => ({
+        id: n.id,
+        type: "ordenamiento" as const,
+        title: n.title,
+        subtitle: n.subtitle,
+        href: n.href,
+        meta: n.meta,
+        moduleSlug: "ordenamiento",
+        moduleTitle: "Ordenamiento Nuclear y Radiológico",
+        score: Math.max(0.5, 0.95 - i * 0.05),
+        approximate: false,
+      }));
+      records = [...records, ...hits];
+    } catch {
+      /* el módulo aún no está importado: se ignora */
+    }
   }
 
   let suggestion: string | null = null;

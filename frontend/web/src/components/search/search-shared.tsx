@@ -9,7 +9,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   AlertTriangle, Atom, BadgeCheck, BookOpen, ClipboardCheck, ClipboardList, Droplets, FileText, FlaskConical,
   GraduationCap, HardHat, LayoutGrid, ListTree, MapPin, MonitorCog, Radio, Recycle, ShieldAlert, Syringe,
-  Target, Truck, User, Waves, Zap, PanelsTopLeft,
+  Target, Truck, User, Waves, Zap, PanelsTopLeft, Scale,
 } from "lucide-react";
 import { highlightParts } from "@/lib/search/fuzzy";
 import { searchCatalog, type CatalogEntry } from "@/lib/search/catalog";
@@ -56,6 +56,7 @@ export const RECORD_META: Record<string, { label: string; icon: LucideIcon }> = 
   "env-point": { label: "Punto ambiental", icon: MapPin },
   contamination: { label: "Contaminación", icon: Droplets },
   "linac-doc": { label: "Documento LINAC", icon: FileText },
+  ordenamiento: { label: "Normativa", icon: Scale },
 };
 
 const FALLBACK_META = { label: "Registro", icon: FileText };

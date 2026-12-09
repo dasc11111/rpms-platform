@@ -8,7 +8,7 @@
  */
 import type { LucideIcon } from "lucide-react";
 import {
-  Gauge, Users, Radar, Wrench, CheckSquare, Zap, Atom, Recycle, ShieldCheck, Scale,
+  Gauge, Users, Radar, Wrench, CheckSquare, Zap, Atom, Recycle, ShieldCheck, Scale, Library,
 } from "lucide-react";
 
 export interface ModuleLink {
@@ -411,6 +411,22 @@ export const MODULES: AppModule[] = [
           { href: "/incidents", label: "Incidentes" },
           { href: "/emergency", label: "Plan de contingencia" },
           { href: "/emergency-drills", label: "Simulacros de emergencia" },
+        ],
+      },
+    ],
+  },  {
+    slug: "ordenamiento",
+    title: "Ordenamiento Nuclear y Radiológico",
+    short: "Ordenamiento N y R",
+    description: "Normativa vigente ordenada por jerarquía (leyes, decretos, normas técnicas, resoluciones y guías IAEA/ICRP), con buscador en el contenido, vista previa, descarga y envío por correo.",
+    icon: Library,
+    home: "/ordenamiento",
+    sections: [
+      {
+        title: "Biblioteca normativa",
+        links: [
+          { href: "/ordenamiento", label: "Buscador y biblioteca", hint: "Busca en nombres y contenido de cada documento" },
+          { href: "/ordenamiento/papelera", label: "Papelera y versiones anteriores" },
         ],
       },
     ],

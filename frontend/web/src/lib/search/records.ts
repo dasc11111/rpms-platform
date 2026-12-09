@@ -16,7 +16,7 @@ export type RecordType =
   | "worker" | "dosimeter" | "document" | "procedure" | "instrument" | "equipment" | "source"
   | "i131" | "incident" | "rt-incident" | "spill" | "capa" | "plan" | "risk" | "training"
   | "compliance" | "ppe" | "waste" | "transport" | "radionuclide" | "env-point" | "contamination"
-  | "linac-doc" | "installation";
+  | "linac-doc" | "installation" | "ordenamiento";
 
 export interface RecordEntry {
   id: string;
