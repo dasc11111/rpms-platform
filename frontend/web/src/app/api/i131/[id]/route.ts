@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { ensureI131Schema } from "@/lib/i131-db";
 import { I131_SUGGESTION_FIELDS, buildAdminDate, buildDedupeKey } from "@/lib/i131";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
     const body = await req.json();
+    await ensureI131Schema();
 
   const { rows: currentRows } = await sql`SELECT * FROM i131_administrations WHERE id = ${id}`;
     const current = currentRows[0];

@@ -280,7 +280,7 @@ export const MODULES: AppModule[] = [
         title: "Medicina nuclear",
         links: [
           { href: "/nuclear-medicine", label: "Panel de Medicina Nuclear", hint: "Indicadores, alertas y estado del activímetro" },
-          { href: "/i131", label: "Terapia con I‑131", hint: "Administraciones, aislamiento y alta, estadísticas" },
+          { href: "/i131", label: "Terapia con I‑131", hint: "Panel clínico, registros, retratamientos y actividad acumulada" },
           { href: "/petct", label: "PET/CT", hint: "Exámenes, estadísticas y alertas" },
           { href: "/radiopharmacy", label: "Radiofarmacia" },
           { href: "/room-clearance", label: "Liberación de salas", hint: "Contaminación de laboratorio y sala" },

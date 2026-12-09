@@ -1,309 +1,286 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { clsx } from "clsx";
+import { AlertTriangle, Info, ShieldAlert, ShieldCheck } from "lucide-react";
 import {
-  Activity,
-  CalendarDays,
-  Gauge,
-  Layers,
-  TrendingUp,
-  Users,
-  Zap,
-} from "lucide-react";
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
+  ResponsiveContainer, ComposedChart, BarChart, Bar, Line, ScatterChart, Scatter, XAxis, YAxis, ZAxis,
+  CartesianGrid, Tooltip, Legend, ReferenceLine,
 } from "recharts";
 import type { I131Filters } from "./i131-search-panel";
-import { mesNombre } from "@/lib/i131";
+import {
+  INDICACIONES, MCI_A_GBQ, TOLERANCIA_ACTIVIDAD_PCT, UMBRAL_ACUMULADA_MCI, UMBRAL_HOSPITALIZACION_MCI,
+  type AnalisisI131, type Indicacion,
+} from "@/lib/i131-analitica";
 
-type Stats = {
-  totals: {
-    total: number;
-    today: number;
-    month: number;
-    year: number;
-    patients: number;
-    studies: number;
-    maxDosis: number;
-    avgDosis: number;
-    totalDosis: number;
-    promedioDiario: number;
-    promedioMensual: number;
-  };
-  radiofarmacoTop: { radiofarmaco: string; count: number; total_dosis: number } | null;
-  porRadiofarmaco: { radiofarmaco: string; count: number; total_dosis: number }[];
-  porTipoExamen: { tipo_examen: string; count: number }[];
-  porMedico: { medico_solicitante: string; count: number }[];
-  porProcedencia: { procedencia: string; count: number }[];
-  porDiagnostico: { diagnostico: string; count: number }[];
-  porEquipo: { equipo: string; count: number }[];
-  porPrevision: { prevision: string; count: number }[];
-  tendenciaMensual: { year: number; month: number; count: number; total_dosis: number }[];
-  evolucionAnual: { year: number; count: number; total_dosis: number }[];
-};
+const nf = (v: number, d = 0) => v.toLocaleString("es-CL", { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtFecha = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("es-CL", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
-const PIE_COLORS = ["#2563eb", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#0891b2"];
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  hint,
-}: {
-  label: string;
-  value: string | number;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  hint?: string;
+function Kpi({ titulo, valor, unidad, detalle, tono = "neutro" }: {
+  titulo: string; valor: string; unidad?: string; detalle?: React.ReactNode; tono?: "neutro" | "ok" | "alerta" | "critico";
 }) {
   return (
-    <div className="flex flex-col justify-between rounded-lg border border-border bg-surface p-3">
-      <div className="flex items-start justify-between">
-        <span className="text-[11px] font-medium uppercase text-muted-foreground">{label}</span>
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={2} />
-      </div>
-      <div className="mt-2 flex items-baseline gap-1.5">
-        <span className="text-2xl font-semibold tabular-nums">{value}</span>
-        {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
-      </div>
+    <div className={clsx("rounded-lg border bg-surface p-4",
+      tono === "critico" ? "border-danger/40" : tono === "alerta" ? "border-warning/50" : "border-border")}>
+      <p className="text-xs font-medium text-muted-foreground">{titulo}</p>
+      <p className="mt-1 flex items-baseline gap-1">
+        <span className={clsx("text-2xl font-semibold tabular-nums",
+          tono === "critico" ? "text-danger" : tono === "alerta" ? "text-warning" : tono === "ok" ? "text-success" : "text-foreground")}>{valor}</span>
+        {unidad ? <span className="text-sm text-muted-foreground">{unidad}</span> : null}
+      </p>
+      {detalle ? <p className="mt-1 text-xs text-muted-foreground">{detalle}</p> : null}
     </div>
   );
 }
 
-function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
+function Tarjeta({ titulo, subtitulo, children, className, accion }: {
+  titulo: string; subtitulo?: string; children: React.ReactNode; className?: string; accion?: React.ReactNode;
+}) {
   return (
-    <div className="rounded-lg border border-border bg-surface p-4">
-      <h3 className="mb-3 text-xs font-semibold uppercase text-muted-foreground">{title}</h3>
+    <section className={clsx("rounded-lg border border-border bg-surface p-4", className)}>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">{titulo}</h3>
+          {subtitulo ? <p className="text-xs text-muted-foreground">{subtitulo}</p> : null}
+        </div>
+        {accion}
+      </div>
       {children}
-    </div>
+    </section>
   );
 }
 
 function filtersToQuery(filters: I131Filters) {
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(filters)) {
-    if (v) params.set(k, v);
-  }
+  for (const [k, v] of Object.entries(filters)) if (v) params.set(k, v);
   return params.toString();
 }
 
-// Dashboard 100% automatico: se recalcula solo, sin botones de actualizacion,
-// cada vez que cambian los filtros o que se crea/edita/elimina un registro
-// (prop "version").
 export function I131Dashboard({ filters, version }: { filters: I131Filters; version: number }) {
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [a, setA] = useState<AnalisisI131 | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
-    const qs = filtersToQuery(filters);
-    fetch(`/api/i131/stats?${qs}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data) setStats(data);
+    let vivo = true;
+    fetch(`/api/i131/stats?${filtersToQuery(filters)}`)
+      .then(async (r) => {
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || "Error al cargar");
+        if (vivo) { setA(j); setError(null); }
       })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+      .catch((e) => vivo && setError((e as Error).message));
+    return () => { vivo = false; };
   }, [filters, version]);
 
-  if (!stats) {
-    return <div className="text-sm text-muted-foreground">Cargando indicadores...</div>;
+  if (error) return <p className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger">{error}</p>;
+  if (!a) return <p className="text-sm text-muted-foreground">Calculando indicadores…</p>;
+  if (a.kpis.total === 0) {
+    return <p className="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted-foreground">No hay administraciones que coincidan con los filtros.</p>;
   }
 
-  const t = stats.totals;
-  const tendencia = stats.tendenciaMensual.map((r) => ({
-    label: `${mesNombre(r.month).slice(0, 3)} ${String(r.year).slice(2)}`,
-    count: r.count,
-    dosis: Number(r.total_dosis),
-  }));
-  const evolucion = stats.evolucionAnual.map((r) => ({
-    year: String(r.year),
-    count: r.count,
-    dosis: Number(r.total_dosis),
-  }));
-  const topDiagnostico = stats.porDiagnostico.slice(0, 10);
-  const topMedico = stats.porMedico.slice(0, 10);
-  const topProcedencia = stats.porProcedencia.slice(0, 10);
-  const topEquipoTipo = [
-    ...stats.porEquipo.map((r) => ({ label: r.equipo, count: r.count, tipo: "Equipo" })),
-    ...stats.porTipoExamen.map((r) => ({ label: r.tipo_examen, count: r.count, tipo: "Tipo examen" })),
-  ]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 10);
-
-  // Heatmap simple year x month
-  const years = Array.from(new Set(stats.tendenciaMensual.map((r) => r.year))).sort();
-  const maxCount = Math.max(1, ...stats.tendenciaMensual.map((r) => r.count));
+  const k = a.kpis;
+  const variacion = k.ultimos12mPrevios ? (100 * (k.ultimos12m - k.ultimos12mPrevios)) / k.ultimos12mPrevios : null;
+  const dentroPct = k.evaluablesTolerancia ? (100 * (k.evaluablesTolerancia - k.fueraTolerancia)) / k.evaluablesTolerancia : null;
+  const porInd = Object.fromEntries(a.dispersion.length ? (Object.keys(INDICACIONES) as Indicacion[]).map((id) => [id, a.dispersion.filter((p) => p.indicacion === id)]) : []) as Record<Indicacion, AnalisisI131["dispersion"]>;
+  const meses = new Set(Object.keys(a.heatmap.celdas));
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-5">
-        <StatCard label="Total administraciones" value={t.total} icon={Layers} />
-        <StatCard label="Hoy" value={t.today} icon={CalendarDays} />
-        <StatCard label="Este mes" value={t.month} icon={CalendarDays} />
-        <StatCard label="Este año" value={t.year} icon={CalendarDays} />
-        <StatCard label="Pacientes" value={t.patients} icon={Users} />
-        <StatCard label="Tipos de estudio" value={t.studies} icon={Activity} />
-        <StatCard label="Máxima actividad" value={`${t.maxDosis.toFixed(0)} mCi`} icon={Zap} />
-        <StatCard label="Actividad promedio" value={`${t.avgDosis.toFixed(1)} mCi`} icon={Gauge} />
-        <StatCard label="Promedio diario" value={t.promedioDiario} icon={TrendingUp} />
-        <StatCard label="Promedio mensual" value={t.promedioMensual} icon={TrendingUp} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Kpi titulo="Administraciones" valor={nf(k.total)}
+          detalle={<>Últimos 12 meses: <b className="text-foreground">{k.ultimos12m}</b>{variacion != null ? ` (${variacion >= 0 ? "+" : ""}${nf(variacion)} % vs 12 m previos)` : ""}</>} />
+        <Kpi titulo="Pacientes tratados" valor={nf(k.pacientes)} detalle={`${k.retratados} con más de una terapia`} />
+        <Kpi titulo="Actividad total administrada" valor={nf(k.actividadTotalMci * MCI_A_GBQ, 1)} unidad="GBq" detalle={`${nf(k.actividadTotalMci)} mCi`} />
+        <Kpi titulo={`Terapias > ${UMBRAL_HOSPITALIZACION_MCI} mCi`} valor={nf(k.hospitalizadas)}
+          detalle={`Requieren hospitalización/aislamiento · ${k.ambulatorias} ambulatorias`} />
+        <Kpi titulo={`Exactitud de actividad (±${TOLERANCIA_ACTIVIDAD_PCT} %)`} valor={dentroPct == null ? "—" : nf(dentroPct, 1)} unidad={dentroPct == null ? undefined : "%"}
+          tono={k.fueraTolerancia ? "alerta" : "ok"}
+          detalle={`${k.fueraTolerancia} de ${k.evaluablesTolerancia} fuera de tolerancia (solicitada vs administrada)`} />
+        <Kpi titulo="Tasa de dosis a 1 m (mediana)" valor={k.tasaDosisMediana == null ? "—" : nf(k.tasaDosisMediana, 1)} unidad={k.tasaDosisMediana == null ? undefined : "µSv/h"}
+          tono={k.conTasaDosis < k.hospitalizadas ? "alerta" : "neutro"}
+          detalle={`Registrada en ${k.conTasaDosis} de ${k.total} administraciones`} />
       </div>
 
-      {stats.radiofarmacoTop && (
-        <div className="rounded-lg border border-border bg-accent-subtle p-3 text-sm">
-          Radiofármaco más utilizado:{" "}
-          <span className="font-semibold">{stats.radiofarmacoTop.radiofarmaco}</span> ({stats.radiofarmacoTop.count}{" "}
-          administraciones, {Number(stats.radiofarmacoTop.total_dosis).toFixed(0)} mCi acumulados)
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <ChartCard title="Tendencia mensual">
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={tendencia}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis dataKey="label" fontSize={10} />
-              <YAxis fontSize={10} />
-              <Tooltip />
-              <Line type="monotone" dataKey="count" stroke="#2563eb" strokeWidth={2} dot={false} name="Administraciones" />
-            </LineChart>
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Tarjeta titulo="Actividad mensual por indicación" subtitulo="Administraciones (barras) y actividad total del mes en GBq (línea)" className="xl:col-span-2">
+          <ResponsiveContainer width="100%" height={280}>
+            <ComposedChart data={a.mensual} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
+              <YAxis yAxisId="n" allowDecimals={false} fontSize={11} />
+              <YAxis yAxisId="g" orientation="right" fontSize={11} unit=" GBq" width={70} />
+              <Tooltip formatter={(v: number, n: string) => (n === "GBq" ? `${nf(v, 2)} GBq` : v)} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar yAxisId="n" dataKey="cdt" stackId="i" name="CDT" fill={INDICACIONES.cdt.color} />
+              <Bar yAxisId="n" dataKey="hiper" stackId="i" name="Hipertiroidismo" fill={INDICACIONES.hiper.color} />
+              <Bar yAxisId="n" dataKey="otra" stackId="i" name="Otra" fill={INDICACIONES.otra.color} />
+              <Line yAxisId="g" dataKey="gbq" name="GBq" stroke="#0b2b33" strokeWidth={2} dot={false} />
+            </ComposedChart>
           </ResponsiveContainer>
-        </ChartCard>
+        </Tarjeta>
 
-        <ChartCard title="Evolución anual">
-          <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={evolucion}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis dataKey="year" fontSize={10} />
-              <YAxis fontSize={10} />
-              <Tooltip />
-              <Area type="monotone" dataKey="count" stroke="#16a34a" fill="#16a34a33" name="Administraciones" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </ChartCard>
+        <Tarjeta titulo="Alertas y calidad del registro" subtitulo="Revisión automática del libro de administraciones">
+          {a.calidad.length === 0 ? (
+            <p className="flex items-center gap-2 rounded-md bg-success-subtle px-3 py-2 text-sm text-success"><ShieldCheck className="h-4 w-4" /> Sin observaciones.</p>
+          ) : (
+            <ul className="space-y-2">
+              {a.calidad.map((c) => (
+                <li key={c.id} className={clsx("flex gap-2 rounded-md px-3 py-2 text-sm",
+                  c.nivel === "critica" ? "bg-danger-subtle" : c.nivel === "media" ? "bg-warning-subtle" : "bg-muted")}>
+                  {c.nivel === "critica" ? <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" /> : c.nivel === "media" ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
+                  <span><b className="tabular-nums">{c.n}</b> {c.texto}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-xs text-muted-foreground">Última administración registrada: {fmtFecha(k.ultimaFecha)}</p>
+        </Tarjeta>
+      </div>
 
-        <ChartCard title="Top 10 diagnósticos">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={topDiagnostico} layout="vertical" margin={{ left: 40 }}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis type="number" fontSize={10} />
-              <YAxis type="category" dataKey="diagnostico" fontSize={9} width={140} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#2563eb" name="Administraciones" />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        <ChartCard title="Distribución por previsión">
-          <ResponsiveContainer width="100%" height={240}>
-            <PieChart>
-              <Pie data={stats.porPrevision} dataKey="count" nameKey="prevision" outerRadius={80} label>
-                {stats.porPrevision.map((_, i) => (
-                  <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        <ChartCard title="Top 10 Médico Nuclear">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={topMedico} layout="vertical" margin={{ left: 40 }}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis type="number" fontSize={10} />
-              <YAxis type="category" dataKey="medico_solicitante" fontSize={9} width={140} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#7c3aed" name="Administraciones" />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        <ChartCard title="Distribución por procedencia">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={topProcedencia} layout="vertical" margin={{ left: 40 }}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis type="number" fontSize={10} />
-              <YAxis type="category" dataKey="procedencia" fontSize={9} width={140} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#d97706" name="Administraciones" />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        <ChartCard title="Ranking Top 10 (equipo / tipo de examen)">
-          <ol className="space-y-1.5 text-sm">
-            {topEquipoTipo.map((r, i) => (
-              <li key={`${r.tipo}-${r.label}-${i}`} className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold">
-                    {i + 1}
-                  </span>
-                  <span className="truncate">{r.label || "—"}</span>
-                  <span className="text-[10px] text-muted-foreground">({r.tipo})</span>
-                </span>
-                <span className="font-medium tabular-nums">{r.count}</span>
-              </li>
-            ))}
-            {topEquipoTipo.length === 0 && <p className="text-muted-foreground">Sin datos suficientes.</p>}
-          </ol>
-        </ChartCard>
-
-        <ChartCard title="Heatmap de administraciones (año x mes)">
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Tarjeta titulo="Actividad administrada por indicación" subtitulo="Rangos de referencia SNMMI/EANM: hipertiroidismo 10–30 mCi; ablación 30–100; adyuvante 100–150; metastásico ≥ 150">
           <div className="overflow-x-auto">
-            <table className="w-full text-center text-[10px]">
-              <thead>
-                <tr>
-                  <th className="px-1 py-1 text-left">Año</th>
-                  {Array.from({ length: 12 }, (_, i) => (
-                    <th key={i} className="px-1 py-1">
-                      {mesNombre(i + 1).slice(0, 3)}
-                    </th>
-                  ))}
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th className="py-2 text-left font-medium">Indicación</th>
+                  <th className="py-2 text-right font-medium">N</th>
+                  <th className="py-2 text-right font-medium">Mediana</th>
+                  <th className="py-2 text-right font-medium">Media</th>
+                  <th className="py-2 text-right font-medium">Rango (mCi)</th>
+                  <th className="py-2 text-right font-medium">Total (GBq)</th>
                 </tr>
               </thead>
               <tbody>
-                {years.map((y) => (
-                  <tr key={y}>
-                    <td className="px-1 py-1 text-left font-medium">{y}</td>
-                    {Array.from({ length: 12 }, (_, i) => {
-                      const found = stats.tendenciaMensual.find((r) => r.year === y && r.month === i + 1);
-                      const count = found?.count ?? 0;
-                      const intensity = count === 0 ? 0 : Math.max(0.15, count / maxCount);
-                      return (
-                        <td key={i} className="px-1 py-1">
-                          <div
-                            className="mx-auto flex h-6 w-6 items-center justify-center rounded"
-                            style={{ backgroundColor: `rgba(37, 99, 235, ${intensity})` }}
-                            title={`${count} administraciones`}
-                          >
-                            {count > 0 ? count : ""}
-                          </div>
-                        </td>
-                      );
-                    })}
+                {a.porIndicacion.filter((r) => r.n > 0).map((r) => (
+                  <tr key={r.id} className="border-b border-border last:border-0">
+                    <td className="py-2"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: r.color }} />{r.nombre}</td>
+                    <td className="py-2 text-right tabular-nums">{r.n}</td>
+                    <td className="py-2 text-right font-semibold tabular-nums">{r.mediana == null ? "—" : `${nf(r.mediana, 1)} mCi`}</td>
+                    <td className="py-2 text-right tabular-nums">{r.media == null ? "—" : nf(r.media, 1)}</td>
+                    <td className="py-2 text-right tabular-nums">{r.min == null ? "—" : `${nf(r.min)}–${nf(r.max ?? 0)}`}</td>
+                    <td className="py-2 text-right tabular-nums">{nf(r.total * MCI_A_GBQ, 1)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </ChartCard>
+          <ResponsiveContainer width="100%" height={180} className="mt-3">
+            <BarChart data={a.bandas} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="nombre" fontSize={11} />
+              <YAxis allowDecimals={false} fontSize={11} />
+              <Tooltip />
+              <Bar dataKey="cdt" stackId="b" name="CDT" fill={INDICACIONES.cdt.color} />
+              <Bar dataKey="hiper" stackId="b" name="Hipertiroidismo" fill={INDICACIONES.hiper.color} />
+              <Bar dataKey="otra" stackId="b" name="Otra" fill={INDICACIONES.otra.color} />
+            </BarChart>
+          </ResponsiveContainer>
+        </Tarjeta>
+
+        <Tarjeta titulo="Actividad por paciente en el tiempo" subtitulo="Cada punto es una administración; líneas en 30, 100 y 150 mCi">
+          <ResponsiveContainer width="100%" height={340}>
+            <ScatterChart margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} fontSize={11}
+                tickFormatter={(t: number) => new Date(t).toLocaleDateString("es-CL", { month: "short", year: "2-digit" })} />
+              <YAxis dataKey="mci" type="number" fontSize={11} unit=" mCi" width={70} />
+              <ZAxis range={[40, 40]} />
+              <Tooltip cursor={{ strokeDasharray: "3 3" }}
+                content={({ payload }) => {
+                  const p = payload?.[0]?.payload as AnalisisI131["dispersion"][number] | undefined;
+                  if (!p) return null;
+                  return (
+                    <div className="rounded-md border border-border bg-surface px-3 py-2 text-xs shadow">
+                      <p className="font-semibold">{p.paciente}</p>
+                      <p>{fmtFecha(p.fecha)} · {nf(p.mci, 1)} mCi ({nf(p.mci * MCI_A_GBQ, 2)} GBq)</p>
+                      <p className="text-muted-foreground">{INDICACIONES[p.indicacion].nombre}</p>
+                    </div>
+                  );
+                }} />
+              {[30, 100, 150].map((y) => <ReferenceLine key={y} y={y} stroke="#94a3b8" strokeDasharray="4 4" />)}
+              {(Object.keys(INDICACIONES) as Indicacion[]).map((id) => (porInd[id]?.length ? (
+                <Scatter key={id} name={INDICACIONES[id].corto} data={porInd[id]} fill={INDICACIONES[id].color} />
+              ) : null))}
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+            </ScatterChart>
+          </ResponsiveContainer>
+        </Tarjeta>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Tarjeta titulo="Retratamientos y actividad acumulada" subtitulo={`Pacientes con más de una administración. Umbral de evaluación: ${UMBRAL_ACUMULADA_MCI} mCi (22,2 GBq) acumulados`}
+          accion={<Link href="/i131/registros" className="text-xs font-medium text-accent hover:underline">Ver registros</Link>}>
+          {a.retratamientos.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Ningún paciente con más de una administración en el período.</p>
+          ) : (
+            <div className="max-h-72 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-surface text-xs text-muted-foreground">
+                  <tr className="border-b border-border">
+                    <th className="py-2 text-left font-medium">Paciente</th>
+                    <th className="py-2 text-right font-medium">Terapias</th>
+                    <th className="py-2 text-left font-medium pl-3">Fechas</th>
+                    <th className="py-2 text-right font-medium">Acumulada</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {a.retratamientos.map((r) => (
+                    <tr key={r.clave} className="border-b border-border last:border-0">
+                      <td className="py-2">{r.paciente}</td>
+                      <td className="py-2 text-right tabular-nums">{r.n}</td>
+                      <td className="py-2 pl-3 text-xs text-muted-foreground">{r.fechas.map(fmtFecha).join(" · ")}</td>
+                      <td className={clsx("py-2 text-right font-semibold tabular-nums", r.acumuladaMci >= UMBRAL_ACUMULADA_MCI && "text-danger")}>
+                        {nf(r.acumuladaMci)} mCi
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">El paciente se identifica por RUN; si no hay RUN, por nombre. Registrar el RUN mejora esta trazabilidad.</p>
+        </Tarjeta>
+
+        <Tarjeta titulo="Administraciones por mes" subtitulo="Mapa de calor año × mes">
+          <div className="overflow-x-auto">
+            <table className="w-full text-center text-xs">
+              <thead>
+                <tr className="text-muted-foreground">
+                  <th className="px-1 py-1 text-left font-medium">Año</th>
+                  {["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"].map((m, i) => <th key={i} className="px-1 py-1 font-medium">{m}</th>)}
+                  <th className="px-1 py-1 text-right font-medium">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {a.heatmap.years.map((y) => {
+                  let total = 0;
+                  return (
+                    <tr key={y}>
+                      <td className="px-1 py-1 text-left font-medium">{y}</td>
+                      {Array.from({ length: 12 }, (_, i) => {
+                        const clave = `${y}-${String(i + 1).padStart(2, "0")}`;
+                        const n = a.heatmap.celdas[clave] ?? 0;
+                        total += n;
+                        const alpha = n ? 0.15 + 0.85 * (n / a.heatmap.max) : 0;
+                        return (
+                          <td key={i} className="p-0.5">
+                            <div className={clsx("flex h-8 items-center justify-center rounded tabular-nums", !meses.has(clave) && "bg-muted/40", alpha > 0.55 ? "text-white" : "text-foreground")}
+                              style={n ? { background: `rgba(0,116,129,${alpha})` } : undefined} title={`${n} administraciones`}>
+                              {n || ""}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="px-1 py-1 text-right font-semibold tabular-nums">{total}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Tarjeta>
       </div>
     </div>
   );

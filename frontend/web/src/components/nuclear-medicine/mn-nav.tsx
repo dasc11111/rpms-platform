@@ -16,10 +16,8 @@ export const MN_TABS: Tab[] = [
   {
     href: "/i131", label: "Terapia I‑131",
     sub: [
-      { href: "/i131", label: "Administraciones" },
-      { href: "/i131/isolation", label: "Aislamiento y alta" },
-      { href: "/i131/stats", label: "Estadísticas" },
-      { href: "/i131/export", label: "Exportar" },
+      { href: "/i131", label: "Panel" },
+      { href: "/i131/registros", label: "Registros" },
       { href: "/i131/suggestions", label: "Listas de valores" },
     ],
   },

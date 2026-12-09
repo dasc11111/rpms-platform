@@ -128,7 +128,7 @@ const REPORT_TYPES = [
   {
     id: "i131",
     name: "Registro Administración I-131",
-    description: "Libro de administraciones de Yodo-131. Criterios de aislamiento DS 3/1985.",
+    description: "Libro de administraciones de Yodo-131: actividad prescrita vs administrada e indicación.",
     format: "CSV · PDF",
     regulation: "DS 3/1985",
     exportType: "i131",

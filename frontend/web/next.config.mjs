@@ -44,6 +44,13 @@ const nextConfig = {
         "dashboard", "alerts", "compliance", "trend", "report", "baseline", "constancy", "purity",
         "radionuclide-accuracy", "equipment", "inspection", "audit", "evidence", "service-events",
       ].map((v) => ({ source: `/quality-control/activimetro/${v}`, destination: "/quality-control/activimetro", permanent: false })),
+      // Terapia I‑131: se eliminó el aislamiento; estadísticas y exportación
+      // quedaron dentro del Panel y de Registros.
+      [
+        { source: "/i131/isolation", destination: "/i131", permanent: false },
+        { source: "/i131/stats", destination: "/i131", permanent: false },
+        { source: "/i131/export", destination: "/i131/registros", permanent: false },
+      ],
     );
   },
   async headers() {

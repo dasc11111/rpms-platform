@@ -64,7 +64,7 @@ export default async function MedicinaNuclearPanel() {
               <h2 className="text-[15px] font-semibold">Terapias con I‑131 por mes</h2>
               <p className="text-xs text-muted-foreground">Últimos 12 meses · última administración {f(p.i131?.ultima)}</p>
             </div>
-            <Link href="/i131/stats" className="text-sm font-medium text-accent hover:underline">Estadísticas</Link>
+            <Link href="/i131" className="text-sm font-medium text-accent hover:underline">Panel I‑131</Link>
           </header>
           <div className="p-5">{p.i131 ? <GraficoI131 serie={p.i131.serie} /> : <p className="py-10 text-center text-sm text-muted-foreground">Sin datos de I‑131.</p>}</div>
         </section>
