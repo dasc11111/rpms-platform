@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 
 export const dynamic = "force-dynamic";
 
@@ -27,45 +28,44 @@ export async function GET(req: NextRequest) {
 
     // ── Workers / POE ─────────────────────────────────────────────────────
     const [totalWorkers, activePoe] = await Promise.all([
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM workers WHERE active = TRUE`),
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM workers WHERE active = TRUE AND is_poe = TRUE`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM workers WHERE status = 'active'`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM workers WHERE status = 'active'`),
     ]);
 
     // ── Dosimetría ─────────────────────────────────────────────────────────
+    // Dosis anual por trabajador desde dosimetry_quarterly (una dosis por trimestre)
+    const WQ = `WITH wq AS (${WORKER_QUARTER_CTE}), w AS (SELECT worker_rut, SUM(dose) AS dose FROM wq WHERE year = ${year} GROUP BY worker_rut)`;
     const [dosimetryRecords, avgDose, maxDose, workersOver15, workersOver20] = await Promise.all([
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM dosimetry_records WHERE EXTRACT(YEAR FROM period_start) = ${year}`),
-      safeAvg(`SELECT ROUND(AVG(effective_dose_msv),2) AS avg FROM dosimetry_records WHERE EXTRACT(YEAR FROM period_start) = ${year} AND effective_dose_msv IS NOT NULL`),
-      safeAvg(`SELECT MAX(effective_dose_msv) AS avg FROM dosimetry_records WHERE EXTRACT(YEAR FROM period_start) = ${year}`),
-      safeCount(`SELECT COUNT(DISTINCT worker_id)::int AS cnt FROM dosimetry_records WHERE EXTRACT(YEAR FROM period_start) = ${year} AND effective_dose_msv > 15`),
-      safeCount(`SELECT COUNT(DISTINCT worker_id)::int AS cnt FROM dosimetry_records WHERE EXTRACT(YEAR FROM period_start) = ${year} AND effective_dose_msv > 20`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM dosimetry_quarterly WHERE year = ${year}`),
+      safeAvg(`${WQ} SELECT ROUND(AVG(dose)::numeric, 2) AS avg FROM w`),
+      safeAvg(`${WQ} SELECT MAX(dose) AS avg FROM w`),
+      safeCount(`${WQ} SELECT COUNT(*)::int AS cnt FROM w WHERE dose > 15`),
+      safeCount(`${WQ} SELECT COUNT(*)::int AS cnt FROM w WHERE dose > 20`),
     ]);
 
-    // Monthly dose trend
+    // Tendencia trimestral (se informa como meses 3, 6, 9, 12 para el gráfico existente)
     let doseMonthly: Array<{month:number; avg_dose:number; count:number}> = [];
     try {
-      const { rows } = await sql`
-        SELECT EXTRACT(MONTH FROM period_start)::int AS month,
-               ROUND(AVG(effective_dose_msv),3)::float AS avg_dose,
-               COUNT(*)::int AS count
-        FROM dosimetry_records
-        WHERE EXTRACT(YEAR FROM period_start) = ${year}
-          AND effective_dose_msv IS NOT NULL
-        GROUP BY month ORDER BY month
-      `;
+      const { rows } = await sql.query(
+        `WITH wq AS (${WORKER_QUARTER_CTE})
+         SELECT (quarter * 3)::int AS month, ROUND(AVG(dose)::numeric, 3)::float AS avg_dose, COUNT(*)::int AS count
+           FROM wq WHERE year = $1 GROUP BY quarter ORDER BY quarter`,
+        [year],
+      );
       doseMonthly = rows as typeof doseMonthly;
-    } catch { /* table may not exist */ }
+    } catch { /* sin datos */ }
 
     // ── Incidentes ─────────────────────────────────────────────────────────
     const [totalIncidents, reportedCchen] = await Promise.all([
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM incidents WHERE EXTRACT(YEAR FROM incident_date) = ${year} AND active = TRUE`),
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM incidents WHERE EXTRACT(YEAR FROM incident_date) = ${year} AND cchen_reported = TRUE`),
+      safeCount(`SELECT ((SELECT COUNT(*) FROM radiological_incidents WHERE EXTRACT(YEAR FROM incident_date) = ${year} AND COALESCE(active, TRUE)) + (SELECT COUNT(*) FROM rt_incidents WHERE EXTRACT(YEAR FROM incident_date) = ${year}) + (SELECT COUNT(*) FROM nm_incidents WHERE EXTRACT(YEAR FROM event_date) = ${year}))::int AS cnt`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM radiological_incidents WHERE EXTRACT(YEAR FROM incident_date) = ${year} AND cchen_notified = TRUE`),
     ]);
 
     // ── Capacitación ───────────────────────────────────────────────────────
     const [trainingEvents, trainedWorkers, avgTrainingHours] = await Promise.all([
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM training_records WHERE EXTRACT(YEAR FROM training_date) = ${year} AND active = TRUE`),
-      safeCount(`SELECT COUNT(DISTINCT worker_id)::int AS cnt FROM training_records WHERE EXTRACT(YEAR FROM training_date) = ${year}`),
-      safeAvg(`SELECT ROUND(AVG(duration_hours),1) AS avg FROM training_records WHERE EXTRACT(YEAR FROM training_date) = ${year}`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM training_sessions WHERE EXTRACT(YEAR FROM session_date) = ${year} AND COALESCE(active, TRUE)`),
+      safeCount(`SELECT COUNT(DISTINCT p.rut)::int AS cnt FROM training_participants p JOIN training_sessions s ON s.id = p.session_id WHERE EXTRACT(YEAR FROM s.session_date) = ${year} AND COALESCE(p.attended, TRUE)`),
+      safeAvg(`SELECT ROUND(AVG(duration_hours),1) AS avg FROM training_sessions WHERE EXTRACT(YEAR FROM session_date) = ${year}`),
     ]);
 
     // ── Comité ─────────────────────────────────────────────────────────────
@@ -90,9 +90,9 @@ export async function GET(req: NextRequest) {
 
     // ── Proveedores ────────────────────────────────────────────────────────
     const [vendorsTotal, vendorsCchen, vendorsExpired] = await Promise.all([
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM vendors WHERE active = TRUE`),
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM vendors WHERE cchen_authorized = TRUE AND active = TRUE`),
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM vendors WHERE cchen_auth_expiry < NOW() AND cchen_authorized = TRUE AND active = TRUE`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM service_providers WHERE COALESCE(active, TRUE)`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM service_providers WHERE COALESCE(cchen_authorization, '') <> '' AND COALESCE(active, TRUE)`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM service_providers WHERE cchen_auth_expiry < NOW() AND COALESCE(active, TRUE)`),
     ]);
 
     // ── Riesgos ────────────────────────────────────────────────────────────
@@ -106,8 +106,8 @@ export async function GET(req: NextRequest) {
 
     // ── Instrumento / calibraciones ────────────────────────────────────────
     const [instrTotal, instrExpiredCalib] = await Promise.all([
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM instruments WHERE active = TRUE`),
-      safeCount(`SELECT COUNT(*)::int AS cnt FROM instruments WHERE next_calibration_date < NOW() AND active = TRUE`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM instruments WHERE COALESCE(status, 'operativo') NOT IN ('baja','dado_de_baja')`),
+      safeCount(`SELECT COUNT(*)::int AS cnt FROM instruments i WHERE COALESCE(i.status, 'operativo') NOT IN ('baja','dado_de_baja','fuera_servicio') AND COALESCE((SELECT MAX(expiry_date) FROM calibrations c WHERE c.instrument_id = i.id), '1900-01-01') < CURRENT_DATE`),
     ]);
 
     // ── Compliance NS-06.0 ─────────────────────────────────────────────────
