@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, ChevronLeft } from "lucide-react";
 import { MODULES } from "@/lib/modules";
+import { sectionAnchor } from "@/lib/search/catalog";
+import { ModuleSearch } from "@/components/search/module-search";
 
 export function generateStaticParams() {
   return MODULES.map((m) => ({ slug: m.slug }));
@@ -28,9 +30,11 @@ export default async function ModuloPage({ params }: { params: Promise<{ slug: s
         </div>
       </div>
 
+      <ModuleSearch moduleSlug={mod.slug} moduleShort={mod.short} />
+
       <div className="grid gap-4 md:grid-cols-2">
         {mod.sections.map((s) => (
-          <section key={s.title} className="rounded-lg border border-border bg-surface p-4 shadow-sm">
+          <section key={s.title} id={sectionAnchor(s.title)} className="scroll-mt-20 rounded-lg target:ring-2 target:ring-accent border border-border bg-surface p-4 shadow-sm">
             <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{s.title}</h2>
             <ul className="divide-y divide-border">
               {s.links.map((l) => (
