@@ -34,10 +34,12 @@ export function Topbar() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex h-9 flex-1 max-w-md items-center gap-2 rounded-md border border-border bg-background px-2.5 text-sm text-muted-foreground hover:border-accent"
+          className="flex h-9 flex-1 max-w-xl items-center gap-2 rounded-md border border-border bg-background px-2.5 text-sm text-muted-foreground transition hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Buscar en todo el sistema (Ctrl K)"
         >
-          <Search className="h-4 w-4" strokeWidth={2} />
-          <span>Buscar trabajadores, equipos, documentos...</span>
+          <Search className="h-4 w-4 text-accent" strokeWidth={2.25} />
+          <span className="flex-1 truncate text-left">Buscar en todo el sistema: módulos, pantallas, personas, equipos…</span>
+          <kbd className="hidden rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground md:inline">Ctrl K</kbd>
         </button>
 
         {/* Notification bell with dynamic count */}

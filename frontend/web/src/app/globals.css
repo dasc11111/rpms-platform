@@ -46,3 +46,21 @@
   * { @apply border-border; }
   body { @apply bg-background text-foreground antialiased; }
 }
+
+/* Buscador global (cmdk): encabezados de grupo */
+[cmdk-group-heading] {
+  padding: 0.6rem 0.625rem 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+[cmdk-group] + [cmdk-group] {
+  border-top: 1px solid hsl(var(--border));
+  margin-top: 0.25rem;
+}
+
+/* Buscador de pantalla prellenado desde el buscador global (?q=) */
+.rpms-search-prefilled {
+  box-shadow: 0 0 0 3px hsl(var(--accent) / 0.35);
+  transition: box-shadow 0.4s ease;
+}

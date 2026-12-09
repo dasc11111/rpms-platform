@@ -9,6 +9,7 @@ import {
   ACTA_REFERENCIA_NORMATIVA,
   type ActaPuntoMedicion,
 } from "@/lib/waste";
+import { detectorDe, textoDetector } from "@/lib/alta-habitacion";
 
 export const dynamic = "force-dynamic";
 
@@ -116,7 +117,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const body1 = puntos.map((p) => [
     p.label,
-    `${Number(p.actividad_bq_cm2 ?? 0).toFixed(1)} Bq/cm2`,
+    p.bajo_ld
+      ? "< LD"
+      : `${Number(p.actividad_bq_cm2 ?? 0).toFixed(1)}${p.incertidumbre_bq_cm2 != null ? ` ± ${Number(p.incertidumbre_bq_cm2).toFixed(1)}` : ""} Bq/cm2`,
     p.tasa_dosis_usv_h !== null && p.tasa_dosis_usv_h !== undefined ? `${p.tasa_dosis_usv_h} µSv/hr` : "—",
     p.observacion,
   ]);
@@ -131,7 +134,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     theme: "grid",
   });
 
-  y = doc.lastAutoTable.finalY + 18;
+  y = doc.lastAutoTable.finalY + 12;
+
+  // Instrumento y método de cálculo (características del detector registradas en el acta).
+  const det = detectorDe(record.detector);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  const lim = puntos.find((p) => p.mda_bq_cm2 != null)?.mda_bq_cm2;
+  const instr = doc.splitTextToSize(
+    `Instrumento: ${textoDetector(det)} Actividad superficial = (lectura - fondo) / (eficiencia x area), ISO 7503-1` +
+      (lim != null ? `; limite de deteccion ${Number(lim).toFixed(2)} Bq/cm2, incertidumbre k=2.` : "."),
+    contentWidth,
+  );
+  doc.text(instr, margin, y);
+  y += instr.length * 11 + 10;
 
   const body2 = [
     ["SUPERFICIE Y EQUIPAMIENTO EN AREAS CONTROLADAS", ">30 (Contaminado)", ">45 µSv/hr"],

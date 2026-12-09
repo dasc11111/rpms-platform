@@ -251,7 +251,7 @@ export default function ManagementReportPage() {
             <Stat label="En almacenamiento" value={waste.in_storage ?? 0} alert={(waste.in_storage ?? 0) > 10} />
             <Stat label={`Liberados ${data.year}`} value={waste.released_this_year ?? 0} />
           </div>
-          <Link href="/waste-management" className="mt-3 inline-flex text-xs text-blue-600 hover:underline">Ver gestión de residuos →</Link>
+          <Link href="/residuos" className="mt-3 inline-flex text-xs text-blue-600 hover:underline">Ver gestión de residuos →</Link>
         </Section>
 
         {/* ── Planes de emergencia ─────────────────────────────────────────── */}

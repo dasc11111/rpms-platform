@@ -911,7 +911,7 @@ async function handleConfirm(params: {
 
   if (fileHash) {
     await sql`
-      INSERT INTO dosimetry_documents (file_name, file_hash, source_type, uploaded_by, record_count, created_at)
+      INSERT INTO dosimetry_documents (filename, file_hash, source_type, uploaded_by, records_count, uploaded_at)
       VALUES (${fileName || "import-dosimeters"}, ${fileHash}, 'dosimeters_import', ${uploadedBy}, ${rows.length}, now())
       ON CONFLICT DO NOTHING
     `.catch(() => { /* table may not exist */ });

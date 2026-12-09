@@ -37,10 +37,8 @@ export const MODULE_LABELS: Record<string, string> = {
 
   // ── I-131 ─────────────────────────────────────────────────
   "/i131": "Administración I-131",
-  "/i131/stats": "Estadísticas I-131",
-  "/i131/isolation": "Aislamiento I-131",
+  "/i131/registros": "Registros I-131",
   "/i131/suggestions": "Sugerencias I-131",
-  "/i131/export": "Exportar I-131",
 
   // ── Contaminación ─────────────────────────────────────────
   "/contamination": "Registro de Contaminación",
@@ -62,7 +60,7 @@ export const MODULE_LABELS: Record<string, string> = {
   "/room-clearance/stats": "Estadísticas Liberación de Sala",
 
   // ── Residuos Radiactivos ──────────────────────────────────
-  "/waste": "Residuos Radiactivos",
+  "/residuos": "Residuos Radiactivos",
   "/waste-management": "Gestión de Residuos",
   "/waste-expert": "Sistema Experto Residuos",
   "/waste-records": "Fichas de Residuos",
@@ -88,7 +86,7 @@ export const MODULE_LABELS: Record<string, string> = {
   "/instruments/maintenances": "Mantenimientos",
   "/maintenances-overview": "Resumen de Mantenimientos",
   "/ppe-radiation": "EPP Radiológico",
-  "/ppe": "Equipos de Protección Personal",
+  "/ppe-radiation/inventario": "Inventario de EPP radiológico",
 
   // ── Fuentes Radiactivas ───────────────────────────────────
   "/sources": "Fuentes Radiactivas",
@@ -117,8 +115,8 @@ export const MODULE_LABELS: Record<string, string> = {
   "/linac/export": "Exportar LINAC",
 
   // ── Transporte ────────────────────────────────────────────
-  "/transport": "Transporte Radiactivo",
-  "/transport/dashboard": "Dashboard Transporte",
+  "/transport": "Panel de Transporte Radiactivo",
+  "/transport/envios": "Registro de Envíos de Transporte",
   "/transport/authorization": "Autorización de Transporte CCHEN",
   "/transport/drivers": "Conductores Autorizados",
   "/transport/oprs": "OPRs de Transporte",

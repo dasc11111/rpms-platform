@@ -3,12 +3,45 @@ import { sql } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * La tabla radiopharmaceuticals nunca se creó en producción (ninguna ruta la
+ * creaba), por eso la página Radiofarmacia mostraba error y no permitía
+ * guardar. Se crea vacía si falta; no toca otras tablas.
+ */
+let ensured: Promise<void> | null = null;
+function ensureTable(): Promise<void> {
+  if (!ensured) {
+    ensured = sql`
+      CREATE TABLE IF NOT EXISTS radiopharmaceuticals (
+        id                    SERIAL PRIMARY KEY,
+        name                  TEXT NOT NULL,
+        isotope               TEXT,
+        half_life_days        NUMERIC(14,6),
+        batch_number          TEXT,
+        supplier              TEXT,
+        activity_bq           NUMERIC(24,4),
+        calibration_datetime  TIMESTAMPTZ,
+        expiry_datetime       TIMESTAMPTZ,
+        volume_ml             NUMERIC(12,4),
+        concentration_bq_ml   NUMERIC(24,4),
+        status                TEXT DEFAULT 'pending',
+        service               TEXT,
+        notes                 TEXT,
+        created_at            TIMESTAMPTZ DEFAULT NOW(),
+        updated_at            TIMESTAMPTZ DEFAULT NOW()
+      )
+    `.then(() => undefined).catch((e) => { ensured = null; throw e; });
+  }
+  return ensured;
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status");
   const limit = Math.min(parseInt(searchParams.get("limit") ?? "100"), 500);
 
   try {
+    await ensureTable();
     const { rows } = status
       ? await sql`
           SELECT * FROM radiopharmaceuticals
@@ -29,6 +62,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureTable();
     const body = (await req.json()) as {
       name: string;
       isotope: string;
@@ -69,6 +103,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    await ensureTable();
     const body = await req.json();
     const { id, name, isotope, batch_number, supplier, activity_bq, calibration_datetime,
             expiry_datetime, volume_ml, status, service, notes } = body;

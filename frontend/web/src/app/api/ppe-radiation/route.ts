@@ -1,20 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { TIPOS_EPP, tipoEpp, intervaloSugerido, sumarMeses, codigoDesdeQr } from "@/lib/epp-radiologico";
 
 export const dynamic = "force-dynamic";
 
-// §83 — Gestión de EPP Radiológico — Equipos de Protección Personal
-// NS-06.0 §4.6 — DS 3/1985 Art. 12
-// Control de delantales plomados, protectores tiroideos, lentes plomados,
-// guantes de plomo, biombos y mandiles para procedimientos intervencionistas.
+// EPP radiológico: inventario, control de integridad y vínculo con QR.
+// DS 3/1985 Art. 12 — el empleador provee y mantiene los elementos de
+// protección personal. Criterios de rechazo: Lambert & McKeon (2001).
+// No se cargan datos de ejemplo: la tabla parte vacía en producción.
+
+let esquemaListo = false;
 
 async function ensureTables() {
+  if (esquemaListo) return;
   await sql`
     CREATE TABLE IF NOT EXISTS ppe_radiation_items (
       id                   SERIAL PRIMARY KEY,
       ppe_code             TEXT        NOT NULL UNIQUE,
-      ppe_type             TEXT        NOT NULL DEFAULT 'apron'
-                           CHECK (ppe_type IN ('apron','thyroid_collar','glasses','gloves','screen','other')),
+      ppe_type             TEXT        NOT NULL DEFAULT 'apron',
       description          TEXT        NOT NULL,
       brand                TEXT,
       model                TEXT,
@@ -30,7 +33,7 @@ async function ensureTables() {
       assigned_to_name     TEXT,
       assigned_date        DATE,
       purchase_date        DATE,
-      expected_life_years  NUMERIC(4,1) DEFAULT 5,
+      expected_life_years  NUMERIC(4,1) DEFAULT 10,
       last_inspection_date DATE,
       next_inspection_date DATE,
       inspection_result    TEXT,
@@ -43,6 +46,13 @@ async function ensureTables() {
       updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `;
+  // Nuevos tipos (chaleco+falda, gorro, faldón, mampara de techo): el tipo se valida en la app.
+  await sql`ALTER TABLE ppe_radiation_items DROP CONSTRAINT IF EXISTS ppe_radiation_items_ppe_type_check`;
+  await sql`ALTER TABLE ppe_radiation_items ADD COLUMN IF NOT EXISTS service TEXT`;
+  await sql`ALTER TABLE ppe_radiation_items ADD COLUMN IF NOT EXISTS qr_code TEXT`;
+  await sql`ALTER TABLE ppe_radiation_items ADD COLUMN IF NOT EXISTS design TEXT`;
+  await sql`ALTER TABLE ppe_radiation_items ADD COLUMN IF NOT EXISTS inspection_interval_months INTEGER`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS ppe_radiation_items_qr_uq ON ppe_radiation_items (lower(qr_code)) WHERE qr_code IS NOT NULL AND active`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS ppe_assignments (
@@ -57,7 +67,6 @@ async function ensureTables() {
       created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `;
-
   await sql`
     CREATE TABLE IF NOT EXISTS ppe_inspections (
       id              SERIAL PRIMARY KEY,
@@ -74,298 +83,244 @@ async function ensureTables() {
       created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `;
+  await sql`ALTER TABLE ppe_inspections ADD COLUMN IF NOT EXISTS defect_area_mm2 NUMERIC(8,1)`;
+  await sql`ALTER TABLE ppe_inspections ADD COLUMN IF NOT EXISTS defect_zone TEXT`;
+  esquemaListo = true;
 }
 
-function safeQuery<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
-  return fn().catch(() => fallback);
+const err = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
+
+const s = (v: unknown): string | null => {
+  if (v == null) return null;
+  const t = String(v).trim();
+  return t === "" ? null : t;
+};
+const n = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const x = Number(String(v).replace(",", "."));
+  return Number.isFinite(x) ? x : null;
+};
+const fecha = (v: unknown): string | null => {
+  const t = s(v);
+  return t && /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : null;
+};
+
+const SELECT_ITEM = `
+  id, ppe_code, ppe_type, description, design, brand, model, serial_number, qr_code,
+  lead_equivalent, size_category, service, location, status, condition,
+  assigned_to_name, to_char(assigned_date,'YYYY-MM-DD') AS assigned_date,
+  to_char(purchase_date,'YYYY-MM-DD') AS purchase_date, expected_life_years, inspection_interval_months,
+  to_char(last_inspection_date,'YYYY-MM-DD') AS last_inspection_date,
+  to_char(next_inspection_date,'YYYY-MM-DD') AS next_inspection_date,
+  inspection_result, notes, created_at`;
+
+/** Campos editables del EPP y su tipo. */
+const CAMPOS: Record<string, "s" | "n" | "f" | "i"> = {
+  ppe_type: "s", description: "s", design: "s", brand: "s", model: "s", serial_number: "s", qr_code: "s",
+  lead_equivalent: "n", size_category: "s", service: "s", location: "s", status: "s", condition: "s",
+  assigned_to_name: "s", assigned_date: "f", purchase_date: "f", expected_life_years: "n",
+  inspection_interval_months: "i", next_inspection_date: "f", notes: "s",
+};
+const ESTADOS = ["active", "in_repair", "decommissioned", "lost"];
+const CONDICIONES = ["excellent", "good", "acceptable", "needs_inspection", "damaged"];
+
+function limpiar(body: Record<string, unknown>): Record<string, unknown> | string {
+  const out: Record<string, unknown> = {};
+  for (const [k, t] of Object.entries(CAMPOS)) {
+    if (!(k in body)) continue;
+    const v = body[k];
+    out[k] = t === "s" ? s(v) : t === "n" ? n(v) : t === "f" ? fecha(v) : n(v) == null ? null : Math.round(n(v)!);
+  }
+  if ("ppe_type" in out && !TIPOS_EPP.some((t) => t.id === out.ppe_type)) return "Tipo de EPP no válido.";
+  if ("status" in out && !ESTADOS.includes(String(out.status))) return "Estado no válido.";
+  if ("condition" in out && !CONDICIONES.includes(String(out.condition))) return "Condición no válida.";
+  if (out.lead_equivalent != null && (Number(out.lead_equivalent) <= 0 || Number(out.lead_equivalent) > 10)) return "La equivalencia en plomo debe estar entre 0 y 10 mm Pb.";
+  return out;
 }
 
-async function nextCode(type: string): Promise<string> {
-  const prefix: Record<string, string> = {
-    apron: "DEL", thyroid_collar: "TIR", glasses: "LEN", gloves: "GUA", screen: "BIO", other: "EPP"
-  };
-  const p = prefix[type] ?? "EPP";
-  const { rows } = await sql.unsafe(`SELECT COUNT(*)::int AS n FROM ppe_radiation_items WHERE ppe_type=$1`, [type]);
-  const n = parseInt(rows[0]?.n ?? "0", 10) + 1;
-  return `${p}-${String(n).padStart(3, "0")}`;
+async function qrOcupado(qr: string | null | undefined, exceptoId?: number): Promise<string | null> {
+  if (!qr) return null;
+  const { rows } = await sql.unsafe(
+    `SELECT ppe_code FROM ppe_radiation_items WHERE active AND lower(qr_code)=lower($1) AND id <> $2 LIMIT 1`,
+    [qr, exceptoId ?? 0],
+  );
+  return rows[0]?.ppe_code ?? null;
 }
 
-async function seedData() {
-  const { rows } = await sql`SELECT COUNT(*) AS n FROM ppe_radiation_items`;
-  if (parseInt(rows[0].n, 10) > 0) return;
-
-  const year = new Date().getFullYear();
-
-  const items = [
-    // Delantales plomados
-    {
-      ppe_code: "DEL-001", ppe_type: "apron", description: "Delantal plomado frontal 0.5 mm Pb — Medicina Nuclear",
-      brand: "Infab", model: "Classic Series", serial_number: "INF-MN-001",
-      lead_equivalent: 0.50, size_category: "M", location: "Medicina Nuclear",
-      status: "active", condition: "good", assigned_to_name: "TM. Diego Solís C.",
-      assigned_date: `${year-2}-03-15`, purchase_date: `${year-3}-01-10`,
-      expected_life_years: 5, last_inspection_date: `${year}-03-15`,
-      next_inspection_date: `${year+1}-03-15`, inspection_result: "pass",
-      fluoroscopy_tested: true, fluoroscopy_date: `${year}-03-15`, fluoroscopy_result: "Sin fisuras detectadas",
-    },
-    {
-      ppe_code: "DEL-002", ppe_type: "apron", description: "Delantal plomado frontal 0.5 mm Pb — RX Sala 1",
-      brand: "Barrier Technologies", model: "Xenolite", serial_number: "BT-RX1-002",
-      lead_equivalent: 0.50, size_category: "L", location: "Sala RX 1 — Siemens",
-      status: "active", condition: "excellent", assigned_to_name: "TM. Carmen López",
-      assigned_date: `${year-1}-06-01`, purchase_date: `${year-1}-05-15`,
-      expected_life_years: 5, last_inspection_date: `${year}-06-01`,
-      next_inspection_date: `${year+1}-06-01`, inspection_result: "pass",
-      fluoroscopy_tested: true, fluoroscopy_date: `${year}-06-01`, fluoroscopy_result: "Sin fisuras detectadas",
-    },
-    {
-      ppe_code: "DEL-003", ppe_type: "apron", description: "Delantal plomado frontal 0.35 mm Pb — RX Dental",
-      brand: "MAVIG", model: "Euro-Apron", serial_number: "MAV-RXD-003",
-      lead_equivalent: 0.35, size_category: "M", location: "Sala Dental Panorámica",
-      status: "active", condition: "acceptable", assigned_to_name: "Dr. Mario Pérez",
-      assigned_date: `${year-3}-09-10`, purchase_date: `${year-4}-08-01`,
-      expected_life_years: 5, last_inspection_date: `${year-1}-09-10`,
-      next_inspection_date: `${year}-09-10`, inspection_result: "conditional",
-      fluoroscopy_tested: true, fluoroscopy_date: `${year-1}-09-10`,
-      fluoroscopy_result: "Leve degradación en zona lateral derecha — aceptable por ahora",
-      notes: "Programar inspección fluoroscópica de seguimiento al vencer plazo",
-    },
-    {
-      ppe_code: "DEL-004", ppe_type: "apron", description: "Delantal plomado frontal+dorsal 0.5 mm Pb — Intervencional",
-      brand: "Infab", model: "Revolve", serial_number: "INF-INT-004",
-      lead_equivalent: 0.50, size_category: "L", location: "Sala de Procedimientos Intervencionales",
-      status: "in_repair", condition: "needs_inspection",
-      last_inspection_date: `${year}-01-20`, next_inspection_date: `${year}-07-20`,
-      inspection_result: "fail", fluoroscopy_tested: true, fluoroscopy_date: `${year}-01-20`,
-      fluoroscopy_result: "Fisura detectada en región lumbar 15×5 mm — RETIRADO",
-      notes: "Enviado a reparación autorizada. Proveedor: Madatec Chile. ETA: 30 días.",
-    },
-    // Protectores tiroideos
-    {
-      ppe_code: "TIR-001", ppe_type: "thyroid_collar", description: "Protector tiroideo 0.5 mm Pb — Medicina Nuclear",
-      brand: "Infab", model: "Thyroid Shield", serial_number: "INF-TIR-001",
-      lead_equivalent: 0.50, location: "Medicina Nuclear",
-      status: "active", condition: "good", assigned_to_name: "TM. Diego Solís C.",
-      assigned_date: `${year-2}-03-15`, purchase_date: `${year-3}-01-10`,
-      expected_life_years: 5, last_inspection_date: `${year}-03-15`,
-      next_inspection_date: `${year+1}-03-15`, inspection_result: "pass",
-    },
-    {
-      ppe_code: "TIR-002", ppe_type: "thyroid_collar", description: "Protector tiroideo 0.5 mm Pb — RX Sala 1",
-      brand: "MAVIG", model: "Thyroid Collar", serial_number: "MAV-TIR-002",
-      lead_equivalent: 0.50, location: "Sala RX 1",
-      status: "active", condition: "excellent",
-      last_inspection_date: `${year}-06-01`, next_inspection_date: `${year+1}-06-01`, inspection_result: "pass",
-    },
-    // Lentes plomados
-    {
-      ppe_code: "LEN-001", ppe_type: "glasses", description: "Lentes plomados 0.75 mm Pb — Procedimientos intervencionales",
-      brand: "Barrier Technologies", model: "ClearView PbX",
-      lead_equivalent: 0.75, location: "Sala de Procedimientos Intervencionales",
-      status: "active", condition: "good",
-      purchase_date: `${year-1}-11-01`, expected_life_years: 7,
-      last_inspection_date: `${year}-02-01`, next_inspection_date: `${year+1}-02-01`, inspection_result: "pass",
-    },
-    // Biombo plomado
-    {
-      ppe_code: "BIO-001", ppe_type: "screen", description: "Biombo plomado móvil 2 mm Pb — 180×90 cm",
-      brand: "Nuclear Associates", model: "Mobile Shield",
-      lead_equivalent: 2.0, location: "Medicina Nuclear / Uso Compartido",
-      status: "active", condition: "good",
-      purchase_date: `${year-5}-05-01`, expected_life_years: 20,
-      last_inspection_date: `${year}-01-10`, next_inspection_date: `${year+1}-01-10`, inspection_result: "pass",
-      notes: "Biombo compartido para administraciones I-131 y procedimientos de alta actividad",
-    },
-  ];
-
-  for (const item of items) {
-    const keys = Object.keys(item);
-    const vals = Object.values(item);
-    await sql.unsafe(
-      `INSERT INTO ppe_radiation_items (${keys.join(",")}) VALUES (${keys.map((_,i)=>`$${i+1}`).join(",")}) ON CONFLICT (ppe_code) DO NOTHING`,
-      vals
-    );
-  }
-
-  // Seed some assignment history
-  const { rows: itemRows } = await sql`SELECT id, ppe_code FROM ppe_radiation_items ORDER BY id`;
-  if (itemRows.length > 0) {
-    const del1 = itemRows.find((r: { ppe_code: string }) => r.ppe_code === "DEL-001");
-    if (del1) {
-      await sql.unsafe(
-        `INSERT INTO ppe_assignments (item_id, worker_name, assigned_date, returned_date, reason) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-        [del1.id, "TM. Roberto Soto", `${year-4}-01-01`, `${year-2}-03-14`, "Reasignación por cambio de turno"]
-      );
-    }
-  }
-
-  // Seed inspection history for DEL-003 (conditional)
-  const { rows: del3rows } = await sql`SELECT id FROM ppe_radiation_items WHERE ppe_code='DEL-003'`;
-  if (del3rows.length > 0) {
-    const id = del3rows[0].id;
-    await sql.unsafe(
-      `INSERT INTO ppe_inspections (item_id, inspection_date, inspector, method, result, findings, next_due) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [id, `${year-2}-09-10`, "TM. Diego Solís C.", "fluoroscopy", "pass", "Sin hallazgos", `${year-1}-09-10`]
-    );
-    await sql.unsafe(
-      `INSERT INTO ppe_inspections (item_id, inspection_date, inspector, method, result, findings, action_taken, next_due) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [id, `${year-1}-09-10`, "TM. Diego Solís C.", "fluoroscopy", "conditional",
-       "Leve degradación en zona lateral derecha", "Continúa en servicio con seguimiento semestral", `${year}-03-10`]
-    );
-  }
+async function siguienteCodigo(tipo: string): Promise<string> {
+  const p = tipoEpp(tipo).prefijo;
+  const { rows } = await sql.unsafe(
+    `SELECT COALESCE(MAX(NULLIF(regexp_replace(ppe_code, '^' || $1 || '-', ''), ppe_code)::int), 0) AS m
+       FROM ppe_radiation_items WHERE ppe_code ~ ('^' || $1 || '-[0-9]+$')`,
+    [p],
+  );
+  return `${p}-${String(Number(rows[0]?.m ?? 0) + 1).padStart(3, "0")}`;
 }
 
 export async function GET(req: NextRequest) {
   try {
     await ensureTables();
-    await seedData();
-
-    const sp = req.nextUrl.searchParams;
-    const type = sp.get("type") ?? "";
-    const status = sp.get("status") ?? "";
-    const condition = sp.get("condition") ?? "";
-    const item_id = sp.get("item_id");
-
-    // Inspection history for specific item
-    if (item_id) {
+    const qr = req.nextUrl.searchParams.get("qr");
+    if (qr != null) {
+      const code = codigoDesdeQr(qr);
       const { rows } = await sql.unsafe(
-        `SELECT * FROM ppe_inspections WHERE item_id=$1 ORDER BY inspection_date DESC LIMIT 20`,
-        [item_id]
+        `SELECT ${SELECT_ITEM} FROM ppe_radiation_items
+          WHERE active AND (lower(qr_code)=lower($1) OR lower(ppe_code)=lower($1) OR lower(serial_number)=lower($1))
+          ORDER BY (lower(qr_code)=lower($1)) DESC NULLS LAST LIMIT 1`,
+        [code],
       );
-      return NextResponse.json({ inspections: rows });
+      return NextResponse.json({ item: rows[0] ?? null, codigo: code });
     }
 
-    let where = "active=true";
-    const params: unknown[] = [];
-    if (type) { params.push(type); where += ` AND ppe_type=$${params.length}`; }
-    if (status) { params.push(status); where += ` AND status=$${params.length}`; }
-    if (condition) { params.push(condition); where += ` AND condition=$${params.length}`; }
-
-    const { rows } = await sql.unsafe(
-      `SELECT *,
-        CASE WHEN next_inspection_date IS NOT NULL
-          THEN EXTRACT(DAY FROM next_inspection_date - CURRENT_DATE)::int
-          ELSE NULL END AS days_to_inspection,
-        CASE WHEN purchase_date IS NOT NULL AND expected_life_years IS NOT NULL
-          THEN EXTRACT(DAY FROM (purchase_date + (expected_life_years * 365)::int * interval '1 day') - CURRENT_DATE)::int
-          ELSE NULL END AS days_to_eol
-       FROM ppe_radiation_items WHERE ${where}
-       ORDER BY
-         CASE condition WHEN 'damaged' THEN 1 WHEN 'needs_inspection' THEN 2 ELSE 3 END,
-         CASE status WHEN 'in_repair' THEN 1 ELSE 2 END,
-         days_to_inspection NULLS LAST`,
-      params
-    );
-
-    const stats = await safeQuery(async () => {
-      const { rows: s } = await sql`
-        SELECT
-          COUNT(*)::int AS total,
-          COUNT(*) FILTER (WHERE status='active')::int AS active,
-          COUNT(*) FILTER (WHERE status='in_repair')::int AS in_repair,
-          COUNT(*) FILTER (WHERE status='decommissioned')::int AS decommissioned,
-          COUNT(*) FILTER (WHERE condition IN ('damaged','needs_inspection'))::int AS needs_attention,
-          COUNT(*) FILTER (WHERE next_inspection_date < CURRENT_DATE AND status='active')::int AS inspection_overdue,
-          COUNT(*) FILTER (WHERE next_inspection_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 90 AND status='active')::int AS inspection_due_90d,
-          COUNT(*) FILTER (WHERE ppe_type='apron')::int AS aprons,
-          COUNT(*) FILTER (WHERE ppe_type='thyroid_collar')::int AS thyroid_collars
-        FROM ppe_radiation_items WHERE active=true
-      `;
-      return s[0];
-    }, {});
-
-    return NextResponse.json({ items: rows, stats });
+    const [{ rows: items }, { rows: inspecciones }, { rows: asignaciones }] = await Promise.all([
+      sql.unsafe(`SELECT ${SELECT_ITEM} FROM ppe_radiation_items WHERE active ORDER BY ppe_code`),
+      sql.unsafe(`
+        SELECT i.id, i.item_id, p.ppe_code, p.ppe_type, p.service,
+               to_char(i.inspection_date,'YYYY-MM-DD') AS inspection_date, i.inspector, i.method, i.result,
+               i.defect_area_mm2, i.defect_zone, i.findings, i.action_taken, to_char(i.next_due,'YYYY-MM-DD') AS next_due
+          FROM ppe_inspections i JOIN ppe_radiation_items p ON p.id=i.item_id
+         WHERE p.active ORDER BY i.inspection_date DESC, i.id DESC LIMIT 3000`),
+      sql.unsafe(`
+        SELECT a.id, a.item_id, a.worker_name, to_char(a.assigned_date,'YYYY-MM-DD') AS assigned_date,
+               to_char(a.returned_date,'YYYY-MM-DD') AS returned_date, a.reason
+          FROM ppe_assignments a JOIN ppe_radiation_items p ON p.id=a.item_id
+         WHERE p.active ORDER BY a.assigned_date DESC, a.id DESC LIMIT 1000`),
+    ]);
+    return NextResponse.json({ items, inspecciones, asignaciones });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return err(String(e), 500);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     await ensureTables();
-    const body = await req.json();
-    const { _type, ...data } = body;
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const accion = String(body.accion ?? "crear");
 
-    if (_type === "inspection") {
-      // Record an inspection
-      const { item_id, ...rest } = data;
-      const keys = Object.keys(rest);
-      const vals = Object.values(rest);
+    if (accion === "inspeccion") {
+      const itemId = n(body.item_id);
+      if (!itemId) return err("Falta el EPP.");
+      const { rows: its } = await sql.unsafe(`SELECT id, service, inspection_interval_months, condition FROM ppe_radiation_items WHERE id=$1 AND active`, [itemId]);
+      const it = its[0];
+      if (!it) return err("EPP no encontrado.", 404);
+      const fechaInsp = fecha(body.inspection_date) ?? new Date().toISOString().slice(0, 10);
+      const inspector = s(body.inspector);
+      if (!inspector) return err("Indique quién realizó la inspección.");
+      const method = ["visual", "fluoroscopy", "both"].includes(String(body.method)) ? String(body.method) : "visual";
+      const result = ["pass", "conditional", "fail"].includes(String(body.result)) ? String(body.result) : "pass";
+      const intervalo = it.inspection_interval_months || intervaloSugerido(it.service);
+      const nextDue = result === "fail" ? null : fecha(body.next_due) ?? sumarMeses(fechaInsp, result === "conditional" ? Math.min(6, intervalo) : intervalo);
       const { rows } = await sql.unsafe(
-        `INSERT INTO ppe_inspections (item_id,${keys.join(",")}) VALUES ($1,${keys.map((_,i)=>`$${i+2}`).join(",")}) RETURNING *`,
-        [item_id, ...vals]
+        `INSERT INTO ppe_inspections (item_id, inspection_date, inspector, method, result, defect_area_mm2, defect_zone, findings, action_taken, next_due)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        [itemId, fechaInsp, inspector, method, result, n(body.defect_area_mm2), s(body.defect_zone), s(body.findings), s(body.action_taken), nextDue],
       );
-      // Update the item's last/next inspection fields
-      const insp = rows[0];
+      // Solo actualiza el resumen del EPP si es la inspección más reciente.
+      const nuevaCondicion =
+        result === "fail" ? "damaged" : result === "conditional" ? "needs_inspection" : ["damaged", "needs_inspection"].includes(it.condition) ? "good" : it.condition;
+      const nuevoEstado = result === "fail" && body.retirar ? "in_repair" : null;
       await sql.unsafe(
         `UPDATE ppe_radiation_items SET
-          last_inspection_date=$1, next_inspection_date=$2, inspection_result=$3,
-          condition=CASE WHEN $3='fail' THEN 'damaged' WHEN $3='conditional' THEN 'needs_inspection' ELSE condition END,
-          fluoroscopy_tested=CASE WHEN $4 IN ('fluoroscopy','both') THEN true ELSE fluoroscopy_tested END,
-          fluoroscopy_date=CASE WHEN $4 IN ('fluoroscopy','both') THEN $1 ELSE fluoroscopy_date END,
-          fluoroscopy_result=CASE WHEN $4 IN ('fluoroscopy','both') THEN $5 ELSE fluoroscopy_result END,
-          updated_at=now()
-         WHERE id=$6`,
-        [insp.inspection_date, insp.next_due ?? null, insp.result, insp.method, insp.findings ?? null, item_id]
+           last_inspection_date=$1, next_inspection_date=$2, inspection_result=$3, condition=$4,
+           status=COALESCE($5, status),
+           fluoroscopy_tested = fluoroscopy_tested OR $6 IN ('fluoroscopy','both'),
+           fluoroscopy_date = CASE WHEN $6 IN ('fluoroscopy','both') THEN $1::date ELSE fluoroscopy_date END,
+           updated_at=now()
+         WHERE id=$7 AND (last_inspection_date IS NULL OR last_inspection_date <= $1::date)`,
+        [fechaInsp, nextDue, result, nuevaCondicion, nuevoEstado, method, itemId],
       );
-      return NextResponse.json({ inspection: insp }, { status: 201 });
+      return NextResponse.json({ ok: true, id: rows[0]?.id, next_due: nextDue }, { status: 201 });
     }
 
-    if (_type === "assignment") {
-      const { item_id, ...rest } = data;
-      const keys = Object.keys(rest);
-      const vals = Object.values(rest);
-      const { rows } = await sql.unsafe(
-        `INSERT INTO ppe_assignments (item_id,${keys.join(",")}) VALUES ($1,${keys.map((_,i)=>`$${i+2}`).join(",")}) RETURNING *`,
-        [item_id, ...vals]
-      );
-      // Update item assignment
-      await sql.unsafe(
-        `UPDATE ppe_radiation_items SET assigned_to_name=$1, assigned_date=$2, updated_at=now() WHERE id=$3`,
-        [data.worker_name, data.assigned_date ?? new Date().toISOString().slice(0,10), item_id]
-      );
-      return NextResponse.json({ assignment: rows[0] }, { status: 201 });
+    if (accion === "asignar") {
+      const itemId = n(body.item_id);
+      const nombre = s(body.worker_name);
+      if (!itemId) return err("Falta el EPP.");
+      const hoy = fecha(body.assigned_date) ?? new Date().toISOString().slice(0, 10);
+      await sql.unsafe(`UPDATE ppe_assignments SET returned_date=$2 WHERE item_id=$1 AND returned_date IS NULL`, [itemId, hoy]);
+      if (nombre) {
+        await sql.unsafe(`INSERT INTO ppe_assignments (item_id, worker_name, assigned_date, reason) VALUES ($1,$2,$3,$4)`, [itemId, nombre, hoy, s(body.reason)]);
+      }
+      await sql.unsafe(`UPDATE ppe_radiation_items SET assigned_to_name=$1, assigned_date=$2, updated_at=now() WHERE id=$3`, [nombre, nombre ? hoy : null, itemId]);
+      return NextResponse.json({ ok: true });
     }
 
-    // Create new PPE item
-    const code = data.ppe_code || await nextCode(data.ppe_type ?? "other");
-    const fields = { ppe_code: code, ...data };
-    const keys = Object.keys(fields);
-    const vals = Object.values(fields);
+    if (accion === "vincular_qr") {
+      const id = n(body.id);
+      const qr = s(body.qr_code);
+      if (!id || !qr) return err("Faltan el EPP o el código QR.");
+      const ocupado = await qrOcupado(qr, id);
+      if (ocupado) return err(`Ese QR ya está vinculado a ${ocupado}.`, 409);
+      await sql.unsafe(`UPDATE ppe_radiation_items SET qr_code=$1, updated_at=now() WHERE id=$2`, [qr, id]);
+      return NextResponse.json({ ok: true });
+    }
+
+    // Crear EPP
+    const datos = limpiar(body);
+    if (typeof datos === "string") return err(datos);
+    if (!datos.ppe_type) datos.ppe_type = "apron";
+    if (!datos.description) datos.description = tipoEpp(String(datos.ppe_type)).nombre;
+    const ocupado = await qrOcupado(datos.qr_code as string | null);
+    if (ocupado) return err(`Ese QR ya está vinculado a ${ocupado}.`, 409);
+    let code = s(body.ppe_code);
+    if (code) {
+      const { rows } = await sql.unsafe(`SELECT 1 FROM ppe_radiation_items WHERE lower(ppe_code)=lower($1)`, [code]);
+      if (rows.length) return err(`El código ${code} ya existe.`, 409);
+    } else {
+      code = await siguienteCodigo(String(datos.ppe_type));
+    }
+    const campos = { ppe_code: code, ...datos };
+    const keys = Object.keys(campos);
     const { rows } = await sql.unsafe(
-      `INSERT INTO ppe_radiation_items (${keys.join(",")}) VALUES (${keys.map((_,i)=>`$${i+1}`).join(",")}) RETURNING *`,
-      vals
+      `INSERT INTO ppe_radiation_items (${keys.join(",")}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(",")}) RETURNING id, ppe_code`,
+      Object.values(campos),
     );
-    return NextResponse.json({ item: rows[0] }, { status: 201 });
+    if (datos.assigned_to_name) {
+      await sql.unsafe(`INSERT INTO ppe_assignments (item_id, worker_name, assigned_date) VALUES ($1,$2,COALESCE($3::date, CURRENT_DATE))`, [rows[0]?.id, datos.assigned_to_name, datos.assigned_date ?? null]);
+    }
+    return NextResponse.json({ ok: true, item: rows[0] }, { status: 201 });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return err(String(e), 500);
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { id, ...rest } = body;
-    const fields = Object.keys(rest);
-    const values = Object.values(rest);
-    const set = fields.map((f,i)=>`${f}=$${i+1}`).join(",");
-    values.push(id);
+    await ensureTables();
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const id = n(body.id);
+    if (!id) return err("id requerido");
+    const datos = limpiar(body);
+    if (typeof datos === "string") return err(datos);
+    delete datos.assigned_to_name; // la asignación se cambia con accion=asignar (deja historial)
+    delete datos.assigned_date;
+    if ("qr_code" in datos) {
+      const ocupado = await qrOcupado(datos.qr_code as string | null, id);
+      if (ocupado) return err(`Ese QR ya está vinculado a ${ocupado}.`, 409);
+    }
+    const keys = Object.keys(datos);
+    if (!keys.length) return err("Sin cambios.");
     const { rows } = await sql.unsafe(
-      `UPDATE ppe_radiation_items SET ${set}, updated_at=now() WHERE id=$${values.length} RETURNING *`,
-      values
+      `UPDATE ppe_radiation_items SET ${keys.map((k, i) => `${k}=$${i + 1}`).join(",")}, updated_at=now() WHERE id=$${keys.length + 1} RETURNING id`,
+      [...Object.values(datos), id],
     );
-    return NextResponse.json({ item: rows[0] });
+    if (!rows[0]) return err("EPP no encontrado.", 404);
+    return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return err(String(e), 500);
   }
 }
 
+/** Oculta el EPP (registro mal ingresado). No borra la fila ni su historial. */
 export async function DELETE(req: NextRequest) {
   try {
-    const { id } = await req.json();
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const id = n(body.id ?? req.nextUrl.searchParams.get("id"));
+    if (!id) return err("id requerido");
     await sql.unsafe(`UPDATE ppe_radiation_items SET active=false, updated_at=now() WHERE id=$1`, [id]);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return err(String(e), 500);
   }
 }

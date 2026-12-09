@@ -1,17 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { X, AlertTriangle } from "lucide-react";
+import * as React from "react";
+import { clsx } from "clsx";
+import { AlertTriangle, CheckCircle2, Gauge, ShieldAlert } from "lucide-react";
 import {
   RESPONSABLE_OPR_FIJO,
-  type RoomReleaseRecord,
   ACTA_PUNTOS_INTERES,
-  calcActaActividadBqCm2,
-  clasificarActaPunto,
-  buildActaPuntosMedicion,
+  type ActaPuntoMedicion,
+  type RoomReleaseRecord,
 } from "@/lib/waste";
+import {
+  DETECTOR_ACTA_DEFAULT, LIMITE_CONTROLADA_BQ_CM2, LIMITE_PUBLICA_BQ_CM2, SONDAS, VIGENCIA_CALIBRACION_MESES,
+  calcularPunto, calibracionVigente, detectorDe, eficienciaTotal, fmtBq, remanenteMci,
+  type DetectorActa,
+} from "@/lib/alta-habitacion";
+import { BotonPrimario, BotonSecundario, Campo, Dialogo, inputCls } from "@/components/residuos/residuos-formularios";
 
-type Radionuclide = { code: string; name: string; active: boolean };
+type Radionuclide = { code: string; name: string };
+type Terapia = { id: number; admin_date: string; paciente_nombre: string; paciente_run: string | null; ficha_clinica: string | null; dosis_administrada: number | null };
 
 type FormState = {
   release_date: string;
@@ -26,463 +32,403 @@ type FormState = {
   radionuclide_code: string;
   actividad_administrada: string;
   actividad_medida_liberacion: string;
-  unidad_actividad: string;
   tasa_dosis_medida: string;
   criterio_liberacion: string;
   observaciones: string;
 };
 
-type PuntoInput = { cps: string; cps_fondo: string; tasa_dosis_usv_h: string };
+type PuntoInput = { lectura: string; fondo: string; usv: string };
+
+const inCelda = `${inputCls.replace("w-full", "")} w-[5.5rem] px-2 py-1.5`;
+const hoy = () => new Date().toLocaleDateString("en-CA");
+const CLAVE_DETECTOR = "rpms.alta-habitacion.detector";
+const CLAVE_UBICACION = "rpms.alta-habitacion.ultima";
 
 const EMPTY: FormState = {
-  release_date: new Date().toISOString().slice(0, 10),
-  admission_date: "",
-  service: "",
-  sala: "",
-  room_number: "",
-  ubicacion: "",
-  paciente_nombre: "",
-  paciente_run: "",
-  ficha_clinica: "",
-  radionuclide_code: "I-131",
-  actividad_administrada: "",
-  actividad_medida_liberacion: "",
-  unidad_actividad: "mCi",
-  tasa_dosis_medida: "",
-  criterio_liberacion: "",
-  observaciones: "",
+  release_date: "", admission_date: "", service: "MEDICINA INTERNA", sala: "", room_number: "", ubicacion: "",
+  paciente_nombre: "", paciente_run: "", ficha_clinica: "", radionuclide_code: "I-131", actividad_administrada: "",
+  actividad_medida_liberacion: "", tasa_dosis_medida: "", criterio_liberacion: "", observaciones: "",
 };
 
-function emptyPuntos(): Record<string, PuntoInput> {
-  const out: Record<string, PuntoInput> = {};
-  for (const p of ACTA_PUNTOS_INTERES) {
-    out[p.key] = { cps: "", cps_fondo: "", tasa_dosis_usv_h: "" };
-  }
-  return out;
-}
+const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const n = (v: string): number | null => {
+  if (v.trim() === "") return null;
+  const x = Number(v.replace(",", "."));
+  return Number.isFinite(x) ? x : null;
+};
 
-// Reconstruye el estado del formulario a partir de un Acta ya guardada, para
-// permitir su edicion sin perder ningun dato previamente ingresado.
 function recordToForm(r: RoomReleaseRecord): FormState {
-  const numOrEmpty = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
   return {
-    release_date: r.release_date ? r.release_date.slice(0, 10) : new Date().toISOString().slice(0, 10),
-    admission_date: r.admission_date ? r.admission_date.slice(0, 10) : "",
-    service: r.service ?? "",
-    sala: r.sala ?? "",
-    room_number: r.room_number ?? "",
-    ubicacion: r.ubicacion ?? "",
-    paciente_nombre: r.paciente_nombre ?? "",
-    paciente_run: r.paciente_run ?? "",
-    ficha_clinica: r.ficha_clinica ?? "",
+    release_date: s(r.release_date).slice(0, 10) || hoy(),
+    admission_date: s(r.admission_date).slice(0, 10),
+    service: r.service ?? "", sala: r.sala ?? "", room_number: s(r.room_number), ubicacion: s(r.ubicacion),
+    paciente_nombre: r.paciente_nombre ?? "", paciente_run: s(r.paciente_run), ficha_clinica: s(r.ficha_clinica),
     radionuclide_code: r.radionuclide_code ?? "I-131",
-    actividad_administrada: numOrEmpty(r.actividad_administrada),
-    actividad_medida_liberacion: numOrEmpty(r.actividad_medida_liberacion),
-    unidad_actividad: r.unidad_actividad ?? "mCi",
-    tasa_dosis_medida: r.tasa_dosis_medida ?? "",
-    criterio_liberacion: r.criterio_liberacion ?? "",
-    observaciones: r.observaciones ?? "",
+    actividad_administrada: s(r.actividad_administrada), actividad_medida_liberacion: s(r.actividad_medida_liberacion),
+    tasa_dosis_medida: s(r.tasa_dosis_medida), criterio_liberacion: s(r.criterio_liberacion), observaciones: s(r.observaciones),
   };
 }
 
-// Reconstruye los puntos de medicion (cps, cps de fondo y tasa de dosis) ya
-// guardados en el Acta, para que la edicion parta con los mismos valores
-// originales en vez de solicitarlos nuevamente.
-function recordToPuntos(r: RoomReleaseRecord): Record<string, PuntoInput> {
-  const out = emptyPuntos();
-  const list = Array.isArray(r.puntos_medicion) ? r.puntos_medicion : [];
-  for (const p of list) {
-    if (out[p.key]) {
-      out[p.key] = {
-        cps: p.cps !== null && p.cps !== undefined ? String(p.cps) : "",
-        cps_fondo: p.cps_fondo !== null && p.cps_fondo !== undefined ? String(p.cps_fondo) : "",
-        tasa_dosis_usv_h:
-          p.tasa_dosis_usv_h !== null && p.tasa_dosis_usv_h !== undefined ? String(p.tasa_dosis_usv_h) : "",
-      };
-    }
-  }
-  return out;
+function puntosVacios(): Record<string, PuntoInput> {
+  return Object.fromEntries(ACTA_PUNTOS_INTERES.map((p) => [p.key, { lectura: "", fondo: "", usv: "" }]));
 }
 
-const FIELD_LABEL = "mb-1 block text-[11px] font-medium uppercase text-muted-foreground";
-const INPUT_CLASS =
-  "w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:border-accent";
+function limiteDe(categoria: string) {
+  return categoria === "publica_ropa_basura" ? LIMITE_PUBLICA_BQ_CM2 : LIMITE_CONTROLADA_BQ_CM2;
+}
 
 export function RoomReleaseFormModal({
-  open,
-  record,
-  onClose,
-  onSaved,
+  open, record, onClose, onSaved,
 }: {
   open: boolean;
   record?: RoomReleaseRecord | null;
   onClose: () => void;
   onSaved: (record: RoomReleaseRecord) => void;
 }) {
-  const [form, setForm] = useState<FormState>(EMPTY);
-  const [puntos, setPuntos] = useState<Record<string, PuntoInput>>(emptyPuntos());
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [radionuclides, setRadionuclides] = useState<Radionuclide[]>([]);
-
+  const [form, setForm] = React.useState<FormState>(EMPTY);
+  const [puntos, setPuntos] = React.useState<Record<string, PuntoInput>>(puntosVacios());
+  const [fondoComun, setFondoComun] = React.useState("");
+  const [det, setDet] = React.useState<DetectorActa>(DETECTOR_ACTA_DEFAULT);
+  const [radionuclides, setRadionuclides] = React.useState<Radionuclide[]>([]);
+  const [terapias, setTerapias] = React.useState<Terapia[]>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
   const isEdit = Boolean(record);
 
-  useEffect(() => {
-    if (open) {
-      if (record) {
-        setForm(recordToForm(record));
-        setPuntos(recordToPuntos(record));
-      } else {
-        setForm(EMPTY);
-        setPuntos(emptyPuntos());
+  React.useEffect(() => {
+    if (!open) return;
+    setError(null);
+    if (record) {
+      setForm(recordToForm(record));
+      const ps = puntosVacios();
+      const lista = Array.isArray(record.puntos_medicion) ? record.puntos_medicion : [];
+      const fondos = new Set<string>();
+      for (const p of lista) {
+        if (ps[p.key]) ps[p.key] = { lectura: s(p.cps), fondo: s(p.cps_fondo), usv: s(p.tasa_dosis_usv_h) };
+        fondos.add(s(p.cps_fondo));
       }
-      setError(null);
-      fetch("/api/radionuclides?active=true")
-        .then((res) => (res.ok ? res.json() : { rows: [] }))
-        .then((data) => setRadionuclides(data.rows ?? []))
-        .catch(() => setRadionuclides([]));
+      // Si todos los puntos comparten el mismo fondo, se muestra como fondo común.
+      if (fondos.size === 1) {
+        const f = [...fondos][0]!;
+        setFondoComun(f);
+        for (const k of Object.keys(ps)) ps[k] = { ...ps[k]!, fondo: "" };
+      } else setFondoComun("");
+      setPuntos(ps);
+      setDet(detectorDe(record.detector));
+    } else {
+      let guardado: Partial<FormState> = {};
+      try {
+        setDet(detectorDe(JSON.parse(localStorage.getItem(CLAVE_DETECTOR) ?? "null")));
+        guardado = JSON.parse(localStorage.getItem(CLAVE_UBICACION) ?? "{}");
+      } catch { setDet(DETECTOR_ACTA_DEFAULT); }
+      setForm({ ...EMPTY, ...guardado, release_date: hoy() });
+      setPuntos(puntosVacios());
+      setFondoComun("");
     }
+    fetch("/api/radionuclides?active=true").then((r) => (r.ok ? r.json() : { rows: [] })).then((d) => setRadionuclides(d.rows ?? [])).catch(() => {});
+    fetch("/api/i131?pageSize=15&sort=admin_date&dir=desc").then((r) => (r.ok ? r.json() : { rows: [] })).then((d) => setTerapias(d.rows ?? [])).catch(() => {});
   }, [open, record]);
 
-  if (!open) return null;
+  const set = <K extends keyof FormState>(k: K, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const setD = <K extends keyof DetectorActa>(k: K, v: DetectorActa[K]) => setDet((d) => ({ ...d, [k]: v }));
+  const setP = (key: string, campo: keyof PuntoInput, v: string) => setPuntos((p) => ({ ...p, [key]: { ...(p[key] ?? { lectura: "", fondo: "", usv: "" }), [campo]: v } }));
 
-  function set<K extends keyof FormState>(key: K, value: string) {
-    setForm((f) => ({ ...f, [key]: value }));
+  const resultados = ACTA_PUNTOS_INTERES.map((p) => {
+    const v = puntos[p.key] ?? { lectura: "", fondo: "", usv: "" };
+    const fondo = n(v.fondo) ?? n(fondoComun);
+    const r = calcularPunto(n(v.lectura), fondo, limiteDe(p.categoria), det);
+    return { def: p, v, fondo, r, usv: n(v.usv) };
+  });
+  const medidos = resultados.filter((x) => x.r.bqCm2 != null);
+  const contaminados = medidos.filter((x) => x.r.contaminado);
+  const maxBq = medidos.reduce<number | null>((m, x) => (m == null || x.r.bqCm2! > m ? x.r.bqCm2! : m), null);
+  const maxUsv = resultados.reduce<number | null>((m, x) => (x.usv != null && (m == null || x.usv > m) ? x.usv : m), null);
+  const mda = medidos[0]?.r.mda ?? calcularPunto(0, n(fondoComun) ?? 0, 0, det).mda;
+  const cal = calibracionVigente(det.fechaCalibracion);
+  const eps = eficienciaTotal(det);
+  const rem = remanenteMci(n(form.actividad_administrada), form.admission_date, form.release_date);
+
+  function cargarTerapia(id: string) {
+    const t = terapias.find((x) => String(x.id) === id);
+    if (!t) return;
+    setForm((f) => ({
+      ...f,
+      paciente_nombre: t.paciente_nombre, paciente_run: s(t.paciente_run), ficha_clinica: s(t.ficha_clinica),
+      actividad_administrada: s(t.dosis_administrada), admission_date: s(t.admin_date).slice(0, 10), radionuclide_code: "I-131",
+    }));
   }
 
-  function setPunto(key: string, field: keyof PuntoInput, value: string) {
-    setPuntos((p) => {
-      const current = p[key] ?? { cps: "", cps_fondo: "", tasa_dosis_usv_h: "" };
-      const updated: PuntoInput =
-        field === "cps"
-          ? { ...current, cps: value }
-          : field === "cps_fondo"
-          ? { ...current, cps_fondo: value }
-          : { ...current, tasa_dosis_usv_h: value };
-      return { ...p, [key]: updated };
-    });
-  }
-
-  async function submit() {
+  async function guardar(verActa: boolean) {
     setError(null);
     if (!form.release_date || !form.service.trim() || !form.sala.trim() || !form.paciente_nombre.trim()) {
-      setError("Fecha, servicio, sala y paciente son obligatorios.");
+      setError("Fecha de liberación, servicio, sala y paciente son obligatorios.");
+      return;
+    }
+    if (!(eps > 0) || !(det.areaCm2 > 0)) {
+      setError("Ingrese la eficiencia y el área de la sonda del detector.");
       return;
     }
     setSaving(true);
-
-    const puntosInputs: Record<
-      string,
-      { cps: number | null; cps_fondo: number | null; tasa_dosis_usv_h: number | null }
-    > = {};
-    for (const p of ACTA_PUNTOS_INTERES) {
-      const raw = puntos[p.key] ?? { cps: "", cps_fondo: "", tasa_dosis_usv_h: "" };
-      puntosInputs[p.key] = {
-        cps: raw.cps !== "" ? Number(raw.cps) : null,
-        cps_fondo: raw.cps_fondo !== "" ? Number(raw.cps_fondo) : null,
-        tasa_dosis_usv_h: raw.tasa_dosis_usv_h !== "" ? Number(raw.tasa_dosis_usv_h) : null,
-      };
-    }
-    const puntosMedicion = buildActaPuntosMedicion(puntosInputs);
-
+    const puntos_medicion: ActaPuntoMedicion[] = resultados.map(({ def, v, fondo, r, usv }) => ({
+      key: def.key, label: def.label, categoria: def.categoria,
+      cps: n(v.lectura), cps_fondo: fondo, tasa_dosis_usv_h: usv,
+      actividad_bq_cm2: r.bqCm2 ?? 0,
+      observacion: r.contaminado ? "Contaminado" : "No Contaminado",
+      incertidumbre_bq_cm2: r.incertidumbre, mda_bq_cm2: r.mda, bajo_ld: r.bajoLd, limite_bq_cm2: r.limite,
+    }));
     const payload = {
       release_date: form.release_date,
       admission_date: form.admission_date || null,
-      service: form.service.trim(),
-      sala: form.sala.trim(),
-      room_number: form.room_number || null,
-      ubicacion: form.ubicacion || null,
-      paciente_nombre: form.paciente_nombre.trim(),
-      paciente_run: form.paciente_run || null,
-      ficha_clinica: form.ficha_clinica || null,
+      service: form.service.trim(), sala: form.sala.trim(),
+      room_number: form.room_number || null, ubicacion: form.ubicacion || null,
+      paciente_nombre: form.paciente_nombre.trim(), paciente_run: form.paciente_run || null, ficha_clinica: form.ficha_clinica || null,
       radionuclide_code: form.radionuclide_code,
-      actividad_administrada: form.actividad_administrada ? Number(form.actividad_administrada) : null,
-      actividad_medida_liberacion: form.actividad_medida_liberacion
-        ? Number(form.actividad_medida_liberacion)
-        : null,
-      unidad_actividad: form.unidad_actividad || "mCi",
+      actividad_administrada: n(form.actividad_administrada), actividad_medida_liberacion: n(form.actividad_medida_liberacion),
+      unidad_actividad: "mCi",
       tasa_dosis_medida: form.tasa_dosis_medida || null,
       criterio_liberacion: form.criterio_liberacion || null,
       responsable_opr: RESPONSABLE_OPR_FIJO,
       observaciones: form.observaciones || null,
       status: "liberado",
-      puntos_medicion: puntosMedicion,
+      puntos_medicion,
+      detector: det,
     };
     try {
-      const url = isEdit ? `/api/room-release/${record!.id}` : "/api/room-release";
-      const method = isEdit ? "PUT" : "POST";
-      const res = await fetch(url, {
-        method,
+      const res = await fetch(isEdit ? `/api/room-release/${record!.id}` : "/api/room-release", {
+        method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error ?? "No se pudo guardar el Acta de Liberación de Sala.");
-        setSaving(false);
-        return;
-      }
-      setSaving(false);
-      onSaved(data.row as RoomReleaseRecord);
-    } catch {
-      setError("Error de red al guardar el Acta.");
+      if (!res.ok) throw new Error(data.error ?? "No se pudo guardar el acta.");
+      try {
+        localStorage.setItem(CLAVE_DETECTOR, JSON.stringify(det));
+        localStorage.setItem(CLAVE_UBICACION, JSON.stringify({ service: form.service, sala: form.sala, room_number: form.room_number, ubicacion: form.ubicacion }));
+      } catch { /* almacenamiento local no disponible */ }
+      const row = data.row as RoomReleaseRecord;
+      if (verActa && row?.id) window.open(`/api/room-release/${row.id}/acta?preview=1`, "_blank", "noopener");
+      onSaved(row);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
       setSaving(false);
     }
   }
 
+  if (!open) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-auto rounded-lg border border-border bg-surface p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">
-            {isEdit ? "Editar Acta de Liberación de Sala" : "Nueva Acta de Liberación de Sala"}
-          </h2>
-          <button onClick={onClose} className="rounded-md p-1 hover:bg-muted">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Dialogo
+      titulo={isEdit ? "Editar acta de alta de habitación" : "Nueva acta de alta de habitación"}
+      subtitulo="Acta entrega de sala · aislamiento de paciente con I‑131"
+      onClose={onClose}
+      ancho="max-w-6xl"
+      pie={<>
+        <BotonSecundario onClick={onClose}>Cancelar</BotonSecundario>
+        <BotonSecundario onClick={() => guardar(false)} disabled={saving}>Guardar</BotonSecundario>
+        <BotonPrimario onClick={() => guardar(true)} disabled={saving}>{saving ? "Guardando…" : "Guardar y ver acta PDF"}</BotonPrimario>
+      </>}
+    >
+      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+        <div className="space-y-6">
+          {/* 1. Paciente y habitación */}
+          <section className="space-y-3">
+            <h4 className="text-sm font-semibold">1. Paciente y habitación</h4>
+            {!isEdit && terapias.length ? (
+              <Campo label="Cargar desde una terapia I‑131 registrada" ayuda="Completa paciente, RUN, ficha, actividad y fecha de administración.">
+                <select className={inputCls} defaultValue="" onChange={(e) => cargarTerapia(e.target.value)}>
+                  <option value="">Seleccionar administración reciente…</option>
+                  {terapias.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {s(t.admin_date).slice(0, 10).split("-").reverse().join("-")} · {t.paciente_nombre} · {t.dosis_administrada ?? "—"} mCi
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+            ) : null}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Campo label="Paciente *" className="sm:col-span-3"><input className={inputCls} value={form.paciente_nombre} onChange={(e) => set("paciente_nombre", e.target.value)} /></Campo>
+              <Campo label="RUN"><input className={inputCls} value={form.paciente_run} onChange={(e) => set("paciente_run", e.target.value)} /></Campo>
+              <Campo label="Ficha clínica"><input className={inputCls} value={form.ficha_clinica} onChange={(e) => set("ficha_clinica", e.target.value)} /></Campo>
+              <Campo label="Radionúclido">
+                <select className={inputCls} value={form.radionuclide_code} onChange={(e) => set("radionuclide_code", e.target.value)}>
+                  {radionuclides.length === 0 ? <option value="I-131">I-131</option> : null}
+                  {radionuclides.map((r) => <option key={r.code} value={r.code}>{r.code} — {r.name}</option>)}
+                </select>
+              </Campo>
+              <Campo label="Actividad administrada (mCi)"><input className={inputCls} inputMode="decimal" value={form.actividad_administrada} onChange={(e) => set("actividad_administrada", e.target.value)} /></Campo>
+              <Campo label="Fecha de administración / ingreso"><input type="date" className={inputCls} value={form.admission_date} onChange={(e) => set("admission_date", e.target.value)} /></Campo>
+              <Campo label="Fecha de liberación *"><input type="date" className={inputCls} value={form.release_date} onChange={(e) => set("release_date", e.target.value)} /></Campo>
+              <Campo label="Servicio *"><input className={inputCls} value={form.service} onChange={(e) => set("service", e.target.value)} /></Campo>
+              <Campo label="Sala *"><input className={inputCls} value={form.sala} onChange={(e) => set("sala", e.target.value)} placeholder="ej. EP" /></Campo>
+              <Campo label="N° habitación"><input className={inputCls} value={form.room_number} onChange={(e) => set("room_number", e.target.value)} placeholder="ej. 589" /></Campo>
+              <Campo label="Ubicación" className="sm:col-span-3"><input className={inputCls} value={form.ubicacion} onChange={(e) => set("ubicacion", e.target.value)} placeholder="ej. 5° piso, edificio principal" /></Campo>
+            </div>
+          </section>
 
-        {error && (
-          <div className="mb-3 flex items-center gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
-            <AlertTriangle className="h-3.5 w-3.5" /> {error}
-          </div>
-        )}
+          {/* 2. Detector */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-semibold">2. Detector utilizado</h4>
+              <span className="text-xs text-muted-foreground">Se recuerda para la próxima acta</span>
+            </div>
+            <div className="grid gap-3 rounded-md border border-border bg-surface-elevated p-4 sm:grid-cols-4">
+              <Campo label="Equipo (marca y modelo)" className="sm:col-span-2"><input className={inputCls} value={det.modelo} onChange={(e) => setD("modelo", e.target.value)} placeholder="ej. Ludlum 3 + 44-9" /></Campo>
+              <Campo label="N° de serie"><input className={inputCls} value={det.serie} onChange={(e) => setD("serie", e.target.value)} /></Campo>
+              <Campo label="Última calibración" ayuda={cal.estado === "vencida" ? `Vencida (${cal.meses} meses)` : cal.estado === "vigente" ? `Vigente (${cal.meses} meses)` : `Vigencia ${VIGENCIA_CALIBRACION_MESES} meses`}>
+                <input type="date" className={clsx(inputCls, cal.estado === "vencida" && "border-danger")} value={det.fechaCalibracion} onChange={(e) => setD("fechaCalibracion", e.target.value)} />
+              </Campo>
+              <Campo label="Tipo de sonda" className="sm:col-span-2">
+                <select className={inputCls} value={det.sonda} onChange={(e) => setD("sonda", e.target.value)}>
+                  {SONDAS.map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </Campo>
+              <Campo label="Unidad de lectura">
+                <select className={inputCls} value={det.unidad} onChange={(e) => setD("unidad", e.target.value as DetectorActa["unidad"])}>
+                  <option value="cps">CPS (cuentas/s)</option>
+                  <option value="cpm">CPM (cuentas/min)</option>
+                </select>
+              </Campo>
+              <Campo label="Tiempo de conteo (s)" ayuda="Para incertidumbre y límite de detección">
+                <input className={inputCls} inputMode="decimal" value={s(det.tiempoConteoS)} onChange={(e) => setD("tiempoConteoS", n(e.target.value) ?? 0)} />
+              </Campo>
+              <Campo label="Método de eficiencia" className="sm:col-span-2">
+                <select className={inputCls} value={det.metodo} onChange={(e) => setD("metodo", e.target.value as DetectorActa["metodo"])}>
+                  <option value="certificado">Eficiencia del certificado para I‑131 (4π)</option>
+                  <option value="iso7503">ISO 7503‑1: εi (2π) × εs</option>
+                </select>
+              </Campo>
+              <Campo label={det.metodo === "iso7503" ? "εi instrumental (%)" : "Eficiencia I‑131 (%)"}>
+                <input className={inputCls} inputMode="decimal" value={s(det.eficienciaPct)} onChange={(e) => setD("eficienciaPct", n(e.target.value) ?? 0)} />
+              </Campo>
+              {det.metodo === "iso7503" ? (
+                <Campo label="εs de la fuente (%)" ayuda="0,5 para β > 0,4 MeV (I‑131)">
+                  <input className={inputCls} inputMode="decimal" value={s(det.eficienciaFuentePct)} onChange={(e) => setD("eficienciaFuentePct", n(e.target.value) ?? 0)} />
+                </Campo>
+              ) : (
+                <Campo label="Área de la sonda (cm²)">
+                  <input className={inputCls} inputMode="decimal" value={s(det.areaCm2)} onChange={(e) => setD("areaCm2", n(e.target.value) ?? 0)} />
+                </Campo>
+              )}
+              {det.metodo === "iso7503" ? (
+                <Campo label="Área de la sonda (cm²)">
+                  <input className={inputCls} inputMode="decimal" value={s(det.areaCm2)} onChange={(e) => setD("areaCm2", n(e.target.value) ?? 0)} />
+                </Campo>
+              ) : null}
+              <p className="text-xs text-muted-foreground sm:col-span-4">
+                A<sub>s</sub> = (R − R<sub>B</sub>) / (ε · W) con ε = {fmtBq(eps * 100, 1)} % y W = {fmtBq(det.areaCm2, 1)} cm²
+                {det.unidad === "cpm" ? " (CPM ÷ 60)" : ""} · factor de calibración {eps > 0 && det.areaCm2 > 0 ? fmtBq(1 / (eps * det.areaCm2), 3) : "—"} Bq/cm² por cuenta neta por segundo.
+              </p>
+            </div>
+          </section>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={FIELD_LABEL}>Fecha de liberación de sala *</label>
-            <input
-              type="date"
-              className={INPUT_CLASS}
-              value={form.release_date}
-              onChange={(e) => set("release_date", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Fecha de hospitalización</label>
-            <input
-              type="date"
-              className={INPUT_CLASS}
-              value={form.admission_date}
-              onChange={(e) => set("admission_date", e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className={FIELD_LABEL}>Servicio *</label>
-            <input className={INPUT_CLASS} value={form.service} onChange={(e) => set("service", e.target.value)} />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Sala *</label>
-            <input className={INPUT_CLASS} value={form.sala} onChange={(e) => set("sala", e.target.value)} />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>N° de habitación</label>
-            <input
-              className={INPUT_CLASS}
-              value={form.room_number}
-              onChange={(e) => set("room_number", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Ubicación</label>
-            <input
-              className={INPUT_CLASS}
-              value={form.ubicacion}
-              onChange={(e) => set("ubicacion", e.target.value)}
-              placeholder="ej. 5° piso del edificio principal"
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Radionúclido</label>
-            <select
-              className={INPUT_CLASS}
-              value={form.radionuclide_code}
-              onChange={(e) => set("radionuclide_code", e.target.value)}
-            >
-              {radionuclides.length === 0 && <option value="I-131">I-131</option>}
-              {radionuclides.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.code} — {r.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="col-span-2">
-            <label className={FIELD_LABEL}>Paciente *</label>
-            <input
-              className={INPUT_CLASS}
-              value={form.paciente_nombre}
-              onChange={(e) => set("paciente_nombre", e.target.value)}
-              placeholder="Nombre completo del paciente"
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>RUN</label>
-            <input
-              className={INPUT_CLASS}
-              value={form.paciente_run}
-              onChange={(e) => set("paciente_run", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Ficha clínica</label>
-            <input
-              className={INPUT_CLASS}
-              value={form.ficha_clinica}
-              onChange={(e) => set("ficha_clinica", e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className={FIELD_LABEL}>Actividad administrada (mCi)</label>
-            <input
-              type="number"
-              step="0.01"
-              className={INPUT_CLASS}
-              value={form.actividad_administrada}
-              onChange={(e) => set("actividad_administrada", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Actividad medida al liberar (mCi)</label>
-            <input
-              type="number"
-              step="0.01"
-              className={INPUT_CLASS}
-              value={form.actividad_medida_liberacion}
-              onChange={(e) => set("actividad_medida_liberacion", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Tasa de dosis medida</label>
-            <input
-              className={INPUT_CLASS}
-              value={form.tasa_dosis_medida}
-              onChange={(e) => set("tasa_dosis_medida", e.target.value)}
-              placeholder="ej. 25 uSv/h a 1 m"
-            />
-          </div>
-          <div>
-            <label className={FIELD_LABEL}>Criterio de liberación aplicado</label>
-            <input
-              className={INPUT_CLASS}
-              value={form.criterio_liberacion}
-              onChange={(e) => set("criterio_liberacion", e.target.value)}
-            />
-          </div>
-
-          <div className="col-span-2">
-            <label className={FIELD_LABEL}>Observaciones</label>
-            <textarea
-              className={INPUT_CLASS}
-              rows={2}
-              value={form.observaciones}
-              onChange={(e) => set("observaciones", e.target.value)}
-            />
-          </div>
-
-          <div className="col-span-2 text-[11px] text-muted-foreground">
-            Responsable: <span className="font-medium text-foreground">{RESPONSABLE_OPR_FIJO}</span> (fijo, no
-            editable)
-          </div>
-        </div>
-
-        <div className="mt-5 border-t border-border pt-4">
-          <h3 className="mb-1 text-sm font-semibold">Puntos de medición — Acta Entrega de Sala (I-131)</h3>
-          <p className="mb-3 text-[11px] text-muted-foreground">
-            Ingrese las cuentas por segundo (cps), el fondo radiactivo (cps de fondo) y la tasa de dosis medidas en
-            cada punto. La actividad neta en Bq/cm² (cps neto = cps − fondo) y la observación (Contaminado / No
-            Contaminado) se calculan automáticamente.
-          </p>
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full text-xs">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="px-2 py-1.5 text-left font-medium">Punto</th>
-                  <th className="px-2 py-1.5 text-left font-medium">CPS</th>
-                  <th className="px-2 py-1.5 text-left font-medium">CPS Fondo</th>
-                  <th className="px-2 py-1.5 text-left font-medium">Tasa de dosis (µSv/hr)</th>
-                  <th className="px-2 py-1.5 text-left font-medium">Actividad (Bq/cm²)</th>
-                  <th className="px-2 py-1.5 text-left font-medium">Observación</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ACTA_PUNTOS_INTERES.map((p) => {
-                  const val = puntos[p.key] ?? { cps: "", cps_fondo: "", tasa_dosis_usv_h: "" };
-                  const actividad = calcActaActividadBqCm2(
-                    val.cps !== "" ? Number(val.cps) : null,
-                    val.cps_fondo !== "" ? Number(val.cps_fondo) : null
-                  );
-                  const observacion = clasificarActaPunto(p.categoria, actividad);
-                  return (
-                    <tr key={p.key} className="border-t border-border">
-                      <td className="px-2 py-1.5">{p.label}</td>
-                      <td className="px-2 py-1.5">
-                        <input
-                          type="number"
-                          step="0.01"
-                          className={INPUT_CLASS}
-                          value={val.cps}
-                          onChange={(e) => setPunto(p.key, "cps", e.target.value)}
-                        />
+          {/* 3. Puntos de medición */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h4 className="text-sm font-semibold">3. Puntos de medición</h4>
+              <label className="flex items-center gap-2 text-sm">
+                <span className="whitespace-nowrap font-medium">Fondo común ({det.unidad.toUpperCase()})</span>
+                <input className={inCelda} inputMode="decimal" value={fondoComun} onChange={(e) => setFondoComun(e.target.value)} />
+              </label>
+            </div>
+            <div className="overflow-x-auto rounded-md border border-border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-medium">Punto</th>
+                    <th className="px-2 py-2 text-left font-medium">Lectura ({det.unidad.toUpperCase()})</th>
+                    <th className="px-2 py-2 text-left font-medium">Fondo</th>
+                    <th className="px-2 py-2 text-left font-medium">µSv/h</th>
+                    <th className="px-2 py-2 text-right font-medium">Bq/cm² (±2σ)</th>
+                    <th className="px-2 py-2 text-right font-medium">Límite</th>
+                    <th className="px-3 py-2 text-left font-medium">Resultado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resultados.map(({ def, v, r }) => (
+                    <tr key={def.key} className="border-t border-border">
+                      <td className="px-3 py-1.5">
+                        <p>{def.label}</p>
+                        <p className="text-xs text-muted-foreground">{def.categoria === "publica_ropa_basura" ? "Sale del área controlada" : "Área controlada"}</p>
                       </td>
-                      <td className="px-2 py-1.5">
-                        <input
-                          type="number"
-                          step="0.01"
-                          className={INPUT_CLASS}
-                          value={val.cps_fondo}
-                          onChange={(e) => setPunto(p.key, "cps_fondo", e.target.value)}
-                        />
+                      <td className="px-2 py-1.5"><input className={inCelda} inputMode="decimal" value={v.lectura} onChange={(e) => setP(def.key, "lectura", e.target.value)} aria-label={`Lectura ${def.label}`} /></td>
+                      <td className="px-2 py-1.5"><input className={inCelda} inputMode="decimal" value={v.fondo} placeholder={fondoComun || "0"} onChange={(e) => setP(def.key, "fondo", e.target.value)} aria-label={`Fondo ${def.label}`} /></td>
+                      <td className="px-2 py-1.5"><input className={inCelda} inputMode="decimal" value={v.usv} onChange={(e) => setP(def.key, "usv", e.target.value)} aria-label={`Tasa de dosis ${def.label}`} /></td>
+                      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
+                        {r.bqCm2 == null ? "—" : r.bajoLd ? <span className="text-muted-foreground">&lt; LD</span> : (
+                          <>
+                            <b>{fmtBq(r.bqCm2, 2)}</b>
+                            {r.incertidumbre != null ? <span className="text-xs text-muted-foreground"> ±{fmtBq(r.incertidumbre, 2)}</span> : null}
+                          </>
+                        )}
                       </td>
-                      <td className="px-2 py-1.5">
-                        <input
-                          type="number"
-                          step="0.01"
-                          className={INPUT_CLASS}
-                          value={val.tasa_dosis_usv_h}
-                          onChange={(e) => setPunto(p.key, "tasa_dosis_usv_h", e.target.value)}
-                        />
-                      </td>
-                      <td className="px-2 py-1.5 tabular-nums">{val.cps !== "" ? actividad.toFixed(1) : "—"}</td>
-                      <td className="px-2 py-1.5">
-                        {val.cps !== "" ? (
-                          <span
-                            className={
-                              observacion === "Contaminado"
-                                ? "font-medium text-danger"
-                                : "font-medium text-emerald-600"
-                            }
-                          >
-                            {observacion}
-                          </span>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">{r.limite}</td>
+                      <td className="px-3 py-1.5">
+                        {r.contaminado == null ? <span className="text-muted-foreground">—</span> : r.contaminado ? (
+                          <span className="whitespace-nowrap rounded bg-danger-subtle px-2 py-0.5 text-xs font-semibold text-danger">Contaminado</span>
                         ) : (
-                          "—"
+                          <span className="whitespace-nowrap rounded bg-success-subtle px-2 py-0.5 text-xs font-semibold text-success">No contaminado</span>
                         )}
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Límites (OIEA / ICRP 57): {LIMITE_CONTROLADA_BQ_CM2} Bq/cm² superficies y equipamiento del área controlada; {LIMITE_PUBLICA_BQ_CM2} Bq/cm² ropa de cama, basura y elementos que salen a áreas públicas.
+              Un punto bajo el límite de detección se informa como &lt; LD.
+            </p>
+          </section>
+
+          {/* 4. Cierre */}
+          <section className="grid gap-3 sm:grid-cols-3">
+            <Campo label="Tasa de dosis del paciente al alta (µSv/h a 1 m)"><input className={inputCls} value={form.tasa_dosis_medida} onChange={(e) => set("tasa_dosis_medida", e.target.value)} /></Campo>
+            <Campo label="Actividad medida al alta (mCi)"><input className={inputCls} inputMode="decimal" value={form.actividad_medida_liberacion} onChange={(e) => set("actividad_medida_liberacion", e.target.value)} /></Campo>
+            <Campo label="Criterio de liberación"><input className={inputCls} value={form.criterio_liberacion} onChange={(e) => set("criterio_liberacion", e.target.value)} placeholder="ej. ICRP 57" /></Campo>
+            <Campo label="Observaciones" className="sm:col-span-3"><textarea className={inputCls} rows={2} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} /></Campo>
+          </section>
+          {error ? <p className="flex items-center gap-2 rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger"><AlertTriangle className="h-4 w-4" />{error}</p> : null}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">
-            Cancelar
-          </button>
-          <button
-            disabled={saving}
-            onClick={submit}
-            className="rounded-md bg-accent px-3 py-1.5 text-sm text-accent-foreground hover:opacity-90 disabled:opacity-50"
-          >
-            {saving ? "Guardando..." : isEdit ? "Actualizar Acta" : "Guardar Acta"}
-          </button>
-        </div>
+        {/* Resultado en vivo */}
+        <aside className="h-fit space-y-3 lg:sticky lg:top-0">
+          <div className={clsx("rounded-lg border p-4",
+            !medidos.length ? "border-border bg-surface-elevated" : contaminados.length ? "border-danger/40 bg-danger-subtle" : "border-success/40 bg-success-subtle")}>
+            {!medidos.length ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Gauge className="h-4 w-4" /> Ingrese las lecturas para evaluar la habitación.</p>
+            ) : contaminados.length ? (
+              <>
+                <p className="flex items-center gap-2 text-sm font-semibold text-danger"><ShieldAlert className="h-4 w-4" /> Requiere descontaminación</p>
+                <p className="mt-1 text-xs">{contaminados.map((x) => x.def.label).join(", ")} sobre el límite. Los residuos van a la bodega de decaimiento.</p>
+              </>
+            ) : (
+              <>
+                <p className="flex items-center gap-2 text-sm font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> Habitación apta para liberar</p>
+                <p className="mt-1 text-xs">Todos los puntos medidos bajo el límite aplicable.</p>
+              </>
+            )}
+          </div>
+          <dl className="space-y-2 rounded-lg border border-border bg-surface-elevated p-4 text-sm">
+            <div className="flex justify-between"><dt className="text-muted-foreground">Puntos medidos</dt><dd className="tabular-nums">{medidos.length} / {resultados.length}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted-foreground">Máximo</dt><dd className="font-semibold tabular-nums">{maxBq == null ? "—" : `${fmtBq(maxBq, 2)} Bq/cm²`}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted-foreground">Límite de detección</dt><dd className="tabular-nums">{mda == null ? "—" : `${fmtBq(mda, 2)} Bq/cm²`}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted-foreground">Tasa de dosis máx.</dt><dd className="tabular-nums">{maxUsv == null ? "—" : `${fmtBq(maxUsv, 1)} µSv/h`}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted-foreground">Calibración detector</dt>
+              <dd className={clsx(cal.estado === "vencida" ? "font-semibold text-danger" : cal.estado === "vigente" ? "text-success" : "text-muted-foreground")}>
+                {cal.estado === "vencida" ? "Vencida" : cal.estado === "vigente" ? "Vigente" : "Sin fecha"}
+              </dd>
+            </div>
+          </dl>
+          {rem != null ? (
+            <div className="rounded-lg border border-border bg-accent-subtle p-4 text-sm">
+              <p className="text-xs text-muted-foreground">Actividad física remanente estimada del paciente</p>
+              <p className="text-xl font-bold tabular-nums">{fmtBq(rem, 1)} mCi</p>
+              <p className="text-xs text-muted-foreground">Solo decaimiento físico (T½ 8,02 d); la eliminación biológica la reduce más.</p>
+            </div>
+          ) : null}
+        </aside>
       </div>
-    </div>
+    </Dialogo>
   );
 }

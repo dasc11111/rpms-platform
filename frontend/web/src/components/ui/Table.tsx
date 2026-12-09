@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { makeFuzzyFilter } from "@/lib/search/fuzzy";
 import { clsx } from "clsx";
 import { ChevronUp, ChevronDown, Search, Columns3, Download, Copy, Rows3, Rows2 } from "lucide-react";
 import { Button } from "./Button";
@@ -51,12 +52,15 @@ export function SmartTable<T>({ columns, data, rowKey, storageKey, exportFileNam
 
   const filtered = React.useMemo(() => {
     if (!search.trim()) return data;
-    const q = search.toLowerCase();
+    // Búsqueda difusa compartida: sin tildes, tolerante a errores y sinónimos.
+    const match = makeFuzzyFilter(search);
     return data.filter((row) =>
-      columns.some((c) => {
-        const val = c.accessor(row);
-        return typeof val === "string" || typeof val === "number" ? String(val).toLowerCase().includes(q) : false;
-      })
+      match(
+        ...columns.map((c) => {
+          const val = c.accessor(row);
+          return typeof val === "string" || typeof val === "number" ? val : null;
+        })
+      )
     );
   }, [data, search, columns]);
 

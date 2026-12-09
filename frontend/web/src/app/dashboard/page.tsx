@@ -37,6 +37,39 @@ interface DashData {
   incident_history: IncidentPoint[];
 }
 
+// Si un bloque del resumen falla en el servidor llega como null; se rellena con
+// ceros para que la página no se caiga al leer d.workers.active, etc.
+const ZERO_SECTIONS: Record<string, Record<string, unknown>> = {
+  workers: { active: 0, suspended: 0, inactive: 0, expired_auth: 0, expiring_soon: 0 },
+  dosimetry: { workers_this_month: 0, collective_dose: 0, avg_dose: 0, max_dose: 0, above_annual_limit: 0 },
+  instruments: { total: 0, calibrated: 0, expired: 0, expiring_soon: 0 },
+  incidents: { last_30_days: 0, high_severity: 0, open: 0, high_severity_30d: 0 },
+  compliance: { total: 0, compliant: 0, overdue: 0, pending: 0, critical_pending: 0, pct: 0 },
+  training: { pending_renewals: 0, completed_this_year: 0, workers_with_pending: 0 },
+  sources: { total: 0, in_use: 0, stored: 0, decommissioned: 0, isotopes: 0 },
+  waste: { total: 0, pending_auth: 0, in_storage: 0, regulated: 0 },
+  notifications: { unread: 0, danger: 0, warning: 0 },
+  i131: { last_24h: 0, last_30_days: 0, hospitalized_now: 0 },
+  emergency: { active_plans: 0, overdue_drills: 0 },
+  equipment: { total: 0, radiodiagnostico: 0, medicina_nuclear: 0, auth_vigente: 0, auth_vencida: 0, auth_expiring_soon: 0, out_of_service: 0 },
+  alara: { total_evaluations: 0, completed: 0, in_progress: 0, pending: 0, high_priority_pending: 0, avg_dose_reduction_pct: 0 },
+  contamination: { total_checks: 0, contaminated: 0, clean: 0, last_30_days: 0, contaminated_last_7d: 0, last_check_date: null },
+};
+
+function withDefaults(raw: Record<string, unknown>): DashData {
+  const out: Record<string, unknown> = { critical_alerts: [], dose_history: [], incident_history: [], ...raw };
+  for (const [k, zero] of Object.entries(ZERO_SECTIONS)) {
+    const v = (raw[k] ?? {}) as Record<string, unknown>;
+    const merged: Record<string, unknown> = { ...zero };
+    for (const key of Object.keys(zero)) {
+      const val = v[key];
+      if (val !== null && val !== undefined) merged[key] = typeof zero[key] === "number" ? Number(val) || 0 : val;
+    }
+    out[k] = { ...v, ...merged };
+  }
+  return out as unknown as DashData;
+}
+
 // ── helpers ────────────────────────────────────────────────────────────────
 const SCORE_CFG = {
   good:      { label: "Óptimo",    color: "text-emerald-600", bg: "bg-emerald-50 border-emerald-200", ring: "stroke-emerald-500" },
@@ -142,7 +175,7 @@ export default function DashboardPage() {
     else setLoading(true);
     try {
       const res = await fetch("/api/dashboard/summary");
-      if (res.ok) setData(await res.json());
+      if (res.ok) setData(withDefaults(await res.json()));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -286,7 +319,7 @@ export default function DashboardPage() {
           <ModuleCard icon={Activity} label="Dosimetría" href="/dosimetry"
             hasIssue={d.dosimetry.above_annual_limit > 0}
             kpis={[
-              { label: "Trabajadores mes",  value: d.dosimetry.workers_this_month },
+              { label: "Trabajadores último trimestre", value: d.dosimetry.workers_this_month },
               { label: "Sobre límite anual",value: d.dosimetry.above_annual_limit, alert: d.dosimetry.above_annual_limit > 0 },
               { label: "Dosis prom.",       value: `${d.dosimetry.avg_dose.toFixed(2)} mSv` },
               { label: "Dosis colect.",     value: `${d.dosimetry.collective_dose.toFixed(1)} mSv` },
@@ -369,7 +402,7 @@ export default function DashboardPage() {
             ]} />
 
           {/* Residuos */}
-          <ModuleCard icon={Trash2} label="Residuos" href="/waste-management"
+          <ModuleCard icon={Trash2} label="Residuos" href="/residuos"
             hasIssue={d.waste.pending_auth > 0}
             kpis={[
               { label: "Total activos",     value: d.waste.total },
@@ -387,7 +420,7 @@ export default function DashboardPage() {
         <div className="rounded-lg border border-border bg-surface p-4">
           <h3 className="mb-1 text-sm font-semibold flex items-center gap-2">
             <Activity className="h-4 w-4 text-accent" />
-            Dosis últimos 6 meses
+            Dosis últimos 6 trimestres
           </h3>
           <p className="mb-3 text-[10px] text-muted-foreground">Promedio y máximo mensual (mSv)</p>
           <MiniBar data={d.dose_history} keys={["avg_dose","max_dose"]} colors={["bg-accent/70","bg-orange-400/80"]} />
@@ -433,7 +466,7 @@ export default function DashboardPage() {
             { href: "/regulatory-reports", label: "Reportes CCHEN",       icon: Radio         },
             { href: "/training",           label: "Capacitación",         icon: GraduationCap },
             { href: "/workers",            label: "Trabajadores",         icon: Users         },
-            { href: "/waste-management",   label: "Residuos",             icon: Trash2        },
+            { href: "/residuos",   label: "Residuos",             icon: Trash2        },
           ].map(l => {
             const Icon = l.icon;
             return (

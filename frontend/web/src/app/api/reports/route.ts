@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql, SEED_DEMO } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 
 export const dynamic = "force-dynamic";
 
@@ -147,35 +148,37 @@ async function aggregateReportData(year: number) {
   const data: Record<string, any> = {};
 
   try {
-    const dosis = await sql`
-      SELECT COUNT(DISTINCT worker_id) as total_poe,
-             SUM(dose_msv) as dosis_colectiva,
-             MAX(dose_msv) as dosis_max,
-             COUNT(*) FILTER (WHERE dose_msv > 20) as excedentes
-      FROM dosimetry_records
-      WHERE EXTRACT(YEAR FROM period_start) = ${year} AND active = TRUE
-    `;
+    const dosis = await sql.query(
+      `WITH wq AS (${WORKER_QUARTER_CTE}),
+            w AS (SELECT worker_rut, SUM(dose) AS dose FROM wq WHERE year = $1 GROUP BY worker_rut)
+       SELECT COUNT(*)::int AS total_poe,
+              ROUND(SUM(dose)::numeric, 2)::float AS dosis_colectiva,
+              ROUND(MAX(dose)::numeric, 2)::float AS dosis_max,
+              COUNT(*) FILTER (WHERE dose > 20)::int AS excedentes
+         FROM w`,
+      [year],
+    );
     data.dosimetria = (dosis as any[])[0];
   } catch {}
 
   try {
     const fuentes = await sql`
-      SELECT COUNT(*) as total,
-             COUNT(*) FILTER (WHERE source_type = 'sealed') as selladas,
-             COUNT(*) FILTER (WHERE source_type != 'sealed') as no_selladas
-      FROM radioactive_sources
-      WHERE active = TRUE AND status NOT IN ('transferred', 'disposed')
+      SELECT COUNT(*)::int as total,
+             COUNT(*)::int as selladas,
+             0 as no_selladas
+      FROM sealed_sources
+      WHERE COALESCE(status, '') NOT IN ('transferred', 'disposed', 'decommissioned')
     `;
     data.fuentes = (fuentes as any[])[0];
   } catch {}
 
   try {
     const residuos = await sql`
-      SELECT COUNT(*) as total_contenedores,
-             SUM(volume_liters) as volumen_total,
-             COUNT(*) FILTER (WHERE status = 'disposed') as dispuestos
-      FROM radioactive_waste
-      WHERE active = TRUE AND EXTRACT(YEAR FROM initial_date) = ${year}
+      SELECT COUNT(*)::int as total_contenedores,
+             NULL::float as volumen_total,
+             COUNT(*) FILTER (WHERE COALESCE(eliminado, false))::int as dispuestos
+      FROM residuos_decaimiento
+      WHERE COALESCE(activo, true) AND EXTRACT(YEAR FROM fecha_dispensa) = ${year}
     `;
     data.residuos = (residuos as any[])[0];
   } catch {}
@@ -184,7 +187,7 @@ async function aggregateReportData(year: number) {
     const cap = await sql`
       SELECT COUNT(*) as sesiones,
              SUM(duration_hours) as horas,
-             SUM(total_attendees) as asistentes
+             SUM(attendees_count) as asistentes
       FROM training_sessions
       WHERE active = TRUE AND EXTRACT(YEAR FROM session_date) = ${year}
     `;
@@ -194,9 +197,9 @@ async function aggregateReportData(year: number) {
   try {
     const poe = await sql`
       SELECT COUNT(*) as total,
-             COUNT(*) FILTER (WHERE gender = 'M') as hombres,
-             COUNT(*) FILTER (WHERE gender = 'F') as mujeres
-      FROM workers WHERE active = TRUE AND is_poe = TRUE
+             COUNT(*) FILTER (WHERE UPPER(TRIM(sex)) IN ('M','H','MASCULINO','HOMBRE')) as hombres,
+             COUNT(*) FILTER (WHERE UPPER(TRIM(sex)) IN ('F','MUJER','FEMENINO')) as mujeres
+      FROM workers WHERE status = 'active'
     `;
     data.poe = (poe as any[])[0];
   } catch {}

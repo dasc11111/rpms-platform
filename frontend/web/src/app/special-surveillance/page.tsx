@@ -123,6 +123,12 @@ const ALARM_CONFIG: Record<string, { label: string; cls: string; icon: React.Ele
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+function toNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 function fmtDate(d: string | null) {
   if (!d) return "—";
   return new Date(d).toLocaleDateString("es-CL", { day: "2-digit", month: "short", year: "numeric" });
@@ -487,9 +493,22 @@ export default function SpecialSurveillancePage() {
     if (filterStatus) params.set("status", filterStatus);
     const r = await fetch(`/api/special-surveillance?${params}`);
     const d = await r.json();
-    setRecords(d.records ?? []);
+    // Postgres devuelve NUMERIC como texto ("26.03"): convertir a número antes
+    // de usar .toFixed(), si no la página completa se cae al renderizar.
+    setRecords((d.records ?? []).map((r: SurveillanceRecord) => ({
+      ...r,
+      dose_at_declaration_msv: toNum(r.dose_at_declaration_msv),
+      dose_limit_msv: toNum(r.dose_limit_msv),
+      current_period_dose_msv: toNum(r.current_period_dose_msv),
+      latest_cumulative: toNum(r.latest_cumulative),
+      latest_pct: toNum(r.latest_pct),
+    })));
     setStats(d.stats ?? null);
-    setAlarms(d.alarms ?? []);
+    setAlarms((d.alarms ?? []).map((a: AlarmRecord) => ({
+      ...a,
+      cumulative_dose_msv: toNum(a.cumulative_dose_msv) ?? 0,
+      limit_percent_used: toNum(a.limit_percent_used) ?? 0,
+    })));
     setLoading(false);
   }, [filterType, filterStatus]);
 

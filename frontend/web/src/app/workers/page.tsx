@@ -184,6 +184,21 @@ export default function WorkersPage() {
   }).length;
   const courseNeeded = workers.filter(w => w.status === "active" && !w.course_pr_completed).length;
 
+  // Distribución por sexo (sobre los trabajadores del filtro de estado actual)
+  const sexOf = (s: string | null) => {
+    const v = (s ?? "").trim().toUpperCase();
+    if (v.startsWith("F") || v.startsWith("MUJ")) return "F";
+    if (v.startsWith("M") || v.startsWith("H")) return "M";
+    return "";
+  };
+  const women = workers.filter(w => sexOf(w.sex) === "F").length;
+  const men = workers.filter(w => sexOf(w.sex) === "M").length;
+  const noSex = workers.length - women - men;
+  const pct = (n: number) => (workers.length > 0 ? (n * 100) / workers.length : 0);
+  const fmtPct = (n: number) => `${pct(n).toLocaleString("es-CL", { maximumFractionDigits: 1 })} %`;
+  const statusLabel = filterStatus === "all" ? "todos los trabajadores"
+    : `trabajadores ${(STATUS_CONFIG[filterStatus]?.label ?? filterStatus).toLowerCase()}s`;
+
   const filtered = workers.filter(w => {
     if (!search) return true;
     const q = search.toLowerCase();
@@ -241,6 +256,34 @@ export default function WorkersPage() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Distribución por sexo */}
+      <div className="bg-card border rounded-xl p-4 space-y-3" data-testid="workers-sex-distribution">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">Distribución por sexo</h2>
+          <p className="text-xs text-muted-foreground">
+            {loading ? "Cargando…" : `${workers.length} ${statusLabel}`}
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {[
+            { label: "Mujeres", n: women, bar: "bg-primary" },
+            { label: "Hombres", n: men, bar: "bg-sky-600" },
+            { label: "Sin dato de sexo", n: noSex, bar: "bg-muted-foreground/50" },
+          ].filter(k => k.label !== "Sin dato de sexo" || k.n > 0).map(k => (
+            <div key={k.label} className="rounded-lg border p-3">
+              <div className="flex items-baseline justify-between">
+                <p className="text-xs text-muted-foreground">{k.label}</p>
+                <p className="text-sm font-semibold text-foreground tabular-nums">{fmtPct(k.n)}</p>
+              </div>
+              <p className="text-2xl font-bold text-foreground tabular-nums">{k.n}</p>
+              <div className="mt-2 h-2 rounded-full bg-muted overflow-hidden">
+                <div className={cn("h-full rounded-full", k.bar)} style={{ width: `${pct(k.n)}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Filters */}

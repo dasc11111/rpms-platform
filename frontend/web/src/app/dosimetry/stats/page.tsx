@@ -481,7 +481,7 @@ export default function DosimetryStatsPage() {
             <section className="rounded-xl border border-border bg-background shadow-sm p-5">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground/80 mb-4">
                 <TrendingUp className="h-4 w-4 text-blue-500" />
-                Tendencia dosis colectiva mensual (últimos 12 meses)
+                Tendencia dosis colectiva trimestral (últimos 4 trimestres)
               </h2>
               <div className="flex items-end gap-1 h-32">
                 {data.trend.map((t) => {

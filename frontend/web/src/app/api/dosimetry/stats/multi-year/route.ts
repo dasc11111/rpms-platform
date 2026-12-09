@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -36,43 +37,28 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // Build a LIKE clause for each year — matches YYYY-*, */YYYY, YYYY*
-    // We use unnest to avoid dynamic SQL
-    const yearConditions = years.map((y) => String(y));
-
-    // Raw multi-year query: aggregate by (year, service)
-    const { rows: rawRows } = await sql`
-      SELECT
-        CASE
-          WHEN d.period ~ '^\d{4}-'    THEN SUBSTRING(d.period, 1, 4)::int
-          WHEN d.period ~ '/\d{4}$'    THEN SUBSTRING(d.period, LENGTH(d.period)-3, 4)::int
-          WHEN d.period ~ '^\d{4}'     THEN SUBSTRING(d.period, 1, 4)::int
-          ELSE NULL
-        END AS year,
-        COALESCE(NULLIF(TRIM(w.service), ''), 'Sin servicio') AS service,
-        COUNT(DISTINCT d.worker_rut)::int AS workers,
-        ROUND(SUM(d.dose)::numeric, 2) AS collective_dose
-      FROM dosimetry_readings d
-      LEFT JOIN workers w ON w.rut = d.worker_rut
-      WHERE (
-        d.body_region = 'whole_body' OR d.body_region IS NULL
-      )
-        AND d.status NOT IN ('lost', 'not_worn', 'damaged')
-        AND CASE
-          WHEN d.period ~ '^\d{4}-'    THEN SUBSTRING(d.period, 1, 4)
-          WHEN d.period ~ '/\d{4}$'    THEN SUBSTRING(d.period, LENGTH(d.period)-3, 4)
-          WHEN d.period ~ '^\d{4}'     THEN SUBSTRING(d.period, 1, 4)
-          ELSE ''
-        END = ANY(${yearConditions})
-      GROUP BY 1, 2
-      HAVING CASE
-          WHEN d.period ~ '^\d{4}-'    THEN SUBSTRING(d.period, 1, 4)
-          WHEN d.period ~ '/\d{4}$'    THEN SUBSTRING(d.period, LENGTH(d.period)-3, 4)
-          WHEN d.period ~ '^\d{4}'     THEN SUBSTRING(d.period, 1, 4)
-          ELSE ''
-        END IS NOT NULL
-      ORDER BY year, collective_dose DESC
-    `;
+    // Dosis colectiva por (año, servicio) desde dosimetry_quarterly, con una
+    // dosis de cuerpo entero por trabajador y trimestre (ver
+    // lib/dosimetry-doses.ts). Antes se leía dosimetry_readings (casi vacía)
+    // y el GROUP BY sobre una expresión de d.period fallaba en producción.
+    const { rows: rawRows } = await sql.query(
+      `WITH wq AS (${WORKER_QUARTER_CTE})
+       SELECT wq.year::int AS year,
+              COALESCE(NULLIF(TRIM(w.service), ''), wq.departamento, 'Sin servicio') AS service,
+              COUNT(DISTINCT wq.worker_rut)::int AS workers,
+              ROUND(SUM(wq.dose)::numeric, 2) AS collective_dose
+       FROM wq
+       LEFT JOIN LATERAL (
+         SELECT service FROM workers
+         WHERE rut = wq.worker_rut
+         ORDER BY (status = 'active') DESC, id
+         LIMIT 1
+       ) w ON true
+       WHERE wq.year = ANY($1::int[])
+       GROUP BY 1, 2
+       ORDER BY 1, collective_dose DESC`,
+      [years],
+    );
 
     // Find top N services by total dose across all queried years
     const totals: Record<string, number> = {};

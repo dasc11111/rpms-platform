@@ -55,7 +55,7 @@ function ModuleCard({ id, kpi }: { id: string; kpi: ModuleKPI }) {
     incidents: "/incidents",
     compliance: "/compliance",
     instruments: "/instruments",
-    waste: "/waste-records",
+    waste: "/residuos/registro",
     equipment: "/equipment",
     quality_control: "/quality-control/petct/compliance",
     transport: "/transport",
@@ -128,7 +128,7 @@ const REPORT_TYPES = [
   {
     id: "i131",
     name: "Registro Administración I-131",
-    description: "Libro de administraciones de Yodo-131. Criterios de aislamiento DS 3/1985.",
+    description: "Libro de administraciones de Yodo-131: actividad prescrita vs administrada e indicación.",
     format: "CSV · PDF",
     regulation: "DS 3/1985",
     exportType: "i131",
@@ -258,7 +258,7 @@ const REPORT_TYPES = [
     format: "PDF",
     regulation: "DS 133/1984",
     exportType: undefined,
-    pageHref: "/quality-control/activimetro/report",
+    pageHref: "/quality-control/activimetro/historial",
   },
   {
     id: "qc_gammacamara",

@@ -1,69 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import * as XLSX from "xlsx";
+import { filtrosI131 } from "@/lib/i131-db";
+import { INDICACIONES, aGBq, clasificarIndicacion, desviacionPct, checklist } from "@/lib/i131-analitica";
 
 export const dynamic = "force-dynamic";
-
-const FILTER_FIELDS: Record<string, string> = {
-  paciente: "paciente_nombre",
-  run: "paciente_run",
-  radiofarmaco: "radiofarmaco",
-  medico_solicitante: "medico_solicitante",
-  procedencia: "procedencia",
-  diagnostico: "diagnostico",
-  tipo_examen: "tipo_examen",
-  equipo: "equipo",
-  motivo: "motivo",
-  protocolo: "protocolo",
-  prevision: "prevision",
-  ficha_clinica: "ficha_clinica",
-  partida: "partida",
-  pedido_numero: "pedido_numero",
-};
-
-function buildFilters(searchParams: URLSearchParams) {
-  const conditions: string[] = [];
-  const params: unknown[] = [];
-
-  for (const [key, column] of Object.entries(FILTER_FIELDS)) {
-    const val = searchParams.get(key);
-    if (val) {
-      params.push(`%${val}%`);
-      conditions.push(`${column} ILIKE $${params.length}`);
-    }
-  }
-  const year = searchParams.get("year");
-  if (year) {
-    params.push(Number(year));
-    conditions.push(`admin_year = $${params.length}`);
-  }
-  const month = searchParams.get("month");
-  if (month) {
-    params.push(Number(month));
-    conditions.push(`admin_month = $${params.length}`);
-  }
-  const dateFrom = searchParams.get("dateFrom");
-  if (dateFrom) {
-    params.push(dateFrom);
-    conditions.push(`admin_date >= $${params.length}`);
-  }
-  const dateTo = searchParams.get("dateTo");
-  if (dateTo) {
-    params.push(dateTo);
-    conditions.push(`admin_date <= $${params.length}`);
-  }
-  const q = searchParams.get("q");
-  if (q) {
-    params.push(`%${q}%`);
-    const idx = params.length;
-    conditions.push(
-      `(paciente_nombre ILIKE $${idx} OR ficha_clinica ILIKE $${idx} OR paciente_run ILIKE $${idx} OR pedido_numero ILIKE $${idx} OR partida ILIKE $${idx})`
-    );
-  }
-
-  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-  return { where, params };
-}
 
 const COLUMNS: { key: string; label: string }[] = [
   { key: "admin_date", label: "Fecha" },
@@ -75,6 +16,10 @@ const COLUMNS: { key: string; label: string }[] = [
   { key: "paciente_run", label: "RUN" },
   { key: "tasa_dosis", label: "Tasa de dosis" },
   { key: "dosis_administrada", label: "Dosis administrada (mCi)" },
+  { key: "actividad_gbq", label: "Actividad administrada (GBq)" },
+  { key: "desviacion_pct", label: "Desviación vs solicitada (%)" },
+  { key: "indicacion", label: "Indicación" },
+  { key: "checklist", label: "Lista de verificación" },
   { key: "ficha_clinica", label: "Ficha clínica" },
   { key: "prevision", label: "Previsión" },
   { key: "diagnostico", label: "Diagnóstico" },
@@ -98,17 +43,31 @@ function csvEscape(value: unknown): string {
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const format = (searchParams.get("format") ?? "csv").toLowerCase();
-  const { where, params } = buildFilters(searchParams);
+  const { where, params } = filtrosI131(searchParams);
 
   const query = `SELECT * FROM i131_administrations ${where} ORDER BY admin_date DESC, id DESC`;
-  const { rows } = await sql.query(query, params);
+  const { rows: base } = await sql.query(query, params);
+  // Columnas calculadas: indicación, actividad en GBq, desviación y lista de verificación.
+  const rows = base.map((r) => {
+    const dev = desviacionPct(r.cantidad_solicitada == null ? null : Number(r.cantidad_solicitada), r.dosis_administrada == null ? null : Number(r.dosis_administrada));
+    const gbq = aGBq(r.dosis_administrada == null ? null : Number(r.dosis_administrada));
+    const ck = checklist(r);
+    return {
+      ...r,
+      admin_date: r.admin_date instanceof Date ? r.admin_date.toISOString().slice(0, 10) : String(r.admin_date ?? "").slice(0, 10),
+      indicacion: INDICACIONES[clasificarIndicacion(r.diagnostico)].corto,
+      actividad_gbq: gbq == null ? null : Number(gbq.toFixed(3)),
+      desviacion_pct: dev == null ? null : Number(dev.toFixed(1)),
+      checklist: `${ck.ok}/${ck.total}`,
+    };
+  });
 
   const stamp = new Date().toISOString().slice(0, 10);
   const filenameBase = `administracion-i131-${stamp}`;
 
   if (format === "csv") {
     const header = COLUMNS.map((c) => csvEscape(c.label)).join(";");
-    const lines = rows.map((r) => COLUMNS.map((c) => csvEscape(r[c.key])).join(";"));
+    const lines = rows.map((r) => COLUMNS.map((c) => csvEscape((r as Record<string, unknown>)[c.key])).join(";"));
     const csv = "\uFEFF" + [header, ...lines].join("\n");
     return new NextResponse(csv, {
       headers: {
@@ -121,7 +80,7 @@ export async function GET(req: NextRequest) {
   if (format === "xlsx") {
     const data = rows.map((r) => {
       const obj: Record<string, unknown> = {};
-      for (const c of COLUMNS) obj[c.label] = r[c.key];
+      for (const c of COLUMNS) obj[c.label] = (r as Record<string, unknown>)[c.key];
       return obj;
     });
     const sheet = XLSX.utils.json_to_sheet(data, { header: COLUMNS.map((c) => c.label) });
@@ -144,14 +103,16 @@ export async function GET(req: NextRequest) {
       autoTable: (opts: Record<string, unknown>) => void;
       output: (type: string) => ArrayBuffer;
     };
-    doc.text("Administración de I-131 — Reporte", 40, 30);
-    const head = [COLUMNS.map((c) => c.label)];
-    const body = rows.map((r) => COLUMNS.map((c) => (r[c.key] ?? "").toString()));
+    doc.text(`Libro de administraciones de I-131 (${rows.length} registros) - ${stamp}`, 40, 30);
+    const PDF_COLS = ["admin_date", "paciente_nombre", "paciente_run", "ficha_clinica", "diagnostico", "indicacion", "cantidad_solicitada", "dosis_administrada", "actividad_gbq", "desviacion_pct", "tasa_dosis", "partida", "checklist"];
+    const cols = PDF_COLS.map((k) => COLUMNS.find((c) => c.key === k)!).filter(Boolean);
+    const head = [cols.map((c) => c.label)];
+    const body = rows.map((r) => cols.map((c) => ((r as Record<string, unknown>)[c.key] ?? "").toString()));
     doc.autoTable({
       head,
       body,
       startY: 45,
-      styles: { fontSize: 6 },
+      styles: { fontSize: 7, cellPadding: 3 },
       headStyles: { fillColor: [0, 116, 129] },
     });
     const arrayBuffer = doc.output("arraybuffer");

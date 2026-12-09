@@ -8,7 +8,7 @@
  */
 import type { LucideIcon } from "lucide-react";
 import {
-  Gauge, Users, Radar, Wrench, CheckSquare, Zap, Atom, Recycle, ShieldCheck, Scale,
+  Gauge, Users, Radar, Wrench, CheckSquare, Zap, Atom, Recycle, ShieldCheck, Scale, Library,
 } from "lucide-react";
 
 export interface ModuleLink {
@@ -160,7 +160,7 @@ export const MODULES: AppModule[] = [
           { href: "/classified-zones", label: "Zonas clasificadas" },
           { href: "/zone-access", label: "Control de acceso" },
           { href: "/ppe-radiation", label: "EPP radiológico" },
-          { href: "/ppe", label: "EPP radiológico (inventario general)" },
+          { href: "/ppe-radiation/inventario", label: "EPP radiológico: inventario y QR" },
         ],
       },
     ],
@@ -214,7 +214,6 @@ export const MODULES: AppModule[] = [
         title: "Medicina nuclear",
         links: [
           { href: "/quality-control", label: "Panel de control de calidad" },
-          { href: "/quality-control/activimetro", label: "Activímetro" },
           { href: "/quality-control/gammacamara", label: "Gammacámara" },
           { href: "/quality-control/spect", label: "SPECT" },
           { href: "/quality-control/petct", label: "PET/CT" },
@@ -276,42 +275,26 @@ export const MODULES: AppModule[] = [
     home: "/nuclear-medicine",
     sections: [
       {
+        // Una entrada por función. Las sub‑vistas (estadísticas, exportar,
+        // alertas…) se abren como pestañas dentro de cada función.
         title: "Medicina nuclear",
         links: [
-          { href: "/nuclear-medicine", label: "Medicina nuclear" },
-          { href: "/nuclear-medicine/dashboard", label: "Dashboard MN" },
-          { href: "/nuclear-medicine/patients", label: "Pacientes" },
-          { href: "/nuclear-medicine/incidents", label: "Incidentes MN" },
-          { href: "/nuclear-medicine/alerts", label: "Alertas MN" },
-          { href: "/nuclear-medicine/references", label: "Referencias" },
+          { href: "/nuclear-medicine", label: "Panel de Medicina Nuclear", hint: "Indicadores, alertas y estado del activímetro" },
+          { href: "/i131", label: "Terapia con I‑131", hint: "Panel clínico, registros, retratamientos y actividad acumulada" },
+          { href: "/petct", label: "PET/CT", hint: "Exámenes, estadísticas y alertas" },
           { href: "/radiopharmacy", label: "Radiofarmacia" },
+          { href: "/room-clearance", label: "Liberación de salas", hint: "Contaminación de laboratorio y sala" },
+          { href: "/room-release", label: "Alta de habitación I‑131", hint: "Acta de liberación de habitación hospitalizada" },
+          { href: "/nuclear-medicine/patients", label: "Pacientes y tratamientos" },
+          { href: "/nuclear-medicine/incidents", label: "Incidentes MN" },
+          { href: "/nuclear-medicine/references", label: "Referencias técnicas" },
           { href: "/radionuclides", label: "Catálogo de radionúclidos" },
         ],
       },
       {
-        title: "Terapia con I‑131",
+        title: "Control de calidad",
         links: [
-          { href: "/i131", label: "Administración I‑131" },
-          { href: "/i131/isolation", label: "Aislamiento y alta" },
-          { href: "/i131/stats", label: "Estadísticas I‑131" },
-          { href: "/i131/suggestions", label: "Sugerencias" },
-          { href: "/i131/export", label: "Exportar registros" },
-        ],
-      },
-      {
-        title: "PET/CT",
-        links: [
-          { href: "/petct", label: "Exámenes PET/CT" },
-          { href: "/petct/dashboard", label: "Dashboard PET/CT" },
-          { href: "/petct/alerts", label: "Alertas PET/CT" },
-        ],
-      },
-      {
-        title: "Liberación de salas",
-        links: [
-          { href: "/room-clearance", label: "Liberación de salas MN" },
-          { href: "/room-clearance/stats", label: "Estadísticas de liberación" },
-          { href: "/room-release", label: "Liberación de sala (rótulo)" },
+          { href: "/quality-control/activimetro", label: "Control de calidad del activímetro", hint: "TECDOC‑602 · Anexo QA 08" },
         ],
       },
     ],
@@ -337,30 +320,18 @@ export const MODULES: AppModule[] = [
       {
         title: "Residuos radiactivos",
         links: [
-          { href: "/waste-management", label: "Gestión de residuos" },
-          { href: "/waste-storage", label: "Almacenamiento temporal" },
-          { href: "/waste-storage/inventory", label: "Inventario" },
-          { href: "/waste-storage/locations", label: "Ubicaciones" },
-          { href: "/waste-storage/movements", label: "Movimientos" },
-          { href: "/waste-storage/dashboard", label: "Dashboard de almacenamiento" },
-          { href: "/waste-storage/export", label: "Exportar almacenamiento" },
-          { href: "/waste-labels", label: "Rótulos de residuos" },
-          { href: "/waste-labels/stats", label: "Estadísticas de rótulos" },
-          { href: "/waste-items", label: "Fichas de residuos" },
-          { href: "/waste-records", label: "Registros de residuos" },
-          { href: "/waste-expert", label: "Sistema experto de dispensa" },
-          { href: "/waste-release-criteria", label: "Criterios de liberación" },
-          { href: "/waste-contamination-criteria", label: "Criterios de contaminación" },
-          { href: "/radioactive-waste", label: "Residuos radiactivos" },
-          { href: "/waste", label: "Clasificación OIEA GSG‑1" },
+          { href: "/residuos", label: "Dashboard de residuos" },
+          { href: "/residuos/bodega", label: "Bodega por eliminar" },
+          { href: "/residuos/registro", label: "Registro y etiquetas" },
+          { href: "/residuos/formulas", label: "Fórmulas y parámetros" },
         ],
       },
       {
-        title: "Transporte",
+        title: "Transporte de material radiactivo",
         links: [
-          { href: "/transport", label: "Transporte radiactivo" },
-          { href: "/transport/dashboard", label: "Dashboard de transporte" },
-          { href: "/transport/dispatch-documents", label: "Documentos de despacho" },
+          { href: "/transport", label: "Panel de transporte", hint: "Envíos, cumplimiento SSR-6, categorías de bulto y autorización" },
+          { href: "/transport/envios", label: "Registro de envíos" },
+          { href: "/transport/dispatch-documents", label: "Guías de despacho" },
           { href: "/transport/authorization", label: "Autorización CCHEN de transporte" },
           { href: "/transport/oprs", label: "OPR de transporte" },
           { href: "/transport/drivers", label: "Conductores autorizados" },
@@ -440,6 +411,22 @@ export const MODULES: AppModule[] = [
           { href: "/incidents", label: "Incidentes" },
           { href: "/emergency", label: "Plan de contingencia" },
           { href: "/emergency-drills", label: "Simulacros de emergencia" },
+        ],
+      },
+    ],
+  },  {
+    slug: "ordenamiento",
+    title: "Ordenamiento Nuclear y Radiológico",
+    short: "Ordenamiento N y R",
+    description: "Normativa vigente ordenada por jerarquía (leyes, decretos, normas técnicas, resoluciones y guías IAEA/ICRP), con buscador en el contenido, vista previa, descarga y envío por correo.",
+    icon: Library,
+    home: "/ordenamiento",
+    sections: [
+      {
+        title: "Biblioteca normativa",
+        links: [
+          { href: "/ordenamiento", label: "Buscador y biblioteca", hint: "Busca en nombres y contenido de cada documento" },
+          { href: "/ordenamiento/papelera", label: "Papelera y versiones anteriores" },
         ],
       },
     ],

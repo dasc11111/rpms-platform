@@ -30,7 +30,7 @@ import {
 } from "recharts";
 
 interface WorkerDose {
-  id: number;
+  id: number | null;
   name: string;
   rut: string;
   department: string | null;
@@ -53,7 +53,7 @@ interface AnnualRecord {
 
 interface WorkerDetail {
   worker: {
-    id: number;
+    id: number | null;
     name: string;
     rut: string;
     role: string | null;
@@ -150,11 +150,11 @@ function TrendTooltip({ active, payload, label }: { active?: boolean; payload?: 
 }
 
 function WorkerTrendDrawer({
-  workerId,
+  workerRut,
   workerName,
   onClose,
 }: {
-  workerId: number;
+  workerRut: string;
   workerName: string;
   onClose: () => void;
 }) {
@@ -163,11 +163,11 @@ function WorkerTrendDrawer({
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/dosimetry/worker-history?worker_id=${workerId}`, { cache: "no-store" })
+    fetch(`/api/dosimetry/worker-history?rut=${encodeURIComponent(workerRut)}`, { cache: "no-store" })
       .then((r) => r.ok ? r.json() : null)
       .then((d) => { setDetail(d); setLoading(false); })
       .catch(() => setLoading(false));
-  }, [workerId]);
+  }, [workerRut]);
 
   // Build chart data sorted ascending by year
   const chartData = detail
@@ -421,7 +421,7 @@ export default function WorkerDoseHistoryPage() {
     const rut = new URLSearchParams(window.location.search).get("rut");
     if (rut) setSearch(rut);
   }, []);
-  const [selectedWorker, setSelectedWorker] = useState<{ id: number; name: string } | null>(null);
+  const [selectedWorker, setSelectedWorker] = useState<{ rut: string; name: string } | null>(null);
 
   const load = useCallback(async (y: number) => {
     setLoading(true);
@@ -594,13 +594,13 @@ export default function WorkerDoseHistoryPage() {
                   const StatusIcon = cfg.icon;
                   return (
                     <tr
-                      key={w.id}
+                      key={w.rut}
                       className={cn(
                         "hover:bg-muted/30 transition-colors cursor-pointer",
                         cfg.row,
-                        selectedWorker?.id === w.id && "ring-inset ring-2 ring-blue-500"
+                        selectedWorker?.rut === w.rut && "ring-inset ring-2 ring-blue-500"
                       )}
-                      onClick={() => setSelectedWorker({ id: w.id, name: w.name })}
+                      onClick={() => setSelectedWorker({ rut: w.rut, name: w.name })}
                     >
                       <td className="px-4 py-3">
                         <span className="font-medium">{w.name}</span>
@@ -661,7 +661,7 @@ export default function WorkerDoseHistoryPage() {
       {/* Trend drawer */}
       {selectedWorker && (
         <WorkerTrendDrawer
-          workerId={selectedWorker.id}
+          workerRut={selectedWorker.rut}
           workerName={selectedWorker.name}
           onClose={() => setSelectedWorker(null)}
         />

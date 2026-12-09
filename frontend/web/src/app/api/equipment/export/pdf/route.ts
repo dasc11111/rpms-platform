@@ -59,12 +59,24 @@ export async function GET() {
 
     const { rows } = await sql`
       SELECT
-        id, inventory_number, name, equipment_type, brand, model, serial_number,
-        location, status, regulatory_class, tube_voltage_kv,
-        authorization_number, authorization_issue_date, authorization_expiry_date,
-        last_maintenance_date, next_maintenance_date, notes
-      FROM radiology_equipment
-      ORDER BY status ASC, equipment_type ASC, name ASC
+        id,
+        equipment_code AS inventory_number,
+        name,
+        COALESCE(equipment_type_label, category) AS equipment_type,
+        brand, model, serial_number,
+        COALESCE(NULLIF(clinical_service, ''), location) AS location,
+        CASE WHEN COALESCE(active, TRUE) AND COALESCE(status, '') NOT IN ('retired', 'baja', 'fuera_servicio', 'inactive')
+             THEN 'operativo' ELSE COALESCE(status, 'inactivo') END AS status,
+        installation_category AS regulatory_class,
+        kvp_max AS tube_voltage_kv,
+        authorization_number,
+        authorization_date AS authorization_issue_date,
+        authorization_expiry AS authorization_expiry_date,
+        last_maintenance AS last_maintenance_date,
+        next_maintenance AS next_maintenance_date,
+        COALESCE(notes, observations) AS notes
+      FROM equipment
+      ORDER BY 9 DESC, COALESCE(clinical_service, ''), name ASC
       LIMIT 2000
     ` as { rows: EquipmentRow[] };
 

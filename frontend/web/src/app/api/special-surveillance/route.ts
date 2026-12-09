@@ -1,4 +1,4 @@
-import { sql } from "@/lib/db";
+import { sql, SEED_DEMO } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ async function ensureTable() {
   )`;
 
   const { rows } = await sql`SELECT COUNT(*) FROM special_surveillance`;
-  if (Number(rows[0].count) === 0) {
+  if (SEED_DEMO && Number(rows[0]?.count ?? 0) === 0) {
     // Seed demo — trabajadoras embarazadas + menor de edad
     await sql`INSERT INTO special_surveillance
       (worker_rut, worker_name, service, surveillance_type, declared_date,

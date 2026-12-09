@@ -1,4 +1,6 @@
 import { Activity, AlertTriangle, Ban, ClipboardCheck, FileWarning, GraduationCap, Package, PauseCircle, Radio, Radiation, ScanLine, Search, ShieldAlert, ShieldCheck, ShieldX, UserCog, Users, XCircle, AlertCircle, Info, Zap, HeartPulse } from "lucide-react";
+import { resumenActivimetro } from "@/lib/activimetro-tecdoc-db";
+import { vencimiento, type TipoControl } from "@/lib/activimetro-tecdoc";
 import { KPICard } from "@/components/dashboard/kpi-card";
 import { DoseChart } from "@/components/dashboard/dose-chart";
 import { AlertsPanel, type DashboardAlert } from "@/components/dashboard/alerts-panel";
@@ -6,6 +8,7 @@ import { CopilotSuggestions, type CopilotSuggestion } from "@/components/dashboa
 import { WorkersByService } from "@/components/dashboard/workers-by-service";
 import { ExpiringAuthorizationsTable } from "@/components/dashboard/expiring-authorizations-table";
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 import { buildAuthSummary, type WorkerAuthSummary } from "@/lib/authorization";
 import { computeDosimeterAlerts, ALERT_SEVERITY_LABEL, ALERT_SEVERITY_CLASS } from "@/lib/dosimeter-alerts";
 import { getNotReturned } from "@/lib/dosimetry";
@@ -175,21 +178,11 @@ export default async function Dashboard() {
   } catch {}
 
   try {
-    // Activímetro: tabla qc_activimetro_tests con instrument_id/test_type/test_date
-    const { rows: activDue } = await sql`
-      WITH latest AS (
-        SELECT instrument_id, test_type, MAX(test_date) AS last_test_date
-        FROM qc_activimetro_tests
-        WHERE instrument_id IS NOT NULL
-        GROUP BY instrument_id, test_type
-      )
-      SELECT COUNT(*) AS count
-      FROM latest l
-      JOIN qc_activimetro_tolerances t ON t.test_type = l.test_type AND t.active = true
-      WHERE t.frequency_days IS NOT NULL
-        AND (l.last_test_date + (t.frequency_days * INTERVAL '1 day')) < NOW()
-    `;
-    qcActivimetroVencidas = Number((activDue[0] as any)?.count ?? 0);
+    // Activímetro: controles TECDOC‑602 (Anexo QA 08) vencidos según su frecuencia.
+    const r = await resumenActivimetro();
+    const hoyIso = new Date().toISOString().slice(0, 10);
+    qcActivimetroVencidas = (Object.keys(r.ultimo) as TipoControl[])
+      .filter((t) => r.ultimo[t] && vencimiento(t, r.ultimo[t]!.fecha, hoyIso).estado === "vencido").length;
   } catch {}
 
   try {
@@ -289,12 +282,12 @@ export default async function Dashboard() {
   } catch {}
   try {
     const currentYear = new Date().getFullYear();
-    const { rows: doseRows } = await sql`
-      SELECT COUNT(DISTINCT worker_id)::int AS count
-      FROM dosimetry_records
-      WHERE EXTRACT(YEAR FROM period_start) = ${currentYear}
-      GROUP BY worker_id HAVING SUM(heff_msv) >= 20
-    `;
+    // Dosis anual por trabajador desde dosimetry_quarterly (tabla real de lecturas)
+    const { rows: doseRows } = await sql.query(
+      `WITH wq AS (${WORKER_QUARTER_CTE})
+       SELECT worker_rut FROM wq WHERE year = $1 GROUP BY worker_rut HAVING SUM(dose) >= 20`,
+      [currentYear],
+    );
     workersDoseExceeded = doseRows.length;
   } catch {}
 
@@ -379,7 +372,7 @@ export default async function Dashboard() {
       severity: "high",
       title: `${qcActivimetroVencidas} prueba${qcActivimetroVencidas > 1 ? "s" : ""} de QC Activímetro vencida${qcActivimetroVencidas > 1 ? "s" : ""}`,
       description: "Controles de calidad del activímetro fuera de frecuencia establecida.",
-      href: "/quality-control/activimetro/dashboard",
+      href: "/quality-control/activimetro",
     });
   }
 
@@ -476,7 +469,7 @@ export default async function Dashboard() {
       id: "qc-activimetro-action",
       title: `Realizar ${qcActivimetroVencidas} control${qcActivimetroVencidas > 1 ? "es" : ""} de calidad de activímetro vencido${qcActivimetroVencidas > 1 ? "s" : ""}`,
       action: "Registrar pruebas de constancia, linealidad y exactitud del activímetro.",
-      href: "/quality-control/activimetro/dashboard",
+      href: "/quality-control/activimetro",
     });
   }
 
@@ -523,7 +516,7 @@ export default async function Dashboard() {
         <KPICard label="Calibraciones vencidas" value={instrumentosCalibVencida} href="/instruments" icon={ClipboardCheck} tone={instrumentosCalibVencida > 0 ? "warning" : undefined} />
         <KPICard label="Incidentes abiertos" value={incidentesAbiertos} href="/incidents" icon={AlertTriangle} tone={incidentesAbiertos > 0 ? "danger" : undefined} />
         <KPICard label="QC PET/CT vencidas" value={qcPetctVencidas} href="/quality-control/petct/compliance" icon={Activity} tone={qcPetctVencidas > 0 ? "danger" : undefined} hint="pruebas sin realizar" />
-        <KPICard label="QC Activímetro vencidas" value={qcActivimetroVencidas} href="/quality-control/activimetro/dashboard" icon={Activity} tone={qcActivimetroVencidas > 0 ? "warning" : undefined} hint="pruebas sin realizar" />
+        <KPICard label="QC Activímetro vencidas" value={qcActivimetroVencidas} href="/quality-control/activimetro" icon={Activity} tone={qcActivimetroVencidas > 0 ? "warning" : undefined} hint="pruebas sin realizar" />
         <KPICard label="QC Gammacámara vencidas" value={qcGammacamaraVencidas} href="/quality-control/gammacamara" icon={Activity} tone={qcGammacamaraVencidas > 0 ? "danger" : undefined} hint="pruebas sin realizar" />
         <KPICard label="QC SPECT vencidas" value={qcSpectVencidas} href="/quality-control/spect" icon={Activity} tone={qcSpectVencidas > 0 ? "warning" : undefined} hint="pruebas sin realizar" />
         <KPICard label="Exámenes PET/CT hoy" value={petctExamenesHoy} href="/petct" icon={ScanLine} hint="realizados hoy" />
