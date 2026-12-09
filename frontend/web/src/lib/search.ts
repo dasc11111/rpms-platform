@@ -1,5 +1,6 @@
 // Utilidades de busqueda en tiempo real (insensible a mayusculas, tildes y espacios).
 import { rutMatchKey } from "@/lib/rut";
+import { makeFuzzyFilter } from "@/lib/search/fuzzy";
 
 /** Quita tildes/diacriticos y pasa a minusculas, para comparaciones tolerantes. */
 export function normalizeSearchText(input: string | null | undefined): string {
@@ -52,5 +53,8 @@ export function matchesWorkerSearch(
     .map((v) => normalizeSearchText(v))
     .join(" | ");
 
-  return haystacks.includes(needle);
+  if (haystacks.includes(needle)) return true;
+  // Coincidencia aproximada (errores de tipeo, palabras en otro orden).
+  if (looksLikeRut(raw)) return false;
+  return makeFuzzyFilter(raw)(fields.displayName, fields.email, fields.service, fields.unit, fields.role);
 }
