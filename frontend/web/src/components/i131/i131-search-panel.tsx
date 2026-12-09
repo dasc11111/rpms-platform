@@ -21,6 +21,7 @@ export type I131Filters = {
   month: string;
   dateFrom: string;
   dateTo: string;
+  indicacion: string;
 };
 
 export const EMPTY_FILTERS: I131Filters = {
@@ -41,6 +42,7 @@ export const EMPTY_FILTERS: I131Filters = {
   month: "",
   dateFrom: "",
   dateTo: "",
+  indicacion: "",
 };
 
 const LABEL = "mb-1 block text-[11px] font-medium uppercase text-muted-foreground";

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { ensureRoomReleaseSchema } from "@/lib/room-release-db";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
+  await ensureRoomReleaseSchema();
+  const detector = body.detector && typeof body.detector === "object" ? JSON.stringify(body.detector) : null;
 
   const release_date = (body.release_date ?? "").toString();
   const service = (body.service ?? "").toString().trim();
@@ -115,12 +118,12 @@ export async function POST(req: NextRequest) {
       release_date, admission_date, service, sala, room_number, ubicacion, paciente_nombre, paciente_run,
       ficha_clinica, radionuclide_code, actividad_administrada, actividad_medida_liberacion,
       unidad_actividad, tasa_dosis_medida, criterio_liberacion, responsable_opr, observaciones, status,
-      puntos_medicion, created_by
+      puntos_medicion, detector, created_by
     ) VALUES (
       ${release_date}, ${body.admission_date ?? null}, ${service}, ${sala}, ${body.room_number ?? null}, ${ubicacion}, ${paciente_nombre}, ${body.paciente_run ?? null},
       ${body.ficha_clinica ?? null}, ${radionuclide_code}, ${body.actividad_administrada ?? null}, ${body.actividad_medida_liberacion ?? null},
       ${body.unidad_actividad ?? "mCi"}, ${body.tasa_dosis_medida ?? null}, ${body.criterio_liberacion ?? null}, ${body.responsable_opr ?? "Oficial de Protección Radiológica"}, ${body.observaciones ?? null}, ${body.status ?? "liberado"},
-      ${puntosMedicion ? JSON.stringify(puntosMedicion) : null}, ${body.created_by ?? null}
+      ${puntosMedicion ? JSON.stringify(puntosMedicion) : null}, ${detector}, ${body.created_by ?? null}
     )
     RETURNING *
   `;
