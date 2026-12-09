@@ -7,6 +7,7 @@
  */
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 
 export const dynamic = "force-dynamic";
 
@@ -17,254 +18,240 @@ export async function GET() {
     year,
   };
 
+  // Fechas guardadas como texto (workers.authorization_expiry_date) → date seguro
+  const AUTH_EXP = `CASE WHEN authorization_expiry_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN LEFT(authorization_expiry_date, 10)::date END`;
+
   // ── 1. Trabajadores (POE) ────────────────────────────────────────────────
   try {
-    const { rows } = await sql`
+    const { rows } = await sql.query(`
       SELECT
-        COUNT(*) FILTER (WHERE status = 'active')       AS active,
-        COUNT(*) FILTER (WHERE status = 'suspended')    AS suspended,
-        COUNT(*) FILTER (WHERE status = 'inactive')     AS inactive,
-        COUNT(*) FILTER (
-          WHERE status = 'active'
-          AND authorization_expiry_date IS NOT NULL
-          AND authorization_expiry_date < CURRENT_DATE
-        ) AS expired_auth,
-        COUNT(*) FILTER (
-          WHERE status = 'active'
-          AND authorization_expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days'
-        ) AS expiring_soon
-      FROM workers
-    `;
+        COUNT(*) FILTER (WHERE status = 'active')::int       AS active,
+        COUNT(*) FILTER (WHERE status = 'suspended')::int    AS suspended,
+        COUNT(*) FILTER (WHERE status = 'inactive')::int     AS inactive,
+        COUNT(*) FILTER (WHERE status = 'active' AND ${AUTH_EXP} < CURRENT_DATE)::int AS expired_auth,
+        COUNT(*) FILTER (WHERE status = 'active' AND ${AUTH_EXP} BETWEEN CURRENT_DATE AND CURRENT_DATE + 30)::int AS expiring_soon
+      FROM workers`);
     summary.workers = rows[0];
-  } catch { summary.workers = null; }
+  } catch (e) { console.error("[dashboard/summary] workers", e); summary.workers = null; }
 
-  // ── 2. Dosimetría (mes actual) ───────────────────────────────────────────
+  // ── 2. Dosimetría (último trimestre con lecturas, dosimetry_quarterly) ──
   try {
-    const currentPeriod = new Date().toISOString().slice(0, 7); // YYYY-MM
-    const { rows } = await sql`
+    const { rows } = await sql.query(`
+      WITH wq AS (${WORKER_QUARTER_CTE}),
+           last AS (SELECT year, quarter FROM wq ORDER BY year DESC, quarter DESC LIMIT 1),
+           yr AS (SELECT worker_rut, SUM(dose) AS dose FROM wq WHERE year = (SELECT year FROM last) GROUP BY worker_rut)
       SELECT
-        COUNT(DISTINCT worker_name)                     AS workers_this_month,
-        ROUND(SUM(dose)::numeric, 2)                    AS collective_dose,
-        ROUND(AVG(dose)::numeric, 3)                    AS avg_dose,
-        ROUND(MAX(dose)::numeric, 3)                    AS max_dose,
-        COUNT(*) FILTER (WHERE dose > 20)               AS above_annual_limit
-      FROM dosimetry_readings
-      WHERE (period LIKE ${currentPeriod + '%'})
-        AND (body_region = 'whole_body' OR body_region IS NULL)
-        AND status NOT IN ('lost', 'not_worn', 'damaged')
-    `;
+        (SELECT 'T' || quarter || '-' || year FROM last)                           AS period_label,
+        COUNT(*)::int                                                              AS workers_this_month,
+        ROUND(COALESCE(SUM(wq.dose), 0)::numeric, 2)::float                        AS collective_dose,
+        ROUND(COALESCE(AVG(wq.dose), 0)::numeric, 3)::float                        AS avg_dose,
+        ROUND(COALESCE(MAX(wq.dose), 0)::numeric, 3)::float                        AS max_dose,
+        (SELECT COUNT(*)::int FROM yr WHERE dose > 20)                              AS above_annual_limit
+      FROM wq JOIN last ON last.year = wq.year AND last.quarter = wq.quarter`);
     summary.dosimetry = rows[0];
-  } catch { summary.dosimetry = null; }
+  } catch (e) { console.error("[dashboard/summary] dosimetry", e); summary.dosimetry = null; }
 
-  // ── 3. Instrumentos ──────────────────────────────────────────────────────
+  // ── 3. Instrumentos (calibración vigente según última calibración) ──────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*)                                                AS total,
-        COUNT(*) FILTER (WHERE calibration_status = 'vigente') AS calibrated,
-        COUNT(*) FILTER (WHERE calibration_status = 'vencida') AS expired,
-        COUNT(*) FILTER (
-          WHERE next_calibration_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days'
-        ) AS expiring_soon
-      FROM instruments
+        COUNT(*)::int                                                         AS total,
+        COUNT(*) FILTER (WHERE c.expiry_date >= CURRENT_DATE)::int            AS calibrated,
+        COUNT(*) FILTER (WHERE c.expiry_date < CURRENT_DATE OR c.expiry_date IS NULL)::int AS expired,
+        COUNT(*) FILTER (WHERE c.expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30)::int AS expiring_soon
+      FROM instruments i
+      LEFT JOIN LATERAL (
+        SELECT expiry_date FROM calibrations WHERE instrument_id = i.id ORDER BY calibration_date DESC LIMIT 1
+      ) c ON true
+      WHERE COALESCE(i.status, 'operativo') NOT IN ('baja', 'dado_de_baja')
     `;
     summary.instruments = rows[0];
-  } catch { summary.instruments = null; }
+  } catch (e) { console.error("[dashboard/summary] instruments", e); summary.instruments = null; }
 
-  // ── 4. Incidentes (últimos 30 días) ─────────────────────────────────────
+  // ── 4. Incidentes (radiológicos + radioterapia + medicina nuclear) ──────
+  const INCIDENTS = `
+    SELECT incident_date::date AS d, ines_level, COALESCE(investigation_status, '') AS st FROM radiological_incidents WHERE COALESCE(active, true)
+    UNION ALL SELECT incident_date::date, NULL, COALESCE(status, '') FROM rt_incidents
+    UNION ALL SELECT event_date::date, NULL, COALESCE(status, '') FROM nm_incidents`;
   try {
-    const { rows } = await sql`
+    const { rows } = await sql.query(`
+      WITH i AS (${INCIDENTS})
       SELECT
-        COUNT(*) FILTER (WHERE incident_date >= CURRENT_DATE - 30) AS last_30_days,
-        COUNT(*) FILTER (WHERE ines_level >= 2)                     AS high_severity,
-        COUNT(*) FILTER (WHERE status <> 'closed')                  AS open,
-        COUNT(*) FILTER (
-          WHERE incident_date >= CURRENT_DATE - 30 AND ines_level >= 2
-        ) AS high_severity_30d
-      FROM incidents
-    `;
+        COUNT(*) FILTER (WHERE d >= CURRENT_DATE - 30)::int                     AS last_30_days,
+        COUNT(*) FILTER (WHERE ines_level >= 2)::int                            AS high_severity,
+        COUNT(*) FILTER (WHERE LOWER(st) NOT IN ('closed','cerrado','cerrada'))::int AS open,
+        COUNT(*) FILTER (WHERE d >= CURRENT_DATE - 30 AND ines_level >= 2)::int AS high_severity_30d
+      FROM i`);
     summary.incidents = rows[0];
-  } catch { summary.incidents = null; }
+  } catch (e) { console.error("[dashboard/summary] incidents", e); summary.incidents = null; }
 
-  // ── 5. Cumplimiento NS-06.0 ──────────────────────────────────────────────
+  // ── 5. Cumplimiento normativo ────────────────────────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*)                                              AS total,
-        COUNT(*) FILTER (WHERE status = 'compliant')         AS compliant,
-        COUNT(*) FILTER (WHERE status = 'overdue')           AS overdue,
-        COUNT(*) FILTER (WHERE status = 'pending')           AS pending,
-        COUNT(*) FILTER (WHERE priority IN ('critica','alta') AND status <> 'compliant') AS critical_pending,
-        ROUND(
-          (COUNT(*) FILTER (WHERE status = 'compliant')::float / NULLIF(COUNT(*), 0) * 100)::numeric, 1
-        ) AS pct
+        COUNT(*)::int                                                         AS total,
+        COUNT(*) FILTER (WHERE LOWER(status) IN ('compliant','cumple','cumplido'))::int AS compliant,
+        COUNT(*) FILTER (WHERE next_review < CURRENT_DATE AND LOWER(COALESCE(status,'')) NOT IN ('compliant','cumple','cumplido'))::int AS overdue,
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(status,'pending')) IN ('pending','pendiente'))::int AS pending,
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(priority,'')) IN ('critica','crítica','alta') AND LOWER(COALESCE(status,'')) NOT IN ('compliant','cumple','cumplido'))::int AS critical_pending,
+        ROUND((COUNT(*) FILTER (WHERE LOWER(status) IN ('compliant','cumple','cumplido'))::float / NULLIF(COUNT(*), 0) * 100)::numeric, 1)::float AS pct
       FROM compliance_requirements
+      WHERE COALESCE(active, true)
     `;
     summary.compliance = rows[0];
-  } catch { summary.compliance = null; }
+  } catch (e) { console.error("[dashboard/summary] compliance", e); summary.compliance = null; }
 
-  // ── 6. Capacitación ──────────────────────────────────────────────────────
+  // ── 6. Capacitación (sesiones y participantes) ───────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*) FILTER (WHERE status = 'pending')       AS pending_renewals,
-        COUNT(*) FILTER (WHERE status = 'completed'
-          AND training_date >= CURRENT_DATE - 365)       AS completed_this_year,
-        COUNT(DISTINCT worker_id) FILTER (
-          WHERE status = 'pending'
-        ) AS workers_with_pending
-      FROM training_records
+        COUNT(*) FILTER (WHERE p.cert_expiry IS NOT NULL AND p.cert_expiry < CURRENT_DATE + 60)::int AS pending_renewals,
+        COUNT(DISTINCT s.id) FILTER (WHERE s.session_date >= CURRENT_DATE - 365 AND s.session_date <= CURRENT_DATE)::int AS completed_this_year,
+        COUNT(DISTINCT p.rut) FILTER (WHERE p.cert_expiry IS NOT NULL AND p.cert_expiry < CURRENT_DATE + 60)::int AS workers_with_pending
+      FROM training_sessions s
+      LEFT JOIN training_participants p ON p.session_id = s.id
+      WHERE COALESCE(s.active, true)
     `;
     summary.training = rows[0];
-  } catch { summary.training = null; }
+  } catch (e) { console.error("[dashboard/summary] training", e); summary.training = null; }
 
-  // ── 7. Fuentes radiactivas ───────────────────────────────────────────────
+  // ── 7. Fuentes radiactivas selladas ──────────────────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*)                                         AS total,
-        COUNT(*) FILTER (WHERE status = 'in_use')       AS in_use,
-        COUNT(*) FILTER (WHERE status = 'stored')       AS stored,
-        COUNT(*) FILTER (WHERE status = 'decommissioned') AS decommissioned,
-        COUNT(DISTINCT isotope)                          AS isotopes
-      FROM radioactive_sources
+        COUNT(*)::int                                                   AS total,
+        COUNT(*) FILTER (WHERE status IN ('active','in_use','en_uso'))::int AS in_use,
+        COUNT(*) FILTER (WHERE status IN ('stored','almacenada'))::int   AS stored,
+        COUNT(*) FILTER (WHERE status IN ('decommissioned','retirada','baja'))::int AS decommissioned,
+        COUNT(DISTINCT radionuclide)::int                                AS isotopes
+      FROM sealed_sources
     `;
     summary.sources = rows[0];
-  } catch { summary.sources = null; }
+  } catch (e) { console.error("[dashboard/summary] sources", e); summary.sources = null; }
 
-  // ── 8. Residuos ──────────────────────────────────────────────────────────
+  // ── 8. Residuos (módulo /residuos) ───────────────────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*)                                              AS total,
-        COUNT(*) FILTER (WHERE status = 'pending')           AS pending_auth,
-        COUNT(*) FILTER (WHERE status = 'in_storage')        AS in_storage,
-        COUNT(*) FILTER (WHERE category NOT IN ('exempt'))   AS regulated
-      FROM waste_items
+        COUNT(*)::int                                                         AS total,
+        COUNT(*) FILTER (WHERE NOT COALESCE(eliminado, false) AND fecha_eliminacion <= CURRENT_DATE)::int AS pending_auth,
+        COUNT(*) FILTER (WHERE NOT COALESCE(eliminado, false))::int           AS in_storage,
+        COUNT(*)::int                                                         AS regulated
+      FROM residuos_decaimiento
+      WHERE COALESCE(activo, true)
     `;
     summary.waste = rows[0];
-  } catch { summary.waste = null; }
+  } catch (e) { console.error("[dashboard/summary] waste", e); summary.waste = null; }
 
   // ── 9. Alertas activas ───────────────────────────────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*) AS unread,
-        COUNT(*) FILTER (WHERE type = 'danger')  AS danger,
-        COUNT(*) FILTER (WHERE type = 'warning') AS warning
+        COUNT(*)::int AS unread,
+        COUNT(*) FILTER (WHERE type = 'danger')::int  AS danger,
+        COUNT(*) FILTER (WHERE type = 'warning')::int AS warning
       FROM notifications
       WHERE is_read = false
     `;
     summary.notifications = rows[0];
-  } catch { summary.notifications = null; }
+  } catch (e) { console.error("[dashboard/summary] notifications", e); summary.notifications = null; }
 
   // ── 10. Medicina Nuclear / I-131 ─────────────────────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*) FILTER (WHERE administration_date >= NOW() - INTERVAL '24 hours') AS last_24h,
-        COUNT(*) FILTER (WHERE administration_date >= CURRENT_DATE - 30)           AS last_30_days,
-        COUNT(*) FILTER (WHERE patient_status = 'hospitalized')                    AS hospitalized_now
+        COUNT(*) FILTER (WHERE admin_date >= CURRENT_DATE - 1)::int  AS last_24h,
+        COUNT(*) FILTER (WHERE admin_date >= CURRENT_DATE - 30)::int AS last_30_days,
+        0                                                           AS hospitalized_now
       FROM i131_administrations
     `;
     summary.i131 = rows[0];
-  } catch { summary.i131 = null; }
+  } catch (e) { console.error("[dashboard/summary] i131", e); summary.i131 = null; }
 
-  // ── 11. Plan de emergencia ───────────────────────────────────────────────
+  // ── 11. Emergencias (procedimientos y simulacros) ───────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*) FILTER (WHERE is_active = true)                   AS active_plans,
-        COUNT(*) FILTER (
-          WHERE next_drill_date < CURRENT_DATE AND is_active = true
-        ) AS overdue_drills
-      FROM emergency_plans
+        (SELECT COUNT(*)::int FROM emergency_procedures WHERE COALESCE(active, true)) AS active_plans,
+        (SELECT COUNT(*)::int FROM emergency_drills WHERE next_drill_date < CURRENT_DATE AND COALESCE(active, true)) AS overdue_drills
     `;
     summary.emergency = rows[0];
-  } catch { summary.emergency = null; }
+  } catch (e) { console.error("[dashboard/summary] emergency", e); summary.emergency = null; }
 
-  // ── 12. Equipos (Radiodiagnóstico + Medicina Nuclear) ───────────────────
+  // ── 12. Equipos (autorizaciones SEREMI/CCHEN) ───────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*)                                                   AS total,
-        COUNT(*) FILTER (WHERE equipment_type = 'radiodiagnostico') AS radiodiagnostico,
-        COUNT(*) FILTER (WHERE equipment_type = 'medicina_nuclear') AS medicina_nuclear,
-        COUNT(*) FILTER (WHERE operation_auth_status = 'vigente') AS auth_vigente,
-        COUNT(*) FILTER (WHERE operation_auth_status = 'vencida') AS auth_vencida,
-        COUNT(*) FILTER (
-          WHERE operation_auth_expiry BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '60 days'
-        ) AS auth_expiring_soon,
-        COUNT(*) FILTER (WHERE operational_status = 'fuera_servicio') AS out_of_service
+        COUNT(*)::int                                                         AS total,
+        COUNT(*) FILTER (WHERE authorization_expiry >= CURRENT_DATE OR COALESCE(auto_renewal, false))::int AS auth_vigente,
+        COUNT(*) FILTER (WHERE authorization_expiry < CURRENT_DATE AND NOT COALESCE(auto_renewal, false))::int AS auth_vencida,
+        COUNT(*) FILTER (WHERE authorization_expiry BETWEEN CURRENT_DATE AND CURRENT_DATE + 60)::int AS auth_expiring_soon,
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(status, '')) IN ('fuera_servicio','fuera de servicio','out_of_service'))::int AS out_of_service
       FROM equipment
+      WHERE COALESCE(active, true)
     `;
     summary.equipment = rows[0];
-  } catch { summary.equipment = null; }
+  } catch (e) { console.error("[dashboard/summary] equipment", e); summary.equipment = null; }
 
-  // ── 13. ALARA ────────────────────────────────────────────────────────────
+  // ── 13. ALARA (objetivos del programa) ───────────────────────────────────
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*)                                                AS total_evaluations,
-        COUNT(*) FILTER (WHERE status = 'completed')           AS completed,
-        COUNT(*) FILTER (WHERE status = 'in_progress')         AS in_progress,
-        COUNT(*) FILTER (WHERE status = 'pending')             AS pending,
-        COUNT(*) FILTER (WHERE optimization_level = 'high' AND status <> 'completed') AS high_priority_pending,
-        ROUND(AVG(dose_reduction_pct)::numeric, 1)             AS avg_dose_reduction_pct
-      FROM alara_evaluations
+        COUNT(*)::int                                                         AS total_evaluations,
+        COUNT(*) FILTER (WHERE LOWER(status) IN ('completed','completado','cumplido','achieved'))::int AS completed,
+        COUNT(*) FILTER (WHERE LOWER(status) IN ('in_progress','en_progreso','en_curso','active'))::int AS in_progress,
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(status,'pending')) IN ('pending','pendiente','planned'))::int AS pending,
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(priority,'')) IN ('high','alta') AND LOWER(COALESCE(status,'')) NOT IN ('completed','completado','cumplido','achieved'))::int AS high_priority_pending,
+        (SELECT ROUND(AVG(actual_reduction_pct)::numeric, 1)::float FROM alara_measures WHERE actual_reduction_pct IS NOT NULL) AS avg_dose_reduction_pct
+      FROM alara_objectives
     `;
     summary.alara = rows[0];
-  } catch { summary.alara = null; }
+  } catch (e) { console.error("[dashboard/summary] alara", e); summary.alara = null; }
 
-  // ── 14. Contaminación ────────────────────────────────────────────────────
+  // ── 14. Contaminación superficial (registros del módulo /contamination) ─
   try {
     const { rows } = await sql`
       SELECT
-        COUNT(*)                                                 AS total_checks,
-        COUNT(*) FILTER (WHERE result = 'contaminated')         AS contaminated,
-        COUNT(*) FILTER (WHERE result = 'clean')                AS clean,
-        COUNT(*) FILTER (WHERE measurement_date >= CURRENT_DATE - 30) AS last_30_days,
-        COUNT(*) FILTER (
-          WHERE result = 'contaminated' AND measurement_date >= CURRENT_DATE - 7
-        ) AS contaminated_last_7d,
-        MAX(measurement_date)                                    AS last_check_date
-      FROM contamination_checks
+        COUNT(*)::int                                                         AS total_checks,
+        COUNT(*) FILTER (WHERE COALESCE(clasificacion, '') NOT IN ('', 'sin_contaminacion'))::int AS contaminated,
+        COUNT(*) FILTER (WHERE clasificacion = 'sin_contaminacion')::int     AS clean,
+        COUNT(*) FILTER (WHERE monitor_date >= CURRENT_DATE - 30)::int       AS last_30_days,
+        COUNT(*) FILTER (WHERE COALESCE(clasificacion, '') NOT IN ('', 'sin_contaminacion') AND monitor_date >= CURRENT_DATE - 7)::int AS contaminated_last_7d,
+        MAX(monitor_date)                                                    AS last_check_date
+      FROM contamination_records
     `;
     summary.contamination = rows[0];
-  } catch { summary.contamination = null; }
+  } catch (e) { console.error("[dashboard/summary] contamination", e); summary.contamination = null; }
 
-  // ── 15. Tendencias dosimetría (últimos 6 meses) ──────────────────────────
+  // ── 15. Tendencia de dosis (últimos 6 trimestres con lecturas) ───────────
   try {
-    const { rows } = await sql`
-      SELECT
-        TO_CHAR(DATE_TRUNC('month', TO_DATE(period, 'YYYY-MM')), 'Mon YYYY') AS month,
-        ROUND(AVG(dose)::numeric, 3) AS avg_dose,
-        ROUND(MAX(dose)::numeric, 3) AS max_dose,
-        COUNT(*) AS records
-      FROM dosimetry_readings
-      WHERE TO_DATE(SUBSTRING(period, 1, 7), 'YYYY-MM') >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'
-        AND (body_region = 'whole_body' OR body_region IS NULL)
-        AND status NOT IN ('lost', 'not_worn', 'damaged')
-      GROUP BY DATE_TRUNC('month', TO_DATE(period, 'YYYY-MM'))
-      ORDER BY DATE_TRUNC('month', TO_DATE(period, 'YYYY-MM'))
-    `;
+    const { rows } = await sql.query(`
+      WITH wq AS (${WORKER_QUARTER_CTE})
+      SELECT * FROM (
+        SELECT 'T' || quarter || '-' || year AS month, year, quarter,
+               ROUND(AVG(dose)::numeric, 3)::float AS avg_dose,
+               ROUND(MAX(dose)::numeric, 3)::float AS max_dose,
+               COUNT(*)::int AS records
+          FROM wq GROUP BY year, quarter
+         ORDER BY year DESC, quarter DESC
+         LIMIT 6
+      ) t ORDER BY year, quarter`);
     summary.dose_history = rows;
-  } catch { summary.dose_history = []; }
+  } catch (e) { console.error("[dashboard/summary] dose_history", e); summary.dose_history = []; }
 
-  // ── 16. Tendencias incidentes (últimos 6 meses) ──────────────────────────
+  // ── 16. Tendencia de incidentes (últimos 6 meses) ────────────────────────
   try {
-    const { rows } = await sql`
-      SELECT
-        TO_CHAR(DATE_TRUNC('month', incident_date), 'Mon YYYY') AS month,
-        COUNT(*) AS count,
-        COUNT(*) FILTER (WHERE ines_level >= 2) AS ines_1_plus
-      FROM incidents
-      WHERE incident_date >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'
-      GROUP BY DATE_TRUNC('month', incident_date)
-      ORDER BY DATE_TRUNC('month', incident_date)
-    `;
+    const { rows } = await sql.query(`
+      WITH i AS (${INCIDENTS})
+      SELECT TO_CHAR(DATE_TRUNC('month', d), 'MM/YYYY') AS month,
+             COUNT(*)::int AS count,
+             COUNT(*) FILTER (WHERE ines_level >= 2)::int AS ines_1_plus
+        FROM i
+       WHERE d >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'
+       GROUP BY DATE_TRUNC('month', d)
+       ORDER BY DATE_TRUNC('month', d)`);
     summary.incident_history = rows;
-  } catch { summary.incident_history = []; }
+  } catch (e) { console.error("[dashboard/summary] incident_history", e); summary.incident_history = []; }
 
   // ── 17. Alertas críticas para el resumen ────────────────────────────────
   const critical_alerts: Array<{ type: string; message: string; severity: string }> = [];

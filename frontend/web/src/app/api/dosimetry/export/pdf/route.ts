@@ -34,54 +34,34 @@ interface WorkerSummary {
 }
 
 async function fetchDosimetryData(year?: number): Promise<DosimetryRow[]> {
+  // Lecturas reales: dosimetry_quarterly (una fila por trabajador y trimestre,
+  // máximo de cuerpo entero y de piel para no duplicar filas C.E./I1).
+  const y = year ?? new Date().getFullYear();
   try {
-    if (year) {
-      const { rows } = await sql`
-        SELECT
-          w.name as trabajador,
-          w.rut,
-          w.service,
-          qr.year,
-          qr.quarter,
-          qr.hp10 as hp10_msv,
-          qr.hp007 as hp007_msv,
-          da.dosimeter_code,
-          da.assigned_at,
-          da.due_date,
-          da.returned_at
-        FROM dosimetry_quarterly_readings qr
-        JOIN workers w ON w.id = qr.worker_id
-        LEFT JOIN dosimeter_assignments da ON da.id = qr.assignment_id
-        WHERE qr.year = ${year}
-        ORDER BY w.service ASC, w.name ASC, qr.quarter ASC
-        LIMIT 5000
-      `;
-      return rows as DosimetryRow[];
-    } else {
-      const currentYear = new Date().getFullYear();
-      const { rows } = await sql`
-        SELECT
-          w.name as trabajador,
-          w.rut,
-          w.service,
-          qr.year,
-          qr.quarter,
-          qr.hp10 as hp10_msv,
-          qr.hp007 as hp007_msv,
-          da.dosimeter_code,
-          da.assigned_at,
-          da.due_date,
-          da.returned_at
-        FROM dosimetry_quarterly_readings qr
-        JOIN workers w ON w.id = qr.worker_id
-        LEFT JOIN dosimeter_assignments da ON da.id = qr.assignment_id
-        WHERE qr.year = ${currentYear}
-        ORDER BY w.service ASC, w.name ASC, qr.quarter ASC
-        LIMIT 5000
-      `;
-      return rows as DosimetryRow[];
-    }
-  } catch {
+    const { rows } = await sql`
+      SELECT
+        MAX(q.worker_name) AS trabajador,
+        q.worker_rut AS rut,
+        COALESCE(MAX(NULLIF(TRIM(q.departamento), '')), '—') AS service,
+        q.year,
+        q.quarter,
+        MAX(COALESCE(q.dose_body, 0)) AS hp10_msv,
+        MAX(COALESCE(q.dose_skin, 0)) AS hp007_msv,
+        MAX(COALESCE(q.dosimeter_number, q.dosimetro)) AS dosimeter_code,
+        NULL::text AS assigned_at,
+        NULL::text AS due_date,
+        NULL::text AS returned_at
+      FROM dosimetry_quarterly q
+      WHERE q.year = ${y}
+        AND q.worker_rut IS NOT NULL AND q.worker_rut <> ''
+        AND q.quarter IS NOT NULL
+      GROUP BY q.worker_rut, q.year, q.quarter
+      ORDER BY 3 ASC, 1 ASC, q.quarter ASC
+      LIMIT 5000
+    `;
+    return rows as DosimetryRow[];
+  } catch (e) {
+    console.error("[dosimetry/export/pdf]", e);
     return [];
   }
 }

@@ -6,6 +6,7 @@
  */
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 import { getInstitutionInfo } from "@/lib/institution-settings";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +65,7 @@ function authStatus(days: number | null): string {
 export async function GET() {
   try {
     const institution = await getInstitutionInfo();
-    const { rows } = await sql`
+    const { rows } = await sql.query(`
       SELECT
         w.rut, w.dv, w.name, w.last_name_1, w.last_name_2, w.first_names,
         w.role, w.service, w.category, w.status,
@@ -73,16 +74,19 @@ export async function GET() {
         w.authorization_expiry_date,
         w.course_pr_completed,
         w.course_pr_date,
-        COALESCE(
-          (SELECT SUM(hp10) FROM dosimetry_quarterly_readings qr
-           WHERE qr.worker_id = w.id AND qr.year = EXTRACT(YEAR FROM NOW())),
-          0
-        ) as annual_dose
+        COALESCE(d.annual_dose, 0) as annual_dose
       FROM workers w
+      LEFT JOIN (
+        SELECT regexp_replace(upper(wq.worker_rut), '[^0-9K]', '', 'g') AS rut_key,
+               SUM(wq.dose) AS annual_dose
+        FROM (${WORKER_QUARTER_CTE}) wq
+        WHERE wq.year = EXTRACT(YEAR FROM NOW())
+        GROUP BY 1
+      ) d ON d.rut_key = regexp_replace(upper(w.rut), '[^0-9K]', '', 'g')
       WHERE w.status IN ('active', 'suspended')
       ORDER BY w.service ASC, w.last_name_1 ASC, w.name ASC
       LIMIT 2000
-    ` as { rows: WorkerRow[] };
+    `) as unknown as { rows: WorkerRow[] };
 
     const now = new Date();
     const dateStr = now.toLocaleDateString("es-CL", { dateStyle: "long" });

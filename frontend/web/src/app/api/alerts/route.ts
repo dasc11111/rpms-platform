@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -19,12 +20,17 @@ export async function GET() {
   // 1. Autorizaciones de desempeño vencidas o próximas a vencer (30 días)
   try {
     const { rows: authRows } = await sql`
-      SELECT name, authorization_expiry_date::text, authorization_number
-      FROM workers
-      WHERE status <> 'inactive'
-        AND authorization_expiry_date IS NOT NULL
-        AND authorization_expiry_date <= CURRENT_DATE + INTERVAL '30 days'
-      ORDER BY authorization_expiry_date ASC
+      WITH w AS (
+        SELECT name, authorization_number,
+               CASE WHEN authorization_expiry_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+                    THEN LEFT(authorization_expiry_date, 10)::date END AS exp
+        FROM workers
+        WHERE COALESCE(status, 'active') NOT IN ('inactive', 'inactivo')
+      )
+      SELECT name, exp::text AS authorization_expiry_date, authorization_number
+      FROM w
+      WHERE exp IS NOT NULL AND exp <= CURRENT_DATE + INTERVAL '30 days'
+      ORDER BY exp ASC
       LIMIT 10
     `;
     for (const w of authRows as { name: string; authorization_expiry_date: string; authorization_number: string | null }[]) {
@@ -95,11 +101,12 @@ export async function GET() {
   // 3. Fuentes radiactivas con inventario vencido
   try {
     const { rows: srcRows } = await sql`
-      SELECT source_code, isotope, next_inventory_date::text
-      FROM radioactive_sources
-      WHERE status = 'in_use'
-        AND next_inventory_date < CURRENT_DATE
-      ORDER BY next_inventory_date ASC
+      SELECT COALESCE(source_id_cchen, serial_number, id::text) AS source_code, radionuclide AS isotope,
+             next_leak_test_date::text AS next_inventory_date
+      FROM sealed_sources
+      WHERE COALESCE(status, '') NOT IN ('transferred', 'disposed', 'decommissioned')
+        AND next_leak_test_date < CURRENT_DATE
+      ORDER BY next_leak_test_date ASC
       LIMIT 5
     `;
     for (const s of srcRows as { source_code: string; isotope: string; next_inventory_date: string }[]) {
@@ -107,8 +114,8 @@ export async function GET() {
         id: `src-${s.source_code}`,
         type: "danger",
         module: "Fuentes Radiactivas",
-        title: `Inventario vencido: ${s.source_code} (${s.isotope})`,
-        detail: `Último inventario programado: ${s.next_inventory_date}`,
+        title: `Prueba de fuga vencida: ${s.source_code} (${s.isotope})`,
+        detail: `Prueba de fuga programada: ${s.next_inventory_date}`,
         regulation: "NS-06.0 §6 — Control de fuentes selladas",
         action: "/sources",
       });
@@ -142,8 +149,9 @@ export async function GET() {
   try {
     const { rows: incRows } = await sql`
       SELECT id, title, ines_level, incident_date::text
-      FROM incidents
-      WHERE ines_level >= 1 AND status <> 'closed'
+      FROM radiological_incidents
+      WHERE ines_level >= 1 AND COALESCE(active, true)
+        AND LOWER(COALESCE(investigation_status, '')) NOT IN ('closed', 'cerrado', 'cerrada')
       ORDER BY ines_level DESC, incident_date DESC
       LIMIT 5
     `;
@@ -163,11 +171,12 @@ export async function GET() {
   // 6. Requisitos de cumplimiento vencidos
   try {
     const { rows: compRows } = await sql`
-      SELECT requirement, regulation, next_review_date::text, priority
+      SELECT requirement, regulation, next_review::text AS next_review_date, priority
       FROM compliance_requirements
-      WHERE status IN ('overdue', 'pending')
-        AND next_review_date < CURRENT_DATE
-        AND priority = 'critical'
+      WHERE LOWER(COALESCE(status, 'pending')) IN ('overdue', 'pending', 'pendiente', 'no_cumple')
+        AND next_review < CURRENT_DATE
+        AND LOWER(COALESCE(priority, '')) IN ('critical', 'critica', 'crítica')
+        AND COALESCE(active, true)
       ORDER BY next_review_date ASC
       LIMIT 5
     `;
@@ -187,10 +196,13 @@ export async function GET() {
   // 7. Instrumentos con calibración vencida
   try {
     const { rows: instrRows } = await sql`
-      SELECT name, next_calibration_date::text
-      FROM instruments
-      WHERE status = 'expired'
-        OR (next_calibration_date IS NOT NULL AND next_calibration_date < CURRENT_DATE)
+      SELECT i.name, c.expiry_date::text AS next_calibration_date
+      FROM instruments i
+      LEFT JOIN LATERAL (
+        SELECT expiry_date FROM calibrations WHERE instrument_id = i.id ORDER BY calibration_date DESC LIMIT 1
+      ) c ON true
+      WHERE COALESCE(i.status, 'operativo') NOT IN ('baja', 'dado_de_baja', 'fuera_servicio')
+        AND (c.expiry_date IS NULL OR c.expiry_date < CURRENT_DATE)
       LIMIT 5
     `;
     for (const i of instrRows as { name: string; next_calibration_date: string | null }[]) {
@@ -210,25 +222,24 @@ export async function GET() {
   try {
     const currentYear = new Date().getFullYear();
     const yearStr = String(currentYear);
-    // Consulta compatible con nueva tabla dosimetry_readings
-    const { rows: doseRows } = await sql`
-      SELECT
-        d.worker_name,
-        d.worker_rut,
-        COALESCE(w.category, 'B') AS category,
-        ROUND(SUM(d.dose)::numeric, 3) AS total_dose
-      FROM dosimetry_readings d
-      LEFT JOIN workers w ON w.rut = d.worker_rut
-      WHERE (d.period LIKE ${yearStr + '-%'} OR d.period LIKE ${'%/' + yearStr} OR d.period LIKE ${yearStr + '%'})
-        AND (d.body_region = 'whole_body' OR d.body_region IS NULL)
-        AND d.status NOT IN ('lost', 'not_worn', 'damaged')
-      GROUP BY d.worker_name, d.worker_rut, w.category
-      HAVING SUM(d.dose) >= 15
-      ORDER BY total_dose DESC
-      LIMIT 5
-    `;
-    for (const d of doseRows as { worker_name: string; worker_rut: string | null; category: string; total_dose: string }[]) {
-      const dose = parseFloat(d.total_dose);
+    // Dosis anual por trabajador desde dosimetry_quarterly (tabla real de lecturas)
+    void yearStr;
+    const { rows: doseRows } = await sql.query(
+      `WITH wq AS (${WORKER_QUARTER_CTE})
+       SELECT MAX(wq.worker_name) AS worker_name, wq.worker_rut,
+              COALESCE(MAX(w.category), 'B') AS category,
+              ROUND(SUM(wq.dose)::numeric, 3)::float AS total_dose
+         FROM wq
+         LEFT JOIN workers w ON regexp_replace(UPPER(w.rut), '[^0-9K]', '', 'g') = regexp_replace(UPPER(wq.worker_rut), '[^0-9K]', '', 'g')
+        WHERE wq.year = $1
+        GROUP BY wq.worker_rut
+       HAVING SUM(wq.dose) >= 15
+        ORDER BY total_dose DESC
+        LIMIT 5`,
+      [currentYear],
+    );
+    for (const d of doseRows as { worker_name: string; worker_rut: string | null; category: string; total_dose: number | string }[]) {
+      const dose = Number(d.total_dose);
       const limit = d.category === "A" ? 50 : 15;
       const exceeded = dose >= limit;
       alerts.push({

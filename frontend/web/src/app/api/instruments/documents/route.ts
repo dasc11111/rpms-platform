@@ -49,10 +49,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "invalid_owner" }, { status: 400 });
   }
   const { rows } = await sql`
-    SELECT id, owner_type, owner_id, category, original_name, blob_url, size_bytes, mime_type, uploaded_by, uploaded_at
+    SELECT id, owner_type, owner_id, category, original_name, blob_url, size_bytes, mime_type, uploaded_by, created_at AS uploaded_at
     FROM instrument_documents
     WHERE owner_type = ${ownerType} AND owner_id = ${ownerId}
-    ORDER BY uploaded_at DESC
+    ORDER BY created_at DESC
   `;
   return NextResponse.json({ documents: rows });
 }

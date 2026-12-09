@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 
 export const dynamic = "force-dynamic";
 
@@ -35,8 +36,9 @@ async function computeIndicators(): Promise<Indicator[]> {
   const avgDose = await safeQuery(async () => {
     const year = new Date().getFullYear();
     const { rows } = await sql.unsafe(
-      `SELECT COALESCE(ROUND(SUM(effective_dose_msv)::numeric / NULLIF(COUNT(DISTINCT worker_id),0), 2), 0)::float AS avg
-       FROM dosimetry_records WHERE EXTRACT(YEAR FROM period_start) = $1`,
+      `WITH wq AS (${WORKER_QUARTER_CTE}),
+            w AS (SELECT worker_rut, SUM(dose) AS dose FROM wq WHERE year = $1 GROUP BY worker_rut)
+       SELECT COALESCE(ROUND(AVG(dose)::numeric, 2), 0)::float AS avg FROM w`,
       [year]
     );
     return parseFloat(rows[0]?.avg ?? "0");
@@ -45,8 +47,9 @@ async function computeIndicators(): Promise<Indicator[]> {
   const prevDose = await safeQuery(async () => {
     const year = new Date().getFullYear() - 1;
     const { rows } = await sql.unsafe(
-      `SELECT COALESCE(ROUND(SUM(effective_dose_msv)::numeric / NULLIF(COUNT(DISTINCT worker_id),0), 2), 0)::float AS avg
-       FROM dosimetry_records WHERE EXTRACT(YEAR FROM period_start) = $1`,
+      `WITH wq AS (${WORKER_QUARTER_CTE}),
+            w AS (SELECT worker_rut, SUM(dose) AS dose FROM wq WHERE year = $1 GROUP BY worker_rut)
+       SELECT COALESCE(ROUND(AVG(dose)::numeric, 2), 0)::float AS avg FROM w`,
       [year]
     );
     return parseFloat(rows[0]?.avg ?? "0");
@@ -71,9 +74,10 @@ async function computeIndicators(): Promise<Indicator[]> {
   const over15 = await safeQuery(async () => {
     const year = new Date().getFullYear();
     const { rows } = await sql.unsafe(
-      `SELECT COUNT(DISTINCT worker_id)::int AS n FROM dosimetry_records
-       WHERE EXTRACT(YEAR FROM period_start) = $1
-         AND effective_dose_msv > 15`,
+      `WITH wq AS (${WORKER_QUARTER_CTE})
+       SELECT COUNT(*)::int AS n FROM (
+         SELECT worker_rut FROM wq WHERE year = $1 GROUP BY worker_rut HAVING SUM(dose) > 15
+       ) x`,
       [year]
     );
     return parseInt(rows[0]?.n ?? "0", 10);
@@ -96,10 +100,14 @@ async function computeIndicators(): Promise<Indicator[]> {
   // ── 3. % POE con dosimetría al día ─────────────────────────────────────
   const dosimetryRate = await safeQuery(async () => {
     const year = new Date().getFullYear();
-    const { rows: total } = await sql`SELECT COUNT(*)::int AS n FROM workers WHERE active=true AND poe_category IS NOT NULL`;
+    // POE activos que tienen al menos una lectura en dosimetry_quarterly en el año
+    const { rows: total } = await sql`SELECT COUNT(*)::int AS n FROM workers WHERE status = 'active'`;
     const { rows: conDos } = await sql.unsafe(
-      `SELECT COUNT(DISTINCT worker_id)::int AS n FROM dosimetry_records
-       WHERE EXTRACT(YEAR FROM period_start) = $1`,
+      `SELECT COUNT(*)::int AS n FROM workers w
+        WHERE w.status = 'active'
+          AND EXISTS (SELECT 1 FROM dosimetry_quarterly q
+                       WHERE q.year = $1
+                         AND regexp_replace(UPPER(q.worker_rut), '[^0-9K]', '', 'g') = regexp_replace(UPPER(w.rut), '[^0-9K]', '', 'g'))`,
       [year]
     );
     const t = parseInt(total[0]?.n ?? "0", 10);
@@ -125,9 +133,13 @@ async function computeIndicators(): Promise<Indicator[]> {
   const calibRate = await safeQuery(async () => {
     const { rows } = await sql`
       SELECT
-        COUNT(*) FILTER (WHERE calibration_due_date >= CURRENT_DATE OR calibration_due_date IS NULL)::int AS ok,
+        COUNT(*) FILTER (WHERE c.expiry_date >= CURRENT_DATE)::int AS ok,
         COUNT(*)::int AS total
-      FROM instruments WHERE active=true`;
+      FROM instruments i
+      LEFT JOIN LATERAL (
+        SELECT expiry_date FROM calibrations WHERE instrument_id = i.id ORDER BY calibration_date DESC LIMIT 1
+      ) c ON true
+      WHERE COALESCE(i.status, 'operativo') NOT IN ('baja', 'dado_de_baja', 'fuera_servicio', 'inactive', 'inactivo')`;
     const ok = rows[0]?.ok ?? 0;
     const total = rows[0]?.total ?? 1;
     return total > 0 ? Math.round(ok / total * 100) : 100;
@@ -150,10 +162,13 @@ async function computeIndicators(): Promise<Indicator[]> {
   // ── 5. % POE capacitado en PR año actual ───────────────────────────────
   const trainingRate = await safeQuery(async () => {
     const year = new Date().getFullYear();
-    const { rows: poe } = await sql`SELECT COUNT(*)::int AS n FROM workers WHERE active=true AND poe_category IS NOT NULL`;
+    const { rows: poe } = await sql`SELECT COUNT(*)::int AS n FROM workers WHERE status = 'active'`;
     const { rows: trained } = await sql.unsafe(
-      `SELECT COUNT(DISTINCT worker_id)::int AS n FROM training_records
-       WHERE EXTRACT(YEAR FROM start_date) = $1`,
+      `SELECT COUNT(DISTINCT regexp_replace(UPPER(p.rut), '[^0-9K]', '', 'g'))::int AS n
+         FROM training_participants p
+         JOIN training_sessions s ON s.id = p.session_id
+        WHERE EXTRACT(YEAR FROM s.session_date) = $1
+          AND COALESCE(p.attended, true) AND p.rut IS NOT NULL`,
       [year]
     );
     const p = parseInt(poe[0]?.n ?? "0", 10);
@@ -253,7 +268,11 @@ async function computeIndicators(): Promise<Indicator[]> {
   const incidents = await safeQuery(async () => {
     const year = new Date().getFullYear();
     const { rows } = await sql.unsafe(
-      `SELECT COUNT(*)::int AS n FROM incidents WHERE EXTRACT(YEAR FROM incident_date) = $1`,
+      `SELECT (
+          (SELECT COUNT(*) FROM radiological_incidents WHERE EXTRACT(YEAR FROM incident_date) = $1 AND COALESCE(active, true))
+        + (SELECT COUNT(*) FROM rt_incidents WHERE EXTRACT(YEAR FROM incident_date) = $1)
+        + (SELECT COUNT(*) FROM nm_incidents WHERE EXTRACT(YEAR FROM event_date) = $1)
+        )::int AS n`,
       [year]
     );
     return parseInt(rows[0]?.n ?? "0", 10);
@@ -262,7 +281,11 @@ async function computeIndicators(): Promise<Indicator[]> {
   const prevIncidents = await safeQuery(async () => {
     const year = new Date().getFullYear() - 1;
     const { rows } = await sql.unsafe(
-      `SELECT COUNT(*)::int AS n FROM incidents WHERE EXTRACT(YEAR FROM incident_date) = $1`,
+      `SELECT (
+          (SELECT COUNT(*) FROM radiological_incidents WHERE EXTRACT(YEAR FROM incident_date) = $1 AND COALESCE(active, true))
+        + (SELECT COUNT(*) FROM rt_incidents WHERE EXTRACT(YEAR FROM incident_date) = $1)
+        + (SELECT COUNT(*) FROM nm_incidents WHERE EXTRACT(YEAR FROM event_date) = $1)
+        )::int AS n`,
       [year]
     );
     return parseInt(rows[0]?.n ?? "0", 10);
@@ -286,7 +309,11 @@ async function computeIndicators(): Promise<Indicator[]> {
   // ── 10. Autorizaciones CCHEN vencidas ──────────────────────────────────
   const licenseExpired = await safeQuery(async () => {
     const { rows } = await sql`
-      SELECT COUNT(*)::int AS n FROM licenses WHERE expiry_date < CURRENT_DATE AND active=true`;
+      SELECT (
+          (SELECT COUNT(*) FROM cchen_licenses WHERE expiry_date < CURRENT_DATE AND NOT COALESCE(indefinite, false))
+        + (SELECT COUNT(*) FROM operating_licenses WHERE expiry_date < CURRENT_DATE AND COALESCE(active, true))
+        + (SELECT COUNT(*) FROM equipment WHERE authorization_expiry < CURRENT_DATE AND COALESCE(active, true) AND NOT COALESCE(auto_renewal, false))
+        )::int AS n`;
     return parseInt(rows[0]?.n ?? "0", 10);
   }, 0);
 
@@ -307,8 +334,8 @@ async function computeIndicators(): Promise<Indicator[]> {
   // ── 11. Proveedores con auth CCHEN vencida ─────────────────────────────
   const vendorsExpired = await safeQuery(async () => {
     const { rows } = await sql`
-      SELECT COUNT(*)::int AS n FROM vendors
-      WHERE cchen_authorized=true AND cchen_expiry_date < CURRENT_DATE AND active=true`;
+      SELECT COUNT(*)::int AS n FROM service_providers
+      WHERE cchen_auth_expiry < CURRENT_DATE AND COALESCE(active, true)`;
     return parseInt(rows[0]?.n ?? "0", 10);
   }, 0);
 

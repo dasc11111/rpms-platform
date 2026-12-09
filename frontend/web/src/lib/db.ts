@@ -22,6 +22,7 @@
  *     con parámetros posicionales ($1, $2, ...).
  */
 import { sql as vercelSql } from "@vercel/postgres";
+import { schemaRepairSql } from "@/lib/schema-repair";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
@@ -40,8 +41,36 @@ type QueryOutput = {
   command?: string;
 };
 
+/** OID de NUMERIC/DECIMAL en Postgres. */
+const NUMERIC_OID = 1700;
+
+/**
+ * Postgres entrega NUMERIC como texto ("26.03") para no perder precisión.
+ * Muchas pantallas hacen valor.toFixed(...) sobre esos campos y se caían
+ * completas ("toFixed is not a function"). Las cifras del sistema (dosis,
+ * actividades, tasas, porcentajes) caben de sobra en un número de JS, así que
+ * se convierten aquí, una sola vez, para todas las rutas.
+ */
+function normalizeNumeric(rows: Row[], fields: unknown[] | undefined): void {
+  if (!fields || !rows.length) return;
+  const numericCols = (fields as { name?: string; dataTypeID?: number }[])
+    .filter((f) => f && f.dataTypeID === NUMERIC_OID && typeof f.name === "string")
+    .map((f) => f.name as string);
+  if (!numericCols.length) return;
+  for (const row of rows) {
+    for (const c of numericCols) {
+      const v = row[c];
+      if (typeof v === "string" && v !== "") {
+        const n = Number(v);
+        if (Number.isFinite(n)) row[c] = n;
+      }
+    }
+  }
+}
+
 function toResult<R extends Row>(res: QueryOutput): SqlResult<R> {
   const rows = (res.rows ?? []) as R[];
+  normalizeNumeric(rows, res.fields);
   const out = [...rows] as SqlResult<R>;
   Object.defineProperties(out, {
     rows: { value: rows, enumerable: false },
@@ -52,7 +81,25 @@ function toResult<R extends Row>(res: QueryOutput): SqlResult<R> {
   return out;
 }
 
+/**
+ * Agrega una vez por instancia las columnas que el código usa y que faltan en
+ * la base (ver lib/schema-repair.ts). Si falla, se registra y no bloquea.
+ */
+let schemaRepair: Promise<void> | null = null;
+function ensureSchemaRepaired(): Promise<void> {
+  if (!schemaRepair) {
+    schemaRepair = vercelSql
+      .query(schemaRepairSql())
+      .then(() => undefined)
+      .catch((err: unknown) => {
+        console.error("[db] reparación de esquema falló:", err);
+      });
+  }
+  return schemaRepair;
+}
+
 async function run<R extends Row>(text: string, params: unknown[] = []): Promise<SqlResult<R>> {
+  await ensureSchemaRepaired();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const res = (await vercelSql.query(text, params as any[])) as unknown as QueryOutput;
   return toResult<R>(res);

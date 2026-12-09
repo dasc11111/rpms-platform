@@ -8,6 +8,7 @@ import { CopilotSuggestions, type CopilotSuggestion } from "@/components/dashboa
 import { WorkersByService } from "@/components/dashboard/workers-by-service";
 import { ExpiringAuthorizationsTable } from "@/components/dashboard/expiring-authorizations-table";
 import { sql } from "@/lib/db";
+import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
 import { buildAuthSummary, type WorkerAuthSummary } from "@/lib/authorization";
 import { computeDosimeterAlerts, ALERT_SEVERITY_LABEL, ALERT_SEVERITY_CLASS } from "@/lib/dosimeter-alerts";
 import { getNotReturned } from "@/lib/dosimetry";
@@ -281,12 +282,12 @@ export default async function Dashboard() {
   } catch {}
   try {
     const currentYear = new Date().getFullYear();
-    const { rows: doseRows } = await sql`
-      SELECT COUNT(DISTINCT worker_id)::int AS count
-      FROM dosimetry_records
-      WHERE EXTRACT(YEAR FROM period_start) = ${currentYear}
-      GROUP BY worker_id HAVING SUM(heff_msv) >= 20
-    `;
+    // Dosis anual por trabajador desde dosimetry_quarterly (tabla real de lecturas)
+    const { rows: doseRows } = await sql.query(
+      `WITH wq AS (${WORKER_QUARTER_CTE})
+       SELECT worker_rut FROM wq WHERE year = $1 GROUP BY worker_rut HAVING SUM(dose) >= 20`,
+      [currentYear],
+    );
     workersDoseExceeded = doseRows.length;
   } catch {}
 
