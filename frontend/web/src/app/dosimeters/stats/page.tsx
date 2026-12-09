@@ -2,19 +2,21 @@ import { sql } from "@/lib/db";
 import { DOSIMETER_TYPE_LABELS } from "@/lib/dosimeters";
 import { DosimetersSubnav } from "@/components/dosimeters/dosimeters-subnav";
 import { formatMSv } from "@/lib/utils";
+import { colorTrimestre, fillTrimestre } from "@/lib/trimestres";
+import { TrimestreBadge } from "@/components/dosimetry/trimestre";
 
 export const dynamic = "force-dynamic";
 
-function Bar({ label, value, max, hint }: { label: string; value: number; max: number; hint?: string }) {
+function Bar({ label, value, max, hint, color, labelNode }: { label: string; value: number; max: number; hint?: string; color?: string; labelNode?: React.ReactNode }) {
   const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
   return (
     <div className="mb-2">
       <div className="mb-0.5 flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">{label}</span>
+        {labelNode ?? <span className="text-muted-foreground">{label}</span>}
         <span className="font-medium">{hint ?? value.toFixed(2)}</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/40">
-        <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+        <div className={`h-full rounded-full ${color ? "" : "bg-accent"}`} style={{ width: `${pct}%`, background: color }} />
       </div>
     </div>
   );
@@ -237,7 +239,7 @@ export default async function DosimetersStatsPage() {
         <Section title="Comparación entre trimestres (dosis promedio Hp10)">
           {byQuarter.length > 0 ? (
             byQuarter.map((r, i) => (
-              <Bar key={i} label={r.period_label} value={Number(r.avg_dose) || 0} max={maxQuarterAvg} hint={formatMSv(Number(r.avg_dose))} />
+              <Bar key={i} label={r.period_label} labelNode={<TrimestreBadge q={r.quarter} year={r.year} />} color={fillTrimestre(r.quarter)} value={Number(r.avg_dose) || 0} max={maxQuarterAvg} hint={formatMSv(Number(r.avg_dose))} />
             ))
           ) : (
             <p className="text-xs text-muted-foreground">Sin datos.</p>
@@ -260,8 +262,8 @@ export default async function DosimetersStatsPage() {
                 return (
                   <div
                     key={i}
-                    className="flex-1 rounded-t bg-accent-subtle hover:bg-accent"
-                    style={{ height: `${h}%` }}
+                    className="flex-1 rounded-t border border-b-0 opacity-80 transition-opacity hover:opacity-100"
+                    style={{ height: `${h}%`, background: fillTrimestre(r.quarter), borderColor: colorTrimestre(r.quarter)?.strong }}
                     title={`${r.period_label}: ${Number(r.total_dose).toFixed(2)} mSv`}
                   />
                 );

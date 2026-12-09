@@ -1,5 +1,6 @@
 "use client";
 
+import { TrimestreSelector } from "@/components/dosimetry/trimestre";
 import { useState } from "react";
 import { PlusCircle, CheckCircle } from "lucide-react";
 
@@ -87,9 +88,8 @@ export default function DosimetryManualPage() {
               </select>
             </Field>
             <Field label="Trimestre *">
-              <select className={inp} value={form.quarter} onChange={f("quarter")}>
-                {QUARTERS.map(q => <option key={q} value={q}>T{q}</option>)}
-              </select>
+              <TrimestreSelector compact todos={false} value={form.quarter}
+                onChange={(n) => n && setForm((p) => ({ ...p, quarter: String(n) }))} />
             </Field>
             <Field label="Tipo dosímetro">
               <select className={inp} value={form.tipo} onChange={f("tipo")}>

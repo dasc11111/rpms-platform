@@ -16,17 +16,18 @@ import {
   BarChart2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TRIMESTRES, TRIMESTRE_LIST } from "@/lib/trimestres";
+import { TrimestreLeyenda, TrimestreTh } from "@/components/dosimetry/trimestre";
 import Link from "next/link";
 import {
-  LineChart,
-  Line,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ReferenceLine,
   ResponsiveContainer,
-  Legend,
 } from "recharts";
 
 interface WorkerDose {
@@ -47,6 +48,7 @@ interface AnnualRecord {
   year: number;
   heff_msv: number;
   periods: number;
+  quarters?: (number | null)[];
   limit_pct: number;
   status: WorkerDose["status"];
 }
@@ -135,9 +137,10 @@ function DoseBar({ pct, status }: { pct: number; status: WorkerDose["status"] })
 }
 
 // Custom tooltip for the trend chart
-function TrendTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number }>; label?: string }) {
+function TrendTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number; payload?: { heff: number; t1: number; t2: number; t3: number; t4: number } }>; label?: string }) {
   if (!active || !payload?.length) return null;
-  const val = payload[0].value as number;
+  const row = payload[0]?.payload;
+  const val = row?.heff ?? (payload[0]?.value as number) ?? 0;
   const pct = Math.round((val / 20) * 100);
   const color = val >= 20 ? "#ef4444" : val >= 15 ? "#f59e0b" : val >= 10 ? "#3b82f6" : "#22c55e";
   return (
@@ -145,6 +148,16 @@ function TrendTooltip({ active, payload, label }: { active?: boolean; payload?: 
       <p className="font-semibold mb-1">{label}</p>
       <p style={{ color }} className="font-mono font-bold">{val.toFixed(2)} mSv</p>
       <p className="text-muted-foreground">{pct}% del límite anual</p>
+      {row && (
+        <div className="mt-1.5 space-y-0.5 border-t border-border pt-1.5">
+          {TRIMESTRE_LIST.map((t) => (
+            <p key={t.q} className="flex items-center justify-between gap-3">
+              <TrimestreTh q={t.q} />
+              <span className="font-mono">{(row[`t${t.q}` as "t1"] ?? 0).toFixed(2)}</span>
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -173,7 +186,15 @@ function WorkerTrendDrawer({
   const chartData = detail
     ? [...detail.annual_history]
         .sort((a, b) => a.year - b.year)
-        .map((r) => ({ year: String(r.year), heff: r.heff_msv, pct: r.limit_pct }))
+        .map((r) => ({
+          year: String(r.year),
+          heff: r.heff_msv,
+          pct: r.limit_pct,
+          t1: r.quarters?.[0] ?? 0,
+          t2: r.quarters?.[1] ?? 0,
+          t3: r.quarters?.[2] ?? 0,
+          t4: r.quarters?.[3] ?? 0,
+        }))
     : [];
 
   const hasData = chartData.length > 0;
@@ -265,9 +286,9 @@ function WorkerTrendDrawer({
                   </div>
                 ) : (
                   <div className="bg-muted/20 rounded-xl p-4">
-                    <ResponsiveContainer width="100%" height={220}>
-                      <LineChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <ResponsiveContainer width="100%" height={240}>
+                      <BarChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }} barCategoryGap="28%">
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                         <XAxis
                           dataKey="year"
                           tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
@@ -282,14 +303,7 @@ function WorkerTrendDrawer({
                           unit=" mSv"
                           width={60}
                         />
-                        <Tooltip content={<TrendTooltip />} />
-                        <Legend
-                          wrapperStyle={{ fontSize: 11 }}
-                          formatter={(value) =>
-                            value === "heff" ? "Dosis anual (mSv)" : value
-                          }
-                        />
-                        {/* Reference lines */}
+                        <Tooltip content={<TrendTooltip />} cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }} />
                         <ReferenceLine
                           y={20}
                           stroke="#ef4444"
@@ -298,42 +312,31 @@ function WorkerTrendDrawer({
                         />
                         <ReferenceLine
                           y={15}
-                          stroke="#f59e0b"
+                          stroke="#b45309"
                           strokeDasharray="4 2"
-                          label={{ value: "Investig. 15 mSv", position: "insideTopRight", fontSize: 10, fill: "#f59e0b" }}
+                          label={{ value: "Investig. 15 mSv", position: "insideTopRight", fontSize: 10, fill: "#b45309" }}
                         />
-                        <Line
-                          type="monotone"
-                          dataKey="heff"
-                          name="heff"
-                          stroke="#3b82f6"
-                          strokeWidth={2.5}
-                          dot={(props) => {
-                            const { cx, cy, payload } = props as { cx: number; cy: number; payload: { heff: number } };
-                            const val = payload.heff;
-                            const color =
-                              val >= 20 ? "#ef4444" : val >= 15 ? "#f59e0b" : "#3b82f6";
-                            return (
-                              <circle
-                                key={`dot-${cx}-${cy}`}
-                                cx={cx}
-                                cy={cy}
-                                r={5}
-                                fill={color}
-                                stroke="white"
-                                strokeWidth={2}
-                              />
-                            );
-                          }}
-                          activeDot={{ r: 7 }}
-                        />
-                      </LineChart>
+                        {TRIMESTRE_LIST.map((t, i) => (
+                          <Bar
+                            key={t.q}
+                            dataKey={`t${t.q}`}
+                            name={t.codigo}
+                            stackId="q"
+                            fill={t.fill}
+                            stroke={t.strong}
+                            strokeWidth={0.6}
+                            radius={i === 3 ? [3, 3, 0, 0] : 0}
+                            isAnimationActive={false}
+                          />
+                        ))}
+                      </BarChart>
                     </ResponsiveContainer>
+                    <TrimestreLeyenda className="mt-2 justify-center" />
                   </div>
                 )}
 
                 <p className="text-xs text-muted-foreground mt-2">
-                  Línea roja: límite anual 20 mSv (DS 3/1985) · Línea amarilla: nivel de investigación 15 mSv
+                  Barras apiladas por trimestre · Línea roja: límite anual 20 mSv (DS 3/1985) · Línea ámbar: nivel de investigación 15 mSv
                 </p>
               </div>
 
@@ -347,7 +350,11 @@ function WorkerTrendDrawer({
                         <tr>
                           <th className="text-left px-4 py-2.5 font-medium text-muted-foreground text-xs">Año</th>
                           <th className="text-right px-4 py-2.5 font-medium text-muted-foreground text-xs">Heff (mSv)</th>
-                          <th className="text-right px-4 py-2.5 font-medium text-muted-foreground text-xs">Trimestres</th>
+                          {TRIMESTRE_LIST.map((t) => (
+                            <th key={t.q} className="text-right px-2 py-2.5 font-medium text-xs" style={{ background: t.soft }}>
+                              <TrimestreTh q={t.q} />
+                            </th>
+                          ))}
                           <th className="px-4 py-2.5 font-medium text-muted-foreground text-xs w-28">% Límite</th>
                           <th className="text-left px-4 py-2.5 font-medium text-muted-foreground text-xs">Estado</th>
                         </tr>
@@ -362,7 +369,14 @@ function WorkerTrendDrawer({
                               <tr key={r.year} className={cn("hover:bg-muted/30", cfg.row)}>
                                 <td className="px-4 py-2.5 font-mono font-semibold">{r.year}</td>
                                 <td className="px-4 py-2.5 text-right font-mono">{r.heff_msv.toFixed(2)}</td>
-                                <td className="px-4 py-2.5 text-right text-muted-foreground">{r.periods}</td>
+                                {TRIMESTRE_LIST.map((t) => {
+                                  const v = r.quarters?.[t.q - 1];
+                                  return (
+                                    <td key={t.q} className="px-2 py-2.5 text-right font-mono text-xs" style={{ background: TRIMESTRES[t.q].soft + "8C" }}>
+                                      {v == null ? <span className="text-muted-foreground">—</span> : v.toFixed(2)}
+                                    </td>
+                                  );
+                                })}
                                 <td className="px-4 py-2.5">
                                   <DoseBar
                                     pct={r.limit_pct}

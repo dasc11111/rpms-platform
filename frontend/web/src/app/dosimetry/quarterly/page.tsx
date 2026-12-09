@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, AlertTriangle, RefreshCw, Search, Download, Upload } from "lucide-react";
 import { downloadCsv } from "@/lib/csv";
+import { TrimestreBadge, TrimestreSelector } from "@/components/dosimetry/trimestre";
 
 const inp = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40";
 
@@ -228,17 +229,6 @@ export default function DosimetryQuarterlyPage() {
               <option value="all">Todos</option>
             </select>
           </div>
-          <div className="w-36">
-            <label className="block text-xs text-muted-foreground mb-1">Trimestre</label>
-            <select value={quarter} onChange={(e) => { setQuarter(e.target.value); setPage(1); }} className={inp}>
-              <option value="">Todos</option>
-              {[1, 2, 3, 4].map((n) => (
-                <option key={n} value={String(n)} disabled={year !== "all" && !quartersOfYear.includes(n)}>
-                  T{n}{year !== "all" && !quartersOfYear.includes(n) ? " (sin datos)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
           {view === "readings" && (
             <div className="w-40">
               <label className="block text-xs text-muted-foreground mb-1">Nivel</label>
@@ -259,6 +249,16 @@ export default function DosimetryQuarterlyPage() {
                 className={`${inp} pl-9`} />
             </div>
           </div>
+        </div>
+        <div className="mt-4 border-t border-border pt-3">
+          <p className="mb-2 text-xs text-muted-foreground">Trimestre</p>
+          <TrimestreSelector
+            value={quarter || null}
+            onChange={(n) => { setQuarter(n ? String(n) : ""); setPage(1); }}
+            disponibles={year === "all" ? undefined : quartersOfYear}
+            year={year === "all" ? null : year}
+            conteos={year === "all" ? undefined : Object.fromEntries(periods.filter((p) => String(p.year) === year).map((p) => [p.quarter, p.registros]))}
+          />
         </div>
         {view === "summary" && quarter && (
           <p className="mt-2 text-xs text-muted-foreground">Resumen acumulado del año hasta T{quarter} inclusive.</p>
@@ -337,7 +337,7 @@ export default function DosimetryQuarterlyPage() {
                       </td>
                       <td className="px-3 py-2 font-mono text-xs text-muted-foreground whitespace-nowrap">{r.worker_rut}</td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">{r.departamento ?? "—"}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{r.period_label}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" title={r.period_label}><TrimestreBadge q={r.quarter} year={r.year} /></td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">
                         <div>{r.tipo ?? "—"}</div>
                         {r.dosimetro && <div className="font-mono">{r.dosimetro}</div>}

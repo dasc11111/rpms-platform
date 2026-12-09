@@ -1,6 +1,7 @@
 "use client";
 
 
+import { TrimestreSelector } from "@/components/dosimetry/trimestre";
 import { useState } from "react";
 import { Download, FileText } from "lucide-react";
 
@@ -54,13 +55,7 @@ export default function DosimetryExportPage() {
               </select>
             </div>
             <div><label className="text-xs text-muted-foreground mb-1 block">Trimestre (opcional)</label>
-              <select className={inp} value={quarter} onChange={e => setQuarter(e.target.value)}>
-                <option value="">Año completo</option>
-                <option value="1">T1</option>
-                <option value="2">T2</option>
-                <option value="3">T3</option>
-                <option value="4">T4</option>
-              </select>
+              <TrimestreSelector compact value={quarter || null} onChange={(n) => setQuarter(n ? String(n) : "")} />
             </div>
             <div className="col-span-2"><label className="text-xs text-muted-foreground mb-1 block">RUT trabajador (opcional, deja vacío para todos)</label>
               <input className={inp} value={workerRut} onChange={e => setWorkerRut(e.target.value)} placeholder="12.345.678-9" />

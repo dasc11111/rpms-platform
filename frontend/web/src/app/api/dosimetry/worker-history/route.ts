@@ -70,6 +70,10 @@ export async function GET(req: NextRequest) {
          SELECT year,
                 SUM(dose) AS heff_msv,
                 COUNT(*)::int AS periods,
+                SUM(dose) FILTER (WHERE quarter = 1) AS t1,
+                SUM(dose) FILTER (WHERE quarter = 2) AS t2,
+                SUM(dose) FILTER (WHERE quarter = 3) AS t3,
+                SUM(dose) FILTER (WHERE quarter = 4) AS t4,
                 MAX(worker_name) AS worker_name,
                 (ARRAY_AGG(departamento ORDER BY quarter DESC) FILTER (WHERE departamento IS NOT NULL))[1] AS departamento
          FROM wq
@@ -90,6 +94,7 @@ export async function GET(req: NextRequest) {
           year: Number(r.year),
           heff_msv: heff,
           periods: Number(r.periods),
+          quarters: [r.t1, r.t2, r.t3, r.t4].map((v) => (v == null ? null : round2(num(v)))),
           limit_pct: Math.round((heff / ANNUAL_LIMIT_MSV) * 100),
           status: statusFor(heff),
         };

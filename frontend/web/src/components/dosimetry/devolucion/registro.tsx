@@ -7,6 +7,7 @@
  * laboratorio. Un lector de código de barras funciona como teclado + Enter.
  */
 import * as React from "react";
+import { Dosimetro, TrimestreBadge, TrimestreSelector } from "@/components/dosimetry/trimestre";
 import { clsx } from "clsx";
 import { CheckCircle2, AlertTriangle, ScanLine, Trash2, Search, Loader2 } from "lucide-react";
 import { BotonPrimario, BotonSecundario, inputCls } from "@/components/residuos/residuos-formularios";
@@ -267,9 +268,13 @@ export function RegistroDevoluciones({ modo }: { modo: Modo }) {
                 {cand ? (
                   <>
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-lg font-semibold leading-tight">{cand.worker_name ?? "Sin nombre"}</p>
-                        <p className="text-sm text-muted-foreground">RUT {cand.worker_rut ?? "—"} · {cand.tipo ?? ""}</p>
+                      <div className="flex items-center gap-3">
+                        <Dosimetro q={quarter} year={year} size={64} />
+                        <div>
+                          <p className="text-lg font-semibold leading-tight">{cand.worker_name ?? "Sin nombre"}</p>
+                          <p className="text-sm text-muted-foreground">RUT {cand.worker_rut ?? "—"} · {cand.tipo ?? ""}</p>
+                          <TrimestreBadge q={quarter} year={year} meses className="mt-1" />
+                        </div>
                       </div>
                       <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                         {cand.fuente === "asignacion" ? "Desde la asignación" : "Desde el informe del laboratorio"}
@@ -282,7 +287,7 @@ export function RegistroDevoluciones({ modo }: { modo: Modo }) {
                           {candidatos.map((c, i) => (
                             <button key={i} type="button" onClick={() => { setElegido(i); aplicarCandidato(c); }}
                               className={clsx("rounded-md border px-2 py-1 text-xs", i === elegido ? "border-accent bg-accent/10 text-accent" : "border-border bg-surface hover:bg-muted")}>
-                              {c.quarter && c.year ? `T${c.quarter}-${c.year}` : "Sin período"} · {(c.worker_name ?? "").split(" ").slice(0, 2).join(" ")}
+                              {c.quarter && c.year ? <TrimestreBadge q={c.quarter} year={c.year} className="mr-1" /> : "Sin período · "}{(c.worker_name ?? "").split(" ").slice(0, 2).join(" ")}
                             </button>
                           ))}
                         </div>
@@ -311,13 +316,11 @@ export function RegistroDevoluciones({ modo }: { modo: Modo }) {
                       {[...new Set([year, ...anioOpciones])].sort((a, b) => b - a).map((a) => <option key={a} value={a}>{a}</option>)}
                     </select>
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-medium text-muted-foreground">Trimestre</label>
-                    <select className={inputCls} value={quarter} onChange={(e) => setQuarter(Number(e.target.value))}>
-                      {[1, 2, 3, 4].map((t) => <option key={t} value={t}>T{t}</option>)}
-                    </select>
+                    <TrimestreSelector compact todos={false} value={quarter} onChange={(n) => n && setQuarter(n)} />
                   </div>
-                  <div className="flex items-end">
+                  <div className="flex items-end sm:col-span-3">
                     <BotonPrimario className="w-full justify-center" disabled={guardando} onClick={() => guardar(buscado, cand, year, quarter, servicio)}>
                       {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}Registrar
                     </BotonPrimario>
@@ -351,10 +354,7 @@ export function RegistroDevoluciones({ modo }: { modo: Modo }) {
             <option value="todos">Todos los años</option>
             {anios.map((a) => <option key={String(a)} value={String(a)}>{a}</option>)}
           </select>
-          <select className={filtroCls} value={fTrim} onChange={(e) => setFTrim(e.target.value)}>
-            <option value="todos">Todos los trimestres</option>
-            {[1, 2, 3, 4].map((t) => <option key={t} value={t}>T{t}</option>)}
-          </select>
+          <TrimestreSelector compact value={fTrim === "todos" ? null : fTrim} onChange={(n) => setFTrim(n ? String(n) : "todos")} />
           <select className={filtroCls} value={fServ} onChange={(e) => setFServ(e.target.value)}>
             <option value="todos">Todos los servicios</option>
             {servicios.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -378,7 +378,7 @@ export function RegistroDevoluciones({ modo }: { modo: Modo }) {
                   <td className={td}>{r.worker_name ?? <span className="text-muted-foreground">Sin datos</span>}</td>
                   <td className={td}>{r.worker_rut ?? "—"}</td>
                   <td className={td}>{r.servicio ?? "—"}</td>
-                  <td className={td}>{r.quarter && r.year ? `T${r.quarter}-${r.year}` : "—"}</td>
+                  <td className={td}>{r.quarter && r.year ? <TrimestreBadge q={r.quarter} year={r.year} /> : "—"}</td>
                   <td className={td}><ChipEstado estado={ETIQUETA_ESTADO[r.estado] ?? r.estado} /></td>
                   <td className={clsx(td, "max-w-[220px] truncate")} title={r.observaciones ?? ""}>{r.observaciones ?? ""}</td>
                   <td className={clsx(td, "text-xs text-muted-foreground")}>{fmtFechaHora(r.registered_at)}{r.registered_by ? ` · ${r.registered_by}` : ""}</td>

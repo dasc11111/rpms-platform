@@ -1,4 +1,5 @@
 "use client";
+import { PeriodoBadge } from "@/components/dosimetry/trimestre";
 import { useState, useEffect, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardPlus, X, Loader2, Upload, CheckCircle2, AlertCircle, FileText, ScanLine } from "lucide-react";
@@ -956,7 +957,7 @@ export function DoseReportModal() {
  )}
  </td>
  <td className="px-2 py-1.5 text-muted-foreground">{r.worker_run || "-"}</td>
- <td className="px-2 py-1.5 text-muted-foreground">{r.period_label || "-"}</td>
+ <td className="px-2 py-1.5 whitespace-nowrap"><PeriodoBadge label={r.period_label} /></td>
  <td className="px-2 py-1.5 text-right">{r.hp10 ?? "-"}</td>
  <td className="px-2 py-1.5 text-right">{r.hp3 ?? "-"}</td>
  <td className="px-2 py-1.5 text-right">{r.hp007 ?? "-"}</td>
@@ -1129,7 +1130,7 @@ export function DoseReportModal() {
  <tr key={r.id}>
  <td className="px-2 py-1.5">{r.dosimeter_code}</td>
  <td className="px-2 py-1.5 text-muted-foreground">{r.worker_name || "-"}</td>
- <td className="px-2 py-1.5 text-muted-foreground">{r.period_label || "-"}</td>
+ <td className="px-2 py-1.5 whitespace-nowrap"><PeriodoBadge label={r.period_label} /></td>
  <td className="px-2 py-1.5">{r.estado}</td>
  </tr>
  ))}
