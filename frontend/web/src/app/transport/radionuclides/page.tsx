@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Plus, Atom, ChevronDown, ChevronUp, Pencil, Check, X } from "lucide-react";
 
-const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300";
+const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
 interface Radionuclide {
   code: string;
@@ -78,15 +78,15 @@ export default function TransportRadionuclidesPage() {
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
+    <div className="max-w-5xl space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Catálogo de Radionúclidos</h1>
-          <p className="text-sm text-muted-foreground mt-1">Radionúclidos autorizados para transporte — RESESQ / DS 3/1985 MINSAL</p>
+          <h2 className="text-lg font-semibold text-foreground">Catálogo de Radionúclidos</h2>
+          <p className="text-sm text-muted-foreground mt-1">Radionúclidos que se despachan y cómo se registra su actividad en cada envío</p>
         </div>
         <button onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition">
+          className="flex items-center gap-2 bg-accent text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent/90 transition">
           <Plus size={16} /> Nuevo radionúclido
         </button>
       </div>
@@ -99,7 +99,7 @@ export default function TransportRadionuclidesPage() {
         </div>
         <div className="bg-background rounded-xl border border-border p-4">
           <p className="text-xs text-muted-foreground">Permiten múltiples despachos</p>
-          <p className="text-2xl font-bold text-indigo-600">{list.filter(r => r.allowsMultiple).length}</p>
+          <p className="text-2xl font-bold text-accent">{list.filter(r => r.allowsMultiple).length}</p>
         </div>
         <div className="bg-background rounded-xl border border-border p-4">
           <p className="text-xs text-muted-foreground">Solo despacho único</p>
@@ -109,8 +109,8 @@ export default function TransportRadionuclidesPage() {
 
       {/* New form */}
       {showForm && (
-        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-5 space-y-4">
-          <h2 className="font-semibold text-indigo-800">Agregar radionúclido</h2>
+        <div className="bg-accent-subtle border border-accent/30 rounded-xl p-5 space-y-4">
+          <h2 className="font-semibold text-accent">Agregar radionúclido</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs text-muted-foreground mb-1">Código *</label>
@@ -130,14 +130,14 @@ export default function TransportRadionuclidesPage() {
             <div className="flex items-center gap-3 pt-5">
               <input type="checkbox" id="allowsMultiple" checked={form.allowsMultiple}
                 onChange={e => setForm(f => ({ ...f, allowsMultiple: e.target.checked }))}
-                className="rounded border-border text-indigo-600" />
+                className="rounded border-border text-accent" />
               <label htmlFor="allowsMultiple" className="text-sm text-foreground/80">Permite múltiples despachos</label>
             </div>
           </div>
           {msg && <p className="text-sm text-green-700">{msg}</p>}
           <div className="flex gap-3">
             <button onClick={handleCreate} disabled={saving}
-              className="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition">
+              className="bg-accent text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition">
               {saving ? "Guardando…" : "Guardar"}
             </button>
             <button onClick={() => setShowForm(false)} className="bg-background border border-border px-5 py-2 rounded-lg text-sm text-muted-foreground hover:bg-muted/50 transition">
@@ -157,8 +157,8 @@ export default function TransportRadionuclidesPage() {
           <div key={rn.code}>
             <div className="px-5 py-4 flex items-center gap-4 cursor-pointer hover:bg-muted/50 transition"
               onClick={() => setExpanded(expanded === rn.code ? null : rn.code)}>
-              <div className="bg-indigo-100 rounded-full p-2">
-                <Atom size={18} className="text-indigo-600" />
+              <div className="bg-accent-subtle rounded-full p-2">
+                <Atom size={18} className="text-accent" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-foreground">{rn.label}</p>
@@ -192,12 +192,12 @@ export default function TransportRadionuclidesPage() {
                       <input type="checkbox" id={`em-${rn.code}`}
                         checked={editForm.allowsMultiple ?? rn.allowsMultiple}
                         onChange={e => setEditForm(f => ({ ...f, allowsMultiple: e.target.checked }))}
-                        className="rounded border-border text-indigo-600" />
+                        className="rounded border-border text-accent" />
                       <label htmlFor={`em-${rn.code}`} className="text-sm text-foreground/80">Permite múltiples despachos</label>
                     </div>
                     <div className="flex gap-2">
                       <button onClick={() => handleUpdate(rn.code)} disabled={saving}
-                        className="flex items-center gap-1 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700 disabled:opacity-50">
+                        className="flex items-center gap-1 bg-accent text-white px-3 py-1.5 rounded-lg text-sm hover:bg-accent/90 disabled:opacity-50">
                         <Check size={14} /> Guardar
                       </button>
                       <button onClick={() => { setEditing(null); setEditForm({}); }}
@@ -214,7 +214,7 @@ export default function TransportRadionuclidesPage() {
                       <div><span className="text-muted-foreground text-xs">Despachos</span><p className="font-medium">{rn.allowsMultiple ? "Múltiples permitidos" : "Solo despacho único"}</p></div>
                     </div>
                     <button onClick={() => { setEditing(rn.code); setEditForm({ label: rn.label, activityLabel: rn.activityLabel, allowsMultiple: rn.allowsMultiple }); setMsg(""); }}
-                      className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 mt-2">
+                      className="flex items-center gap-1 text-xs text-accent hover:text-accent mt-2">
                       <Pencil size={12} /> Editar
                     </button>
                   </div>
@@ -226,9 +226,9 @@ export default function TransportRadionuclidesPage() {
       </div>
 
       {/* Regulatory footer */}
-      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-        <p className="text-xs text-blue-700 font-semibold mb-1">Marco Normativo — RESESQ / DS 3/1985 MINSAL / IAEA SSR-6</p>
-        <p className="text-xs text-blue-600">Este catálogo define los radionúclidos autorizados para transporte en el sistema. Administrado por usuario super_admin o admin.</p>
+      <div className="rounded-xl border border-border bg-background px-5 py-4 text-xs text-muted-foreground leading-relaxed">
+        <p className="font-semibold mb-1">Marco normativo — OIEA SSR-6 (Rev. 1) · DS N° 12/1985 Ministerio de Minería</p>
+        <p>Los radionúclidos y actividades despachados deben estar comprendidos en la autorización de la instalación. Este catálogo define los radionúclidos autorizados para transporte en el sistema. Administrado por usuario super_admin o admin.</p>
       </div>
     </div>
   );

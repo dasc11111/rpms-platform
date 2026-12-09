@@ -13,7 +13,7 @@ interface AuthDoc {
 }
 interface AuthData { ok: boolean; current: AuthDoc | null; history: AuthDoc[]; }
 
-const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300";
+const inp = "w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
 function daysUntil(d: string | null): number | null {
   if (!d) return null;
@@ -73,17 +73,14 @@ export default function TransportAuthorizationPage() {
   const alertLevel = days == null ? "none" : days < 0 ? "expired" : days <= 30 ? "critical" : days <= 90 ? "warning" : "ok";
 
   return (
-    <div className="min-h-screen bg-muted/50 p-6">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div>
+      <div className="max-w-5xl space-y-6">
 
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-100">
-              <FileCheck className="h-6 w-6 text-blue-700" />
-            </div>
             <div>
-              <h1 className="text-2xl font-bold text-foreground">Autorización de Transporte Radiactivo</h1>
+              <h2 className="text-lg font-semibold text-foreground">Autorización de Transporte Radiactivo</h2>
               <p className="text-sm text-muted-foreground">Gestión del documento de autorización vigente — CCHEN / MINSAL</p>
             </div>
           </div>
@@ -93,7 +90,7 @@ export default function TransportAuthorizationPage() {
         </div>
 
         {msg && (
-          <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 text-sm text-blue-700">{msg}</div>
+          <div className="bg-accent-subtle border border-accent/30 rounded-lg px-4 py-2 text-sm text-accent">{msg}</div>
         )}
 
         {loading && !data ? (
@@ -108,7 +105,7 @@ export default function TransportAuthorizationPage() {
               </div>
             )}
             {alertLevel === "critical" && (
-              <div className="bg-orange-50 border border-orange-200 rounded-xl px-5 py-3 flex items-center gap-3 text-orange-700 text-sm">
+              <div className="bg-accent-subtle border border-accent/30 rounded-xl px-5 py-3 flex items-center gap-3 text-accent text-sm">
                 <AlertTriangle className="h-5 w-5 shrink-0" />
                 <span>La autorización vence en <strong>{days}</strong> días. Iniciar proceso de renovación.</span>
               </div>
@@ -138,7 +135,7 @@ export default function TransportAuthorizationPage() {
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground mb-0.5">Fecha de vencimiento</div>
-                    <div className={`font-semibold ${alertLevel === "expired" ? "text-red-600" : alertLevel === "critical" ? "text-orange-600" : "text-foreground"}`}>
+                    <div className={`font-semibold ${alertLevel === "expired" ? "text-red-600" : alertLevel === "critical" ? "text-accent" : "text-foreground"}`}>
                       {fmtDate(current.expiry_date)}
                       {days != null && <span className="text-xs font-normal ml-1 text-muted-foreground">({days > 0 ? `en ${days} días` : `vencida hace ${Math.abs(days)} días`})</span>}
                     </div>
@@ -149,7 +146,7 @@ export default function TransportAuthorizationPage() {
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground mb-0.5">Archivo</div>
-                    <div className="font-medium text-blue-600 flex items-center gap-1">
+                    <div className="font-medium text-accent flex items-center gap-1">
                       <FileText className="h-3.5 w-3.5" />
                       {current.file_name}
                     </div>
@@ -179,7 +176,7 @@ export default function TransportAuthorizationPage() {
             {/* Upload form */}
             <div className="bg-background rounded-xl border border-border shadow-sm p-5">
               <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                <Upload className="h-4 w-4 text-blue-500" /> {current ? "Actualizar Autorización" : "Cargar Autorización"}
+                <Upload className="h-4 w-4 text-accent" /> {current ? "Actualizar Autorización" : "Cargar Autorización"}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                 <div>
@@ -201,12 +198,12 @@ export default function TransportAuthorizationPage() {
               </div>
               <div className="mb-4">
                 <label className="text-xs text-muted-foreground mb-1 block">Archivo (PDF, imagen) *</label>
-                <input ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg" className="block w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+                <input ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg" className="block w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-accent-subtle file:text-accent hover:file:bg-accent-subtle" />
               </div>
               <button
                 onClick={handleUpload}
                 disabled={uploading}
-                className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-lg flex items-center gap-2"
+                className="bg-accent hover:bg-accent/90 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-lg flex items-center gap-2"
               >
                 <Upload className="h-4 w-4" />
                 {uploading ? "Subiendo…" : "Subir autorización"}
@@ -238,13 +235,7 @@ export default function TransportAuthorizationPage() {
             {/* Regulatory footer */}
             <div className="rounded-xl border border-border bg-background px-5 py-4 text-xs text-muted-foreground leading-relaxed">
               <p className="font-semibold text-muted-foreground mb-1">Marco normativo aplicable</p>
-              <p>
-                Decreto Supremo N°12/2010 MINSAL — Reglamento de protección radiológica; requisitos de autorización para transporte.
-                DS N°133/1984 Ministerio de Minería — Reglamento de Seguridad Radiológica, transporte de material radiactivo.
-                IAEA Safety Standards Series SSR-6 (Rev.1) — Regulations for the Safe Transport of Radioactive Material.
-                DS N°1.439/2015 MTC — Reglamento de transporte de mercancías peligrosas por carretera.
-                CCHEN ORD. sobre procedimientos de autorización para transporte de materiales radiactivos.
-              </p>
+              <p>DS N° 12/1985, Ministerio de Minería — Reglamento para el transporte seguro de materiales radiactivos. DS N° 133/1984, MINSAL — Autorizaciones para instalaciones radiactivas y su personal. OIEA SSR-6 (Rev. 1), 2018 — Reglamento para el transporte seguro de materiales radiactivos. DS N° 298/1994, MTT — Transporte de cargas peligrosas por calles y caminos. La resolución de la CCHEN fija las condiciones y la vigencia de la autorización; el panel avisa a los 180 y 90 días del vencimiento.</p>
             </div>
           </>
         )}
