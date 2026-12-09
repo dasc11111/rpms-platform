@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bot,
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { getModuleLabel, getModuleRoot } from "@/lib/assistant/modules";
 import type { ChatMessage } from "@/lib/assistant/types";
 
-const STORAGE_KEY = "rpms-ai-chat-v2";
+const STORAGE_KEY = "rpms-ai-chat-v3";
 
 function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -28,48 +29,109 @@ function welcome(): ChatMessage {
     id: uid(),
     role: "assistant",
     content:
-      "¡Hola! Soy el **Asistente IA de RPMS** ✨\n\n" +
-      "Estoy especializado en protección radiológica y puedo ayudarte con:\n\n" +
-      "• Dosimetría y límites normativos (DS 3/1985, NS-06.0)\n" +
-      "• Residuos radiactivos (NS-04.0, IAEA GSG-1)\n" +
-      "• I-131, PET/CT, LINAC y Medicina Nuclear\n" +
-      "• Declaraciones e inspecciones CCHEN\n" +
-      "• Cualquier módulo del sistema RPMS\n\n" +
-      "¿En qué puedo ayudarte hoy?",
+      "¡Hola! Soy el **Asistente IA experto del RPMS** ✨\n\n" +
+      "Conozco todos los módulos y consulto los datos reales al instante:\n\n" +
+      "• Trabajadores POE por nombre o RUN, con su dosis y dosímetro\n" +
+      "• Ranking y estadística de dosis por trimestre o servicio\n" +
+      "• Vencimientos: autorizaciones, SEREMI/CCHEN, calibraciones, exámenes\n" +
+      "• Equipos, dosímetros (XA…), normativa y documentos\n" +
+      "• Indicadores del programa y dónde está cada pantalla\n\n" +
+      "Escribe lo que buscas o usa una sugerencia.",
   };
 }
 
-/** Renderiza markdown básico (negrita, cursiva, listas, párrafos) */
-function renderMarkdown(text: string): React.ReactNode[] {
+const SUGERENCIAS = [
+  "¿Qué vence en los próximos 60 días?",
+  "Mayores dosis del último trimestre",
+  "¿Cómo están los indicadores PR?",
+  "¿Dónde registro la devolución de dosímetros?",
+  "¿Qué dice la normativa sobre embarazadas?",
+  "Resumen del sistema",
+];
+
+/** Renderiza markdown básico (títulos, negrita, cursiva, enlaces, listas, citas) */
+function renderMarkdown(text: string, onNavigate?: () => void): React.ReactNode[] {
   const lines = text.split("\n");
   const nodes: React.ReactNode[] = [];
 
-  lines.forEach((line, i) => {
-    if (line.startsWith("• ") || line.startsWith("- ")) {
+  lines.forEach((raw, i) => {
+    const line = raw.replace(/\s+$/, "");
+    const indent = /^\s{2,}/.test(raw);
+    const trimmed = line.trim();
+    if (/^#{1,4}\s/.test(trimmed)) {
       nodes.push(
-        <div key={i} className="flex gap-1.5 my-0.5">
-          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-          <span>{renderInline(line.slice(2))}</span>
+        <p key={i} className="mb-1 mt-1.5 text-[13px] font-semibold text-foreground">
+          {renderInline(trimmed.replace(/^#{1,4}\s/, ""), onNavigate)}
+        </p>
+      );
+    } else if (trimmed === "---") {
+      nodes.push(<hr key={i} className="my-2 border-border" />);
+    } else if (trimmed.startsWith("> ")) {
+      nodes.push(
+        <p key={i} className={cn("my-0.5 border-l-2 border-accent/40 pl-2 italic text-muted-foreground", indent && "ml-3")}>
+          {renderInline(trimmed.slice(2), onNavigate)}
+        </p>
+      );
+    } else if (trimmed.startsWith("• ") || trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      nodes.push(
+        <div key={i} className={cn("flex gap-1.5 my-0.5", indent && "ml-3")}>
+          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+          <span>{renderInline(trimmed.slice(2), onNavigate)}</span>
         </div>
       );
-    } else if (line === "") {
-      if (i > 0 && lines[i - 1] !== "") {
+    } else if (/^\d+\.\s/.test(trimmed)) {
+      const n = trimmed.match(/^(\d+)\./)?.[1];
+      nodes.push(
+        <div key={i} className="flex gap-1.5 my-0.5">
+          <span className="w-4 shrink-0 text-right font-semibold text-accent">{n}.</span>
+          <span>{renderInline(trimmed.replace(/^\d+\.\s/, ""), onNavigate)}</span>
+        </div>
+      );
+    } else if (trimmed === "") {
+      if (i > 0 && lines[i - 1]?.trim() !== "") {
         nodes.push(<div key={i} className="h-2" />);
       }
     } else {
-      nodes.push(<p key={i} className="my-0.5 leading-relaxed">{renderInline(line)}</p>);
+      nodes.push(<p key={i} className="my-0.5 leading-relaxed">{renderInline(trimmed, onNavigate)}</p>);
     }
   });
 
   return nodes;
 }
 
-function renderInline(text: string): React.ReactNode {
-  // Negrita: **text**
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+const INLINE_RE = /(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|(?<![\w])_[^_]+_(?![\w]))/g;
+
+function renderInline(text: string, onNavigate?: () => void): React.ReactNode {
+  const parts = text.split(INLINE_RE);
   return parts.map((part, i) => {
+    if (!part) return null;
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part);
+    if (link) {
+      const [, label, href] = link;
+      if (href!.startsWith("/")) {
+        return (
+          <Link key={i} href={href!} onClick={onNavigate} className="font-medium text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent">
+            {label}
+          </Link>
+        );
+      }
+      if (/^https?:\/\//.test(href!)) {
+        return (
+          <a key={i} href={href} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-2">
+            {label}
+          </a>
+        );
+      }
+      return <span key={i}>{label}</span>;
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
       return <strong key={i} className="font-semibold">{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return <code key={i} className="rounded bg-muted px-1 text-[11px]">{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith("_") && part.endsWith("_") && part.length > 2) {
+      return <em key={i} className="text-muted-foreground">{part.slice(1, -1)}</em>;
     }
     return <span key={i}>{part}</span>;
   });
@@ -139,8 +201,8 @@ export function AssistantWidget() {
     setStreamingText("");
   }, []);
 
-  const send = useCallback(async () => {
-    const text = input.trim();
+  const send = useCallback(async (override?: string) => {
+    const text = (override ?? input).trim();
     if (!text || streaming) return;
 
     const userMsg: ChatMessage = { id: uid(), role: "user", content: text };
@@ -176,7 +238,7 @@ export function AssistantWidget() {
         const data = await res.json();
         setMessages((prev) => [
           ...prev,
-          { id: uid(), role: "assistant", content: String(data?.reply ?? "") },
+          { id: uid(), role: "assistant", content: String(data?.reply ?? data?.error ?? "") },
         ]);
         return;
       }
@@ -243,9 +305,14 @@ export function AssistantWidget() {
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      send();
+      void send();
     }
   };
+
+  // En móvil el panel ocupa la pantalla: al seguir un enlace se cierra.
+  const onNavigate = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 640) setOpen(false);
+  }, []);
 
   const moduleLabel = getModuleLabel(pathname) ?? "Sistema RPMS";
 
@@ -276,7 +343,7 @@ export function AssistantWidget() {
             // Móvil: pantalla completa menos el botón
             "inset-0 rounded-none",
             // Desktop: panel lateral abajo a la derecha
-            "sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[560px] sm:w-[420px] sm:rounded-xl"
+            "sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:w-[460px] sm:rounded-xl"
           )}
         >
           {/* Header */}
@@ -337,14 +404,15 @@ export function AssistantWidget() {
                 )}
                 <div
                   className={cn(
-                    "max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed",
+                    "rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed",
+                    m.role === "user" ? "max-w-[82%]" : "max-w-[90%] min-w-0 break-words",
                     m.role === "user"
                       ? "bg-accent text-accent-foreground rounded-br-sm"
                       : "border border-border bg-muted/40 text-foreground rounded-bl-sm"
                   )}
                 >
                   {m.role === "assistant"
-                    ? renderMarkdown(m.content)
+                    ? renderMarkdown(m.content, onNavigate)
                     : <span className="whitespace-pre-wrap">{m.content}</span>}
                 </div>
               </div>
@@ -359,16 +427,32 @@ export function AssistantWidget() {
                 <div className="max-w-[82%] rounded-2xl rounded-bl-sm border border-border bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
                   {streamingText ? (
                     <>
-                      {renderMarkdown(streamingText)}
+                      {renderMarkdown(streamingText, onNavigate)}
                       <span className="inline-block h-3 w-0.5 animate-pulse bg-accent ml-0.5" />
                     </>
                   ) : (
                     <span className="flex items-center gap-1.5 text-muted-foreground">
                       <Loader2 className="h-3 w-3 animate-spin" />
-                      Pensando…
+                      Consultando el sistema…
                     </span>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* Sugerencias rápidas */}
+            {!streaming && messages.length <= 1 && (
+              <div className="flex flex-wrap gap-1.5 pl-8">
+                {SUGERENCIAS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => void send(q)}
+                    className="rounded-full border border-accent/30 bg-accent/5 px-2.5 py-1 text-[11px] text-accent transition-colors hover:bg-accent/15"
+                  >
+                    {q}
+                  </button>
+                ))}
               </div>
             )}
 
@@ -389,7 +473,7 @@ export function AssistantWidget() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
                 rows={1}
-                placeholder="Escribe tu consulta…"
+                placeholder="Nombre, RUN, dosímetro, equipo, norma o pregunta…"
                 disabled={streaming}
                 className="flex-1 resize-none bg-transparent text-xs outline-none placeholder:text-muted-foreground disabled:opacity-50"
                 style={{ minHeight: "1.5rem", maxHeight: "7.5rem" }}
@@ -407,7 +491,7 @@ export function AssistantWidget() {
                 )}
                 <button
                   type="button"
-                  onClick={send}
+                  onClick={() => void send()}
                   disabled={streaming || !input.trim()}
                   title="Enviar (Enter)"
                   aria-label="Enviar mensaje"
@@ -427,7 +511,7 @@ export function AssistantWidget() {
               </div>
             </div>
             <p className="mt-1.5 text-center text-[10px] text-muted-foreground/60">
-              Enter para enviar · Shift+Enter nueva línea
+              Enter para enviar · Shift+Enter nueva línea · solo lectura de datos
             </p>
           </div>
         </div>
