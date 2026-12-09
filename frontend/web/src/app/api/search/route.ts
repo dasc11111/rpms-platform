@@ -4,12 +4,13 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { buscarParaBusquedaGlobal } from "@/lib/ordenamiento";
 
 export const dynamic = "force-dynamic";
 
 interface SearchResult {
   id: string;
-  type: "worker" | "instrument" | "incident" | "document" | "i131" | "compliance";
+  type: "worker" | "instrument" | "incident" | "document" | "i131" | "compliance" | "ordenamiento";
   title: string;
   subtitle: string;
   href: string;
@@ -180,6 +181,10 @@ export async function GET(req: NextRequest) {
       meta: c.status,
     });
   }
+
+  // Ordenamiento Nuclear y Radiológico (nombre y contenido de la normativa)
+  const normativa = await safeQuery(() => buscarParaBusquedaGlobal(q, 6), []);
+  for (const n of normativa) results.push(n);
 
   return NextResponse.json({ results, query: q });
 }

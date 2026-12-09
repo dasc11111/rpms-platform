@@ -16,9 +16,10 @@ import {
   ArrowRight,
   Loader2,
   SearchX,
+  Scale,
 } from "lucide-react";
 
-type ResultType = "worker" | "instrument" | "incident" | "document" | "i131" | "compliance" | "source";
+type ResultType = "worker" | "instrument" | "incident" | "document" | "i131" | "compliance" | "source" | "ordenamiento";
 
 interface SearchResult {
   id: string;
@@ -40,6 +41,7 @@ const TYPE_META: Record<
   i131: { label: "I-131", icon: Syringe, color: "bg-green-100 text-green-700" },
   compliance: { label: "Cumplimiento", icon: ShieldCheck, color: "bg-orange-100 text-orange-700" },
   source: { label: "Fuente", icon: Radio, color: "bg-yellow-100 text-yellow-700" },
+  ordenamiento: { label: "Normativa", icon: Scale, color: "bg-primary/10 text-primary" },
 };
 
 const SUGGESTIONS = [
@@ -260,6 +262,7 @@ function SearchContent() {
                 : type === "document" ? "/documents"
                 : type === "i131" ? "/i131"
                 : type === "compliance" ? "/compliance"
+                : type === "ordenamiento" ? "/ordenamiento"
                 : "/sources";
               return (
                 <Link
