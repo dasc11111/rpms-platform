@@ -4,13 +4,18 @@
 import { useState, useEffect, useCallback, type ComponentType } from "react";
 import {
   Users, Plus, Pencil, Trash2, X, Save, Search, RefreshCw,
-  ShieldCheck, AlertTriangle, CheckCircle2, Clock, FileText,
+  ShieldCheck, AlertTriangle, CheckCircle2, Clock, FileText, ScanText, FileCheck2, Loader2,
   type LucideProps,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SendEmailModal } from "@/components/workers/send-email-modal";
 import { ModulePdfPanel } from "@/components/ui/module-pdf-panel";
 import { RowPdfActions } from "@/components/ui/row-pdf-actions";
+import { pdfDocUrl } from "@/components/ui/pdf-docs";
+import {
+  ResolucionImportModal, useResolucionReader, useResolucionIndex, saveResolucion,
+} from "@/components/workers/resolucion-desempeno";
+import type { DesempenoFields } from "@/lib/autorizacion-desempeno";
 
 interface Worker {
   rut: string;
@@ -68,6 +73,11 @@ export default function WorkersPage() {
   const [form, setForm] = useState<typeof DEFAULT_FORM>({ ...DEFAULT_FORM });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Lectura automática de la resolución de autorización de desempeño (PDF).
+  const [showImport, setShowImport] = useState(false);
+  const [pendingPdf, setPendingPdf] = useState<{ file: File; fields: DesempenoFields | null } | null>(null);
+  const reader = useResolucionReader();
+  const resIndex = useResolucionIndex();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -86,6 +96,7 @@ export default function WorkersPage() {
   const openCreate = () => {
     setEditing(null);
     setForm({ ...DEFAULT_FORM });
+    setPendingPdf(null); reader.reset();
     setError(null); setShowModal(true);
   };
   const openEdit = (w: Worker) => {
@@ -115,6 +126,7 @@ export default function WorkersPage() {
       authorization_expiry_date: w.authorization_expiry_date?.slice(0, 10) ?? "",
       notes: w.notes ?? "",
     });
+    setPendingPdf(null); reader.reset();
     setError(null); setShowModal(true);
   };
 
@@ -162,10 +174,49 @@ export default function WorkersPage() {
         });
       }
       if (!res.ok) { const d = await res.json(); throw new Error(d.error ?? "Error"); }
+      if (pendingPdf) {
+        // Archiva la resolución PDF leída y completa los datos adicionales.
+        const f = pendingPdf.fields;
+        await saveResolucion({
+          rut: form.rut,
+          authorization_number: form.authorization_number,
+          authorization_issue_date: form.authorization_issue_date,
+          authorization_expiry_date: form.authorization_expiry_date,
+          authorization_categories: f?.authorization_categories ?? "",
+          authorization_kind: f?.authorization_kind ?? "",
+          authorization_entity: f?.authorization_entity ?? "",
+          authorization_validation: f?.authorization_validation ?? "",
+          force_current: true,
+        }, pendingPdf.file);
+        setPendingPdf(null);
+        resIndex.reload();
+      }
       setShowModal(false); load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setSaving(false); }
+  };
+
+  /** Lee la resolución PDF y rellena el formulario (el usuario puede corregir). */
+  const readPdfIntoForm = async (file: File | undefined) => {
+    if (!file) return;
+    const f = await reader.read(file);
+    setPendingPdf({ file, fields: f });
+    if (!f) return;
+    setForm(prev => ({
+      ...prev,
+      authorization_number: f.authorization_number ?? prev.authorization_number,
+      authorization_issue_date: f.authorization_issue_date ?? prev.authorization_issue_date,
+      authorization_expiry_date: f.authorization_expiry_date ?? prev.authorization_expiry_date,
+      // Al crear, también se proponen RUN, nombre y domicilio si están vacíos.
+      ...(!editing ? {
+        rut: prev.rut || f.rut || "",
+        first_names: prev.first_names || f.first_names || "",
+        last_name_1: prev.last_name_1 || f.last_name_1 || "",
+        last_name_2: prev.last_name_2 || f.last_name_2 || "",
+      } : {}),
+      address: prev.address || f.address || "",
+    }));
   };
 
   const handleDeactivate = async (w: Worker) => {
@@ -227,6 +278,10 @@ export default function WorkersPage() {
             <RefreshCw className="h-4 w-4" /> Actualizar
           </button>
           <SendEmailModal />
+          <button onClick={() => setShowImport(true)} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-primary/40 bg-background text-sm font-medium text-primary hover:bg-primary/5"
+            title="Cargar el PDF de una resolución de autorización de desempeño y completar los datos automáticamente">
+            <ScanText className="h-4 w-4" /> Leer resolución PDF
+          </button>
           <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-sm font-medium">
             <Plus className="h-4 w-4" /> Nuevo trabajador
           </button>
@@ -351,7 +406,13 @@ export default function WorkersPage() {
                   </td>
                   <td className="px-4 py-3">
                     {w.authorization_number && (
-                      <div className="text-xs font-mono">{w.authorization_number}</div>
+                      <div className="flex items-center gap-1 text-xs font-mono">
+                        {w.authorization_number}
+                        {resIndex.lookup(w.rut) && (
+                          <a href={pdfDocUrl(resIndex.lookup(w.rut)!)} target="_blank" rel="noreferrer" title="Ver resolución PDF archivada"
+                            className="text-primary hover:opacity-80"><FileCheck2 className="h-3.5 w-3.5" /></a>
+                        )}
+                      </div>
                     )}
                     {w.authorization_expiry_date && (
                       <div className={cn("text-xs", authColor)}>
@@ -492,7 +553,36 @@ export default function WorkersPage() {
 
               {/* Autorización CCHEN */}
               <div>
-                <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">Autorización CCHEN (Desempeño PR)</p>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase">Autorización de desempeño (SEREMI / CCHEN)</p>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-primary/40 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/5">
+                    {reader.state.kind === "reading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ScanText className="h-3.5 w-3.5" />}
+                    Leer desde PDF
+                    <input type="file" accept="application/pdf,.pdf" className="hidden"
+                      onChange={e => { readPdfIntoForm(e.target.files?.[0]); e.target.value = ""; }} />
+                  </label>
+                </div>
+                {reader.state.kind === "reading" && <p className="mb-2 text-xs text-muted-foreground">{reader.state.msg}</p>}
+                {reader.state.kind === "error" && (
+                  <p className="mb-2 rounded-md bg-amber-50 px-3 py-1.5 text-xs text-amber-800">{reader.state.msg} Complete los datos a mano; el PDF se archivará igual al guardar.</p>
+                )}
+                {reader.state.kind === "done" && (
+                  <div className="mb-2 rounded-md border border-green-200 bg-green-50 px-3 py-1.5 text-xs text-green-900">
+                    Datos leídos del PDF: revíselos antes de guardar.
+                    {reader.state.fields.authorization_categories && <> Categorías {reader.state.fields.authorization_categories}.</>}
+                    {reader.state.fields.authorization_kind && <> {reader.state.fields.authorization_kind}.</>}
+                    {reader.state.fields.rut && editing && reader.state.fields.rut.replace(/[^0-9K]/gi, "").toUpperCase() !== form.rut.replace(/[^0-9K]/gi, "").toUpperCase() && (
+                      <span className="block font-medium text-red-700">⚠ El RUN del PDF ({reader.state.fields.rut}) no coincide con el de este trabajador.</span>
+                    )}
+                    {reader.state.fields.warnings.map(m => <span key={m} className="block text-amber-800">⚠ {m}</span>)}
+                  </div>
+                )}
+                {pendingPdf && (
+                  <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <FileText className="h-3.5 w-3.5 text-red-600" /> Se archivará al guardar: <span className="font-medium text-foreground">{pendingPdf.file.name}</span>
+                    <button type="button" onClick={() => { setPendingPdf(null); reader.reset(); }} className="ml-1 text-red-600 hover:underline">quitar</button>
+                  </p>
+                )}
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-sm font-medium mb-1">N° Autorización</label>
@@ -566,6 +656,12 @@ export default function WorkersPage() {
             </form>
           </div>
         </div>
+      )}
+      {showImport && (
+        <ResolucionImportModal
+          onClose={() => setShowImport(false)}
+          onSaved={() => { load(); resIndex.reload(); }}
+        />
       )}
     </div>
   );

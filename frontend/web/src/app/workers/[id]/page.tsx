@@ -11,6 +11,7 @@ import { composeWorkerName } from "@/lib/worker-name";
 import { cn } from "@/lib/utils";
 import { computeDosimeterAlerts, ALERT_SEVERITY_LABEL, ALERT_SEVERITY_CLASS, type DosimeterAlertSeverity } from "@/lib/dosimeter-alerts";
 import { ModulePdfPanel } from "@/components/ui/module-pdf-panel";
+import { ResolucionDesempenoCard } from "@/components/workers/resolucion-desempeno";
 
 export const dynamic = "force-dynamic";
 
@@ -244,6 +245,8 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
           </p>
         )}
       </div>
+
+      <ResolucionDesempenoCard rut={String(worker.rut)} />
 
       <div className="mb-4 rounded-lg border border-border bg-surface p-4">
         <h2 className="text-sm font-semibold mb-3">Dosimetría trimestral (Hp10 / Hp3 / Hp0,07)</h2>
