@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { RefreshCw, Truck, Plus, Pencil, Trash2, Check, X } from "lucide-react";
+import { AutorizacionDesempenoPdf } from "@/components/transport/documentos-transporte";
 
 interface Driver { id: number; name: string; company: string | null; }
 
@@ -105,7 +106,7 @@ export default function TransportDriversPage() {
             <div className="text-center py-8 text-muted-foreground text-sm">Sin conductores registrados.</div>
           ) : (
             <table className="w-full text-sm">
-              <thead><tr className="text-xs text-muted-foreground border-b"><th className="text-left pb-2">Nombre</th><th className="text-left pb-2">Empresa</th><th className="text-right pb-2">Acciones</th></tr></thead>
+              <thead><tr className="text-xs text-muted-foreground border-b"><th className="text-left pb-2">Nombre</th><th className="text-left pb-2">Empresa</th><th className="text-left pb-2">Autorización de desempeño</th><th className="text-right pb-2">Acciones</th></tr></thead>
               <tbody>
                 {drivers.map(d => (
                   <tr key={d.id} className="border-b border-border/50 last:border-0">
@@ -114,6 +115,9 @@ export default function TransportDriversPage() {
                     </td>
                     <td className="py-2 pr-4 text-muted-foreground">
                       {editId === d.id ? <input className={inp} value={editCompany} onChange={e => setEditCompany(e.target.value)} placeholder="Empresa" /> : (d.company || "—")}
+                    </td>
+                    <td className="py-2 pr-4">
+                      <AutorizacionDesempenoPdf tipo="conductor" id={d.id} nombre={d.name} />
                     </td>
                     <td className="py-2 text-right">
                       {editId === d.id ? (

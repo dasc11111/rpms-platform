@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * POST /api/transport/dispatch-documents/subir — permiso temporal para que el navegador
- * suba la guía de despacho directo a Vercel Blob (permite archivos de más de 4,5 MB).
+ * suba la guía de despacho o la autorización de transporte directo a Vercel Blob (permite archivos de más de 4,5 MB).
  * El registro se hace después con POST /api/transport/dispatch-documents (JSON).
  */
 export async function POST(request: Request) {
@@ -15,7 +15,9 @@ export async function POST(request: Request) {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
-        if (!pathname.startsWith("transport/dispatch/")) throw new Error("Ruta no permitida");
+        if (!pathname.startsWith("transport/dispatch/") && !pathname.startsWith("transport/authorization/")) {
+          throw new Error("Ruta no permitida");
+        }
         return { maximumSizeInBytes: 50 * 1024 * 1024, addRandomSuffix: true };
       },
       onUploadCompleted: async () => {
