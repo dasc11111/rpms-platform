@@ -85,6 +85,10 @@ export const MISSING_COLUMNS: readonly ColumnSpec[] = [
   ["compliance_requirements", "last_review_date", "TIMESTAMPTZ"], // lib/compliance.ts
   ["compliance_requirements", "evidence_description", "TEXT"], // lib/compliance.ts
   ["room_release_records", "detector", "JSONB"], // lib/room-release-db.ts
+  ["workers", "authorization_categories", "TEXT"], // app/api/workers/authorization/route.ts
+  ["workers", "authorization_kind", "TEXT"], // app/api/workers/authorization/route.ts
+  ["workers", "authorization_entity", "TEXT"], // app/api/workers/authorization/route.ts
+  ["workers", "authorization_validation", "TEXT"], // app/api/workers/authorization/route.ts
 ];
 
 const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/;

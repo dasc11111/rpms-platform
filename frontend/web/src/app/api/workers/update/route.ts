@@ -115,5 +115,15 @@ export async function POST(request: Request) {
     WHERE rut = ${originalRut}
   `;
 
+  // Si cambió el formato o el número de RUT, los PDF del trabajador (documentos y
+  // resoluciones de autorización de desempeño) lo siguen.
+  if (rut !== originalRut) {
+    try {
+      await sql`UPDATE module_pdfs SET owner_id = ${rut} WHERE module = 'workers' AND owner_id = ${originalRut}`;
+    } catch {
+      /* module_pdfs puede no existir todavía */
+    }
+  }
+
   return NextResponse.json({ ok: true, rut });
 }
