@@ -291,6 +291,7 @@ export const MODULES: AppModule[] = [
           { href: "/nuclear-medicine/patients", label: "Pacientes y tratamientos" },
           { href: "/nuclear-medicine/incidents", label: "Incidentes MN" },
           { href: "/nuclear-medicine/references", label: "Referencias técnicas" },
+          { href: "/nuclear-medicine/decaimiento", label: "Calculadora de decaimiento", hint: "Calculadora, curva medida diaria (p. ej. Mo‑99) y comparación semanal, mensual y anual" },
           { href: "/radionuclides", label: "Catálogo de radionúclidos" },
         ],
       },
