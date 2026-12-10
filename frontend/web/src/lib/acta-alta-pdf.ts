@@ -13,7 +13,7 @@ import {
   calibracionVigente, detectorDe, eficienciaTotal, remanenteMci,
 } from "@/lib/alta-habitacion";
 import {
-  COLOR_ESTADO, PLANO, PLANO_ALTO, PLANO_ANCHO, PLANO_PUNTOS, diasAislamiento, estadoPunto, numeroActa,
+  COLOR_ESTADO, PLANO, PLANO_ALTO, PLANO_ANCHO, PLANO_MARGEN, PLANO_PUNTOS, PLANO_ROTULOS, aspasTrebol, diasAislamiento, estadoPunto, numeroActa,
   type EstadoPunto, type Rect,
 } from "@/lib/alta-habitacion-plano";
 import type { InstitutionInfo } from "@/lib/institution-settings";
@@ -280,82 +280,109 @@ export async function generarActaAltaPdf(record: Record<string, any>, inst: Inst
   }
   y += 10;
 
-  // ── 1. Croquis de la habitación ───────────────────────────────────────────
-  tituloSeccion(1, "Croquis de la habitación y puntos medidos");
-  const esc = 1.32;
-  const planoW = PLANO_ANCHO * esc;
-  const planoH = PLANO_ALTO * esc;
-  asegurar(planoH + 10);
+  // ── 1. Plano de la sala y puntos medidos ─────────────────────────────────
+  tituloSeccion(1, "Plano de la sala y puntos medidos");
+  const esc = 1.12;
+  const MG = PLANO_MARGEN;
+  const planoW = (PLANO_ANCHO + MG.izq + MG.der) * esc;
+  const planoH = (PLANO_ALTO + MG.sup + MG.inf) * esc;
+  asegurar(planoH + 6);
   const px = M;
-  const py = y + 2;
-  const X = (v: number) => px + v * esc;
-  const Y = (v: number) => py + v * esc;
+  const py = y;
+  const X = (v: number) => px + (v + MG.izq) * esc;
+  const Y = (v: number) => py + (v + MG.sup) * esc;
+  const S = (v: number) => v * esc;
   const caja = (r: Rect, relleno: RGB | null, borde: RGB, ancho = 0.6, radio = 0) => {
     color(borde, "draw");
     doc.setLineWidth(ancho);
     if (relleno) color(relleno, "fill");
     const st = relleno ? "FD" : "S";
-    if (radio) doc.roundedRect(X(r.x), Y(r.y), r.w * esc, r.h * esc, radio, radio, st);
-    else doc.rect(X(r.x), Y(r.y), r.w * esc, r.h * esc, st);
+    if (radio) doc.roundedRect(X(r.x), Y(r.y), S(r.w), S(r.h), radio, radio, st);
+    else doc.rect(X(r.x), Y(r.y), S(r.w), S(r.h), st);
   };
-  // muros
-  color([255, 255, 255], "fill");
-  color(TINTA, "draw");
-  doc.setLineWidth(2.2);
-  doc.rect(X(0), Y(0), planoW, planoH, "FD");
-  doc.setLineWidth(1.4);
-  doc.line(X(PLANO.bano.x), Y(0), X(PLANO.bano.x), Y(PLANO.bano.h));
-  doc.line(X(PLANO.bano.x), Y(PLANO.bano.h), X(PLANO.puertaBano.x1), Y(PLANO.bano.h));
-  doc.line(X(PLANO.puertaBano.x2), Y(PLANO.bano.h), X(200), Y(PLANO.bano.h));
-  // vano de puerta principal (corta el muro) y su abatimiento
-  color([255, 255, 255], "draw");
-  doc.setLineWidth(3);
-  doc.line(X(PLANO.puertaSala.x1), Y(130), X(PLANO.puertaSala.x2), Y(130));
-  // hojas de puerta con su abatimiento (arco de 90°)
+  const linea = (x1: number, y1: number, x2: number, y2: number) => doc.line(X(x1), Y(y1), X(x2), Y(y2));
   const arco = (cx: number, cy: number, r: number, a0: number, a1: number) => {
-    const n = 14;
+    const n = 16;
     for (let i = 0; i < n; i++) {
       const t0 = a0 + ((a1 - a0) * i) / n;
       const t1 = a0 + ((a1 - a0) * (i + 1)) / n;
-      doc.line(cx + r * Math.cos(t0), cy + r * Math.sin(t0), cx + r * Math.cos(t1), cy + r * Math.sin(t1));
+      linea(cx + r * Math.cos(t0), cy + r * Math.sin(t0), cx + r * Math.cos(t1), cy + r * Math.sin(t1));
     }
   };
+  const PW = PLANO_ANCHO;
+  const PH = PLANO_ALTO;
+  const { puertaSala: ps, puertaBano: pb, bano, ventanilla: vt, ventana: vn, senal, ducha, wc, lavamanos } = PLANO;
+  color([255, 255, 255], "fill");
+  doc.rect(X(0), Y(0), S(PW), S(PH), "F");
+  // muros perimetrales con vanos de puerta, ventana y ventanilla
+  color(TINTA, "draw");
+  doc.setLineWidth(2.6);
+  linea(0, 0, ps.x1, 0); linea(ps.x2, 0, PW, 0); linea(PW, 0, PW, PH);
+  linea(0, PH, vn.x1, PH); linea(vn.x2, PH, PW, PH);
+  linea(0, 0, 0, vt.y1); linea(0, vt.y2, 0, PH);
+  doc.setLineWidth(1.3);
+  linea(bano.x, 0, bano.x, pb.y1); linea(bano.x, pb.y2, bano.x, bano.h); linea(bano.x, bano.h, PW, bano.h);
+  doc.setLineWidth(0.5);
+  linea(vn.x1, PH - 1.3, vn.x2, PH - 1.3); linea(vn.x1, PH + 1.3, vn.x2, PH + 1.3);
+  linea(-1.3, vt.y1, -1.3, vt.y2); linea(1.3, vt.y1, 1.3, vt.y2);
+  // puertas con su abatimiento
+  const rs = ps.x2 - ps.x1;
+  const rb = pb.y2 - pb.y1;
   color(GRIS, "draw");
-  doc.setLineWidth(0.7);
-  const rPuerta = (PLANO.puertaSala.x2 - PLANO.puertaSala.x1) * esc;
-  doc.line(X(PLANO.puertaSala.x1), Y(130), X(PLANO.puertaSala.x1), Y(130) - rPuerta);
+  doc.setLineWidth(0.9);
+  linea(ps.x1, 0, ps.x1, rs);
+  linea(bano.x, pb.y2, bano.x + rb, pb.y2);
   doc.setLineWidth(0.4);
-  arco(X(PLANO.puertaSala.x1), Y(130), rPuerta, -Math.PI / 2, 0);
-  const pBano = (PLANO.puertaBano.x2 - PLANO.puertaBano.x1) * esc;
-  doc.setLineWidth(0.7);
-  doc.line(X(PLANO.puertaBano.x2), Y(PLANO.bano.h), X(PLANO.puertaBano.x2), Y(PLANO.bano.h) + pBano);
-  doc.setLineWidth(0.4);
-  arco(X(PLANO.puertaBano.x2), Y(PLANO.bano.h), pBano, Math.PI / 2, Math.PI);
-  // mobiliario
+  arco(ps.x1, 0, rs, 0, Math.PI / 2);
+  arco(bano.x, pb.y2, rb, -Math.PI / 2, 0);
+  // artefactos y mobiliario
+  caja(lavamanos, FONDO, GRIS, 0.6, 2);
+  color([255, 255, 255], "fill");
+  doc.ellipse(X(lavamanos.x + lavamanos.w / 2), Y(lavamanos.y + lavamanos.h / 2 + 1), S(7), S(8), "FD");
+  caja(ducha, FONDO, GRIS);
+  color([255, 255, 255], "fill");
+  doc.circle(X(ducha.x + ducha.w / 2), Y(ducha.y + ducha.h - 8), S(2.2), "FD");
+  caja({ x: wc.x + wc.w - 4, y: wc.y + 4, w: 4, h: wc.h - 8 }, FONDO, GRIS);
+  color([255, 255, 255], "fill");
+  doc.ellipse(X(wc.x + (wc.w - 4) / 2), Y(wc.y + wc.h / 2), S((wc.w - 4) / 2), S(wc.h / 2), "FD");
   caja(PLANO.cama, FONDO, GRIS, 0.6, 3);
   caja(PLANO.almohada, [255, 255, 255], GRIS, 0.5, 2);
-  caja(PLANO.velador, FONDO, GRIS);
-  caja(PLANO.lavamanos, FONDO, GRIS, 0.6, 4);
-  caja(PLANO.wc, FONDO, GRIS, 0.6, 6);
   doc.setLineDashPattern([2, 2], 0);
   caja(PLANO.acopio, null, GRIS, 0.5);
   doc.setLineDashPattern([], 0);
+  // señal de zona de radiación sobre la puerta
+  caja(senal, [250, 204, 21], GRIS, 0.4, 1);
+  color([190, 24, 93], "fill");
+  for (const aspa of aspasTrebol(senal.x + senal.w / 2, senal.y + 6.5, 1.6, 5)) {
+    const pts = aspa.map(([a, b]) => [X(a), Y(b)] as [number, number]);
+    const rel = pts.slice(1).map((pt, i) => [pt[0] - pts[i]![0], pt[1] - pts[i]![1]]);
+    doc.lines(rel, pts[0]![0], pts[0]![1], [1, 1], "F", true);
+  }
+  doc.circle(X(senal.x + senal.w / 2), Y(senal.y + 6.5), S(1), "F");
+  fuente(3, "bold");
+  doc.text("RADIACIÓN", X(senal.x + senal.w / 2), Y(senal.y + 13.4), { align: "center" });
+  // cotas
+  color(GRIS, "draw");
+  doc.setLineWidth(0.4);
+  linea(0, PH + 11, PW, PH + 11); linea(0, PH + 8, 0, PH + 14); linea(PW, PH + 8, PW, PH + 14);
+  linea(-12, 0, -12, PH); linea(-15, 0, -9, 0); linea(-15, PH, -9, PH);
   fuente(6.2, "normal", GRIS);
-  doc.text("Baño", X(PLANO.bano.x + 4), Y(PLANO.bano.h - 4));
-  doc.text("Cama", X(PLANO.cama.x + 34), Y(PLANO.cama.y + 23));
-  doc.text("Acopio de bolsas", X(PLANO.acopio.x + 2), Y(PLANO.acopio.y - 2));
-  doc.text("Acceso", X(PLANO.puertaSala.x1 + 2), Y(PLANO.habitacion.h) + 9);
+  doc.text("3,40 m", X(PW / 2), Y(PH + 19), { align: "center" });
+  doc.text("3,57 m", X(-15), Y(PH / 2), { align: "center", angle: 90 });
+  for (const r of PLANO_ROTULOS) {
+    fuente((r.tam ?? 6) * esc, "normal", GRIS);
+    doc.text(r.t, X(r.x), Y(r.y), r.centro ? { align: "center" } : undefined);
+  }
   // marcadores numerados
   for (const pt of puntos) {
     const pos = PLANO_PUNTOS[pt.def.key];
     if (!pos) continue;
-    const c = COLOR_ESTADO[pt.estado];
-    color(c, "fill");
+    color(COLOR_ESTADO[pt.estado], "fill");
     color([255, 255, 255], "draw");
     doc.setLineWidth(1);
-    doc.circle(X(pos.x), Y(pos.y), 6.4, "FD");
-    fuente(7.2, "bold", [255, 255, 255]);
-    doc.text(String(pt.n), X(pos.x), Y(pos.y) + 2.5, { align: "center" });
+    doc.circle(X(pos.x), Y(pos.y), S(7), "FD");
+    fuente(7.6, "bold", [255, 255, 255]);
+    doc.text(String(pt.n), X(pos.x), Y(pos.y) + 2.7, { align: "center" });
   }
 
   // Resumen a la derecha del croquis
@@ -392,7 +419,7 @@ export async function generarActaAltaPdf(record: Record<string, any>, inst: Inst
     doc.text(t, rx + 13, ry);
     ry += 11;
   }
-  y = Math.max(py + planoH + 10, ry) + 20;
+  y = Math.max(py + planoH, ry) + 14;
 
   // ── 2. Resultados por punto (tabla PUNTO / ACTIVIDAD / DOSIS / OBSERVACIONES) ─
   tituloSeccion(2, "Niveles encontrados por punto");

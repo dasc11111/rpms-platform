@@ -463,7 +463,7 @@ export function RoomReleaseFormModal({
         <aside className="h-fit space-y-3 lg:sticky lg:top-0">
           <div className="rounded-lg border border-border bg-surface-elevated p-3">
             <div className="mb-1 flex items-baseline justify-between">
-              <p className="text-sm font-semibold">Croquis de la sala</p>
+              <p className="text-sm font-semibold">Plano de la sala</p>
               <p className="text-xs tabular-nums text-muted-foreground">{medidos.length} de {resultados.length} medidos</p>
             </div>
             <PlanoHabitacion
@@ -479,7 +479,7 @@ export function RoomReleaseFormModal({
                 detalle: x.r.bqCm2 == null ? "sin medición" : x.r.bajoLd ? "< LD" : `${fmtBq(x.r.bqCm2, 2)} Bq/cm²`,
               }))}
             />
-            <p className="mt-1 text-xs text-muted-foreground">Toque un punto para ir a su lectura. El mismo croquis se imprime en el acta.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Toque un punto para ir a su lectura. El mismo plano se imprime en el acta.</p>
           </div>
           <div className={clsx("rounded-lg border p-4",
             !medidos.length ? "border-border bg-surface-elevated" : contaminados.length ? "border-danger/40 bg-danger-subtle" : "border-success/40 bg-success-subtle")}>
