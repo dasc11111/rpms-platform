@@ -6,6 +6,7 @@ import { Topbar } from "@/components/layout/topbar";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { Suspense } from "react";
 import { SearchLinker } from "@/components/search/search-linker";
+import { MailProvider } from "@/components/correo/mail-notifier";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
@@ -17,6 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
         <AuthProvider>
+              <MailProvider>
               <div className="flex min-h-screen">
                       <Sidebar />
                       <div className="flex flex-1 flex-col">
@@ -25,6 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 <Suspense fallback={null}><SearchLinker /></Suspense>
                       </div>
               </div>
+              </MailProvider>
             </AuthProvider>
                           );
                         }

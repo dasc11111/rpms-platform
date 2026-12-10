@@ -36,6 +36,12 @@ export async function middleware(req: NextRequest) {
           return NextResponse.redirect(new URL("/", req.url));
     }
 
+  // Consultas automáticas en segundo plano (p. ej. la campana de correo): no
+  // renuevan la sesión, para que el cierre por inactividad siga funcionando.
+  if (req.headers.get("x-rpms-poll") === "1") {
+        return NextResponse.next();
+  }
+
   const now = Date.now();
     const ttlMs = payload.ttlMs || 30 * 60 * 1000;
     const newToken = await signSession({ uid: payload.uid, email: payload.email, role: payload.role, iat: now, exp: now + ttlMs, ttlMs: ttlMs });
