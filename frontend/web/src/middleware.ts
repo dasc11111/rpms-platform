@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySession, signSession, SESSION_COOKIE_NAME } from "@/lib/auth-token";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/set-password", "/api/auth/logout", "/api/auth/session"];
+const PUBLIC_PATHS = ["/login", "/api/correo/permiso", "/api/auth/login", "/api/auth/set-password", "/api/auth/logout", "/api/auth/session"];
 
 function isPublic(pathname: string) {
     if (PUBLIC_PATHS.includes(pathname)) return true;

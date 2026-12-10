@@ -10,6 +10,7 @@
  * Gmail es la fuente de verdad: no se copia ningún correo a la base de datos.
  */
 import MailComposer from "nodemailer/lib/mail-composer";
+import { getStoredGmailToken } from "@/lib/gmail-token-store";
 
 export const MAILBOX_ADDRESS = "proteccionradiologica.hhha@gmail.com";
 export const MAILBOX_FROM = `"Diego Solís · Oficial de Protección Radiológica" <${MAILBOX_ADDRESS}>`;
@@ -30,13 +31,37 @@ export class GmailError extends Error {
 
 // ─── Token de acceso (se renueva solo, con caché por instancia) ─────────────
 
-let cachedToken: { value: string; exp: number } | null = null;
+let cachedToken: { value: string; exp: number; refresh: string } | null = null;
+let tokenSource: "rpms" | "vercel" = "vercel";
+
+export function resetAccessToken() {
+  cachedToken = null;
+}
+
+/** Permisos que tiene el token actual (para el diagnóstico, sin exponer el token). */
+export async function tokenDiagnostics(): Promise<{ source: "rpms" | "vercel"; scopes: string[]; canRead: boolean; canSend: boolean }> {
+  const token = await accessToken();
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`, { cache: "no-store" });
+  const data = (await res.json().catch(() => ({}))) as { scope?: string };
+  const scopes = (data.scope ?? "").split(/\s+/).filter(Boolean);
+  const has = (s: string) => scopes.includes(s);
+  const full = has("https://mail.google.com/");
+  return {
+    source: tokenSource,
+    scopes,
+    canRead: full || has("https://www.googleapis.com/auth/gmail.modify") || has("https://www.googleapis.com/auth/gmail.readonly"),
+    canSend: full || has("https://www.googleapis.com/auth/gmail.send") || has("https://www.googleapis.com/auth/gmail.modify") || has("https://www.googleapis.com/auth/gmail.compose"),
+  };
+}
 
 async function accessToken(): Promise<string> {
-  if (cachedToken && cachedToken.exp > Date.now() + 60_000) return cachedToken.value;
   const clientId = process.env.GMAIL_CLIENT_ID;
   const clientSecret = process.env.GMAIL_CLIENT_SECRET;
-  const refreshToken = process.env.GMAIL_REFRESH_TOKEN;
+  // Primero el permiso conectado desde RPMS (botón "Conectar Gmail"); si no hay, el de Vercel.
+  const stored = await getStoredGmailToken();
+  const refreshToken = stored?.token || process.env.GMAIL_REFRESH_TOKEN;
+  tokenSource = stored?.token ? "rpms" : "vercel";
+  if (cachedToken && cachedToken.refresh === refreshToken && cachedToken.exp > Date.now() + 60_000) return cachedToken.value;
   if (!clientId || !clientSecret || !refreshToken) {
     throw new GmailError("no_config", "Faltan GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET o GMAIL_REFRESH_TOKEN en Vercel.", 503);
   }
@@ -58,7 +83,7 @@ async function accessToken(): Promise<string> {
     }
     throw new GmailError("api", `No se pudo obtener acceso a Gmail: ${data.error_description || data.error || res.status}`, 502);
   }
-  cachedToken = { value: data.access_token, exp: Date.now() + (data.expires_in ?? 3600) * 1000 };
+  cachedToken = { value: data.access_token, exp: Date.now() + (data.expires_in ?? 3600) * 1000, refresh: refreshToken };
   return data.access_token;
 }
 

@@ -105,7 +105,20 @@ function Avatar({ a, size = "md" }: { a?: Address; size?: "sm" | "md" }) {
 
 // ─── Pantalla de configuración (cuando Gmail no permite leer) ───────────────
 
+const CONNECTION_TEXT: Record<string, string> = {
+  ok: "Gmail quedó conectado. Ya puedes leer y responder desde aquí.",
+  cancelada: "Cancelaste la autorización en Google. No se cambió nada.",
+  otra_cuenta: `Autorizaste otra cuenta de Google. Vuelve a intentarlo eligiendo ${MAILBOX}.`,
+  sin_permiso: "Google no entregó el permiso de lectura. Vuelve a intentarlo y deja marcada la casilla de Gmail.",
+  sin_refresh: "Google no entregó un permiso permanente. Vuelve a intentarlo.",
+  vencida: "La autorización tardó demasiado. Vuelve a intentarlo.",
+  error: "Google rechazó la autorización. Vuelve a intentarlo en unos minutos.",
+  sin_config: "Faltan las credenciales de Gmail en Vercel.",
+};
+
 function SetupNotice({ code, message, onRetry }: { code?: string; message: string; onRetry: () => void }) {
+  const [manual, setManual] = useState(false);
+  const expired = code === "invalid_grant";
   return (
     <div className="mx-auto max-w-2xl px-6 py-10">
       <div className="rounded-lg border border-warning/40 bg-warning-subtle/60 p-5">
@@ -113,7 +126,7 @@ function SetupNotice({ code, message, onRetry }: { code?: string; message: strin
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
           <div>
             <h2 className="text-base font-semibold text-foreground">
-              {code === "forbidden" ? "Sin acceso a esta bandeja" : "Falta autorizar la lectura del correo"}
+              {code === "forbidden" ? "Sin acceso a esta bandeja" : expired ? "Hay que renovar la conexión con Gmail" : "Falta autorizar la lectura del correo"}
             </h2>
             <p className="mt-1 text-sm text-foreground">{message}</p>
           </div>
@@ -123,24 +136,31 @@ function SetupNotice({ code, message, onRetry }: { code?: string; message: strin
         <div className="mt-6 space-y-4 text-sm leading-relaxed text-foreground">
           <p>
             El sistema ya envía correos desde <strong>{MAILBOX}</strong>. Para recibirlos y responderlos aquí, Google debe
-            autorizar también la lectura. Se hace una sola vez, con la misma cuenta:
+            autorizar también la lectura. Pulsa el botón, entra con esa cuenta y acepta. Se hace una sola vez.
           </p>
-          <ol className="list-decimal space-y-2 pl-5">
-            <li>
-              Abre <a className="font-medium text-accent hover:underline" href="https://developers.google.com/oauthplayground" target="_blank" rel="noreferrer">OAuth 2.0 Playground</a>,
-              pulsa el engranaje, marca <em>Use your own OAuth credentials</em> y pega el Client ID y Client Secret que ya están en Vercel.
-            </li>
-            <li>
-              En el paso 1 escribe el permiso <code className="rounded bg-muted px-1">https://mail.google.com/</code>, pulsa <em>Authorize APIs</em> e inicia sesión con {MAILBOX}.
-            </li>
-            <li>En el paso 2 pulsa <em>Exchange authorization code for tokens</em> y copia el <em>Refresh token</em>.</li>
-            <li>
-              En Vercel, proyecto rpms-platform → Settings → Environment Variables, reemplaza <code className="rounded bg-muted px-1">GMAIL_REFRESH_TOKEN</code> por el nuevo y vuelve a desplegar.
-            </li>
-            <li>
-              En Google Cloud Console → Pantalla de consentimiento de OAuth, deja la app en <em>En producción</em>. Si queda en <em>Prueba</em>, Google vence el permiso cada 7 días.
-            </li>
-          </ol>
+          <a
+            href="/api/correo/oauth/iniciar"
+            className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground shadow-sm hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <Mail className="h-4 w-4" /> Conectar Gmail
+          </a>
+          <p className="text-xs text-muted-foreground">
+            Si Google muestra “Google no verificó esta app”, pulsa Configuración avanzada y luego Ir a la app: es la aplicación propia del hospital.
+          </p>
+          <button type="button" onClick={() => setManual((v) => !v)} className="text-xs font-medium text-accent hover:underline">
+            {manual ? "Ocultar el método manual" : "Prefiero hacerlo a mano en Vercel"}
+          </button>
+          {manual && (
+            <ol className="list-decimal space-y-2 pl-5 text-sm">
+              <li>
+                Abre <a className="font-medium text-accent hover:underline" href="https://developers.google.com/oauthplayground" target="_blank" rel="noreferrer">OAuth 2.0 Playground</a>,
+                pulsa el engranaje, marca <em>Use your own OAuth credentials</em> y pega el Client ID y Client Secret que están en Vercel.
+              </li>
+              <li>En el paso 1 escribe <code className="rounded bg-muted px-1">https://mail.google.com/</code>, pulsa <em>Authorize APIs</em> y entra con {MAILBOX}.</li>
+              <li>En el paso 2 pulsa <em>Exchange authorization code for tokens</em> y copia el <em>Refresh token</em>.</li>
+              <li>En Vercel reemplaza <code className="rounded bg-muted px-1">GMAIL_REFRESH_TOKEN</code> por el nuevo y vuelve a desplegar.</li>
+            </ol>
+          )}
         </div>
       )}
       <button type="button" onClick={onRetry} className="mt-6 flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium hover:border-accent">
@@ -303,6 +323,7 @@ export function CorreoApp() {
 
   const [draft, setDraft] = useState<ComposeDraft | null>(params.get("redactar") ? { mode: "new", to: "", cc: "", subject: "" } : null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [conexion, setConexion] = useState<string | null>(params.get("conexion"));
   const composerRef = useRef<HTMLDivElement>(null);
 
   const setUrl = useCallback(
@@ -464,13 +485,29 @@ export function CorreoApp() {
   const inInbox = thread?.labels.includes("INBOX");
   const showReader = !!selectedId || (draft?.mode === "new");
 
+  const conexionBanner = conexion && CONNECTION_TEXT[conexion] ? (
+    <div className={`flex items-center justify-between gap-3 border-b px-4 py-2.5 text-sm ${conexion === "ok" ? "border-success/30 bg-success-subtle text-success" : "border-warning/30 bg-warning-subtle text-foreground"}`} role="status">
+      <span>{CONNECTION_TEXT[conexion]}</span>
+      <button type="button" onClick={() => { setConexion(null); router.replace("/correo", { scroll: false }); }} className="rounded p-1 hover:bg-black/5" aria-label="Cerrar aviso">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  ) : null;
+
   if (listError && ["scope", "invalid_grant", "no_config", "forbidden"].includes(listError.code ?? "")) {
-    return <SetupNotice code={listError.code} message={listError.message} onRetry={loadList} />;
+    return (
+      <>
+        {conexionBanner}
+        <SetupNotice code={listError.code} message={listError.message} onRetry={loadList} />
+      </>
+    );
   }
 
   const toolbarBtn = "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
+    <>
+    {conexionBanner}
     <div className="flex h-[calc(100vh-3.5rem)] min-h-[520px] overflow-hidden bg-background">
       {/* Carpetas */}
       <nav className="hidden w-[208px] shrink-0 flex-col border-r border-border bg-surface px-3 py-4 md:flex" aria-label="Carpetas de correo">
@@ -749,5 +786,6 @@ export function CorreoApp() {
         </div>
       )}
     </div>
+    </>
   );
 }
