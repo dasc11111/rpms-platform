@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Paperclip, Upload, X, Download } from "lucide-react";
+import { subirGuia } from "@/components/transport/subir-guia";
 
 type DispatchDoc = {
   id: number;
@@ -13,12 +14,25 @@ type DispatchDoc = {
   uploaded_at: string;
 };
 
-export function DispatchDocButton({ date, actorEmail }: { date: string; actorEmail: string }) {
+export function DispatchDocButton({
+  date,
+  actorEmail,
+  adjunta = false,
+  onAdjunta,
+}: {
+  date: string;
+  actorEmail: string;
+  /** Si el día ya tiene guía vigente (viene del resumen de la lista, sin abrir el diálogo). */
+  adjunta?: boolean;
+  /** Avisa a la lista cuando se adjunta una guía. */
+  onAdjunta?: (date: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [docs, setDocs] = useState<DispatchDoc[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState("");
 
   async function load() {
     const res = await fetch(`/api/transport/dispatch-documents?date=${date}`);
@@ -34,29 +48,30 @@ export function DispatchDocButton({ date, actorEmail }: { date: string; actorEma
   async function handleUpload() {
     if (!file) return;
     setSaving(true);
+    setError("");
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("transportDate", date);
-      form.append("uploadedBy", actorEmail);
-      await fetch("/api/transport/dispatch-documents", { method: "POST", body: form });
+      await subirGuia(file, date, actorEmail);
       setFile(null);
       await load();
+      onAdjunta?.(date);
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setSaving(false);
     }
   }
 
   const current = docs.find((d) => d.is_current);
+  const tieneGuia = loaded ? !!current : adjunta;
 
   return (
     <>
       <button
         onClick={() => setOpen(true)}
-        className={`flex items-center gap-1 rounded border px-2 py-1 text-xs ${current ? "border-success/40 text-success" : "border-border text-muted-foreground"} hover:bg-background`}
+        className={`flex items-center gap-1 rounded border px-2 py-1 text-xs ${tieneGuia ? "border-success/40 text-success" : "border-border text-muted-foreground"} hover:bg-background`}
         title="Guía de despacho"
       >
-        <Paperclip size={12} /> {current ? "Guía adjunta" : "Adjuntar guía"}
+        <Paperclip size={12} /> {tieneGuia ? "Guía adjunta" : "Adjuntar guía"}
       </button>
 
       {open && (
@@ -88,8 +103,13 @@ export function DispatchDocButton({ date, actorEmail }: { date: string; actorEma
               </button>
             </div>
 
+            {error && (
+              <p className="mb-3 rounded border border-danger/40 bg-danger/10 p-2 text-xs text-danger">{error}</p>
+            )}
+
             <div className="space-y-2">
-              {docs.length === 0 && <p className="text-xs text-muted-foreground">Sin documentos adjuntos para este día.</p>}
+              {!loaded && <p className="text-xs text-muted-foreground">Cargando...</p>}
+              {loaded && docs.length === 0 && <p className="text-xs text-muted-foreground">Sin documentos adjuntos para este día.</p>}
               {docs.map((d) => (
                 <div key={d.id} className="flex items-center justify-between rounded border border-border p-2 text-xs">
                   <div>

@@ -102,6 +102,14 @@ export function TransportApp({
   const [editing, setEditing] = useState<ShipmentRecord | null>(null);
   const [defaultDate, setDefaultDate] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [fechasConGuia, setFechasConGuia] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    fetch("/api/transport/dispatch-documents?resumen=1")
+      .then((r) => r.json())
+      .then((d) => setFechasConGuia(new Set<string>(d.fechas || [])))
+      .catch(() => {});
+  }, []);
 
   const loadShipments = useCallback(async () => {
     setLoading(true);
@@ -173,7 +181,9 @@ export function TransportApp({
 
   function openNew(date?: string) {
     setEditing(null);
-    setDefaultDate(date || new Date().toISOString().slice(0, 10));
+    const hoy = new Date();
+    const local = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
+    setDefaultDate(date || local);
     setModalOpen(true);
   }
 
@@ -447,7 +457,13 @@ export function TransportApp({
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <DispatchDocButton date={date} actorEmail={actorEmail} />
+                <DispatchDocButton
+                  key={date}
+                  date={date}
+                  actorEmail={actorEmail}
+                  adjunta={fechasConGuia.has(date)}
+                  onAdjunta={(f) => setFechasConGuia((prev) => new Set(prev).add(f))}
+                />
                 <button
                   onClick={() => openNew(date)}
                   className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-foreground hover:bg-background"

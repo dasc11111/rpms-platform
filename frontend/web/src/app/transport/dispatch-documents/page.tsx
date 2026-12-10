@@ -1,6 +1,6 @@
 "use client";
 
-
+import { subirGuia } from "@/components/transport/subir-guia";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw, FileText, Upload, AlertTriangle } from "lucide-react";
 
@@ -20,7 +20,11 @@ function fmtSize(b: number | null) {
   if (!b) return "—";
   return b < 1024 ? b + " B" : b < 1_048_576 ? (b / 1024).toFixed(0) + " KB" : (b / 1_048_576).toFixed(1) + " MB";
 }
-function today() { return new Date().toISOString().slice(0, 10); }
+// Fecha local (Chile), no UTC: de noche toISOString() ya marca el día siguiente.
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 export default function DispatchDocumentsPage() {
   const [date, setDate] = useState(today());
@@ -49,14 +53,16 @@ export default function DispatchDocumentsPage() {
     if (!file) { toast("Selecciona un archivo."); return; }
     if (!date) { toast("Indica la fecha de transporte."); return; }
     setUploading(true);
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("transportDate", date);
-    if (uploadedBy) fd.append("uploadedBy", uploadedBy);
-    const r = await fetch("/api/transport/dispatch-documents", { method: "POST", body: fd });
-    setUploading(false);
-    if (r.ok) { fetchData(date); toast("Documento cargado correctamente."); if (fileRef.current) fileRef.current.value = ""; }
-    else { const e = await r.json(); toast(e.error || "Error al subir."); }
+    try {
+      await subirGuia(file, date, uploadedBy);
+      fetchData(date);
+      toast("Documento cargado correctamente.");
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (e) {
+      toast((e as Error).message || "Error al subir.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const current = docs.find(d => d.is_current);
