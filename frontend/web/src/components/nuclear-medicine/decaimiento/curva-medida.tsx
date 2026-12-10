@@ -10,9 +10,9 @@ import * as React from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import {
-  ResponsiveContainer, ComposedChart, Line, Area, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, BarChart, Bar, Cell,
+  ResponsiveContainer, ComposedChart, Line, Area, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceDot, BarChart, Bar, Cell,
 } from "recharts";
-import { Plus, Pencil, Trash2, Lock, Unlock, Save, Activity, TrendingDown, Target, Gauge, History, Info } from "lucide-react";
+import { CheckCircle2, Download, Plus, Pencil, Trash2, Lock, Unlock, Save, Activity, TrendingDown, Target, Gauge, History, Info } from "lucide-react";
 import {
   ISOTOPOS, UNIDADES_ACTIVIDAD, isotopo, tMediaHoras, analizarSerie, lunesDe, fmt, fmtPct, fmtTiempo, semanaIso,
   type UnidadActividad, type Analisis,
@@ -91,7 +91,7 @@ export function CurvaMedida() {
             onEditar={() => setEditar(serie)}
             onEstado={() => accion(enviar("POST", { id: serie.id, serie: { ...serie, estado: serie.estado === "cerrada" ? "abierta" : "cerrada" } }))}
             onEliminar={() => { if (window.confirm(`¿Eliminar la ${nombreSerie(serie)} y sus ${serie.mediciones.length} mediciones?`)) void accion(enviar("DELETE", undefined, `serie=${serie.id}`), () => setSel(null)); }} />
-          {analisis ? <Indicadores serie={serie} a={analisis} /> : null}
+          {analisis ? <CurvasLadoALado serie={serie} a={analisis} /> : null}
           {serie.estado === "abierta" ? (
             <NuevaMedicion serie={serie} onGuardar={(m) => accion(enviar("POST", { serie_id: serie.id, medicion: m }))} />
           ) : (
@@ -99,12 +99,9 @@ export function CurvaMedida() {
               <Lock className="h-4 w-4" /> Semana cerrada. Reábrala para agregar o quitar mediciones.
             </p>
           )}
-          {analisis ? (
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-              <GraficoCurvas serie={serie} a={analisis} />
-              <GraficoDesviacion serie={serie} a={analisis} />
-            </div>
-          ) : null}
+
+          {analisis ? <Indicadores serie={serie} a={analisis} /> : null}
+          {analisis ? <GraficoDesviacion serie={serie} a={analisis} /> : null}
           {analisis ? <TablaMediciones serie={serie} a={analisis}
             onEliminar={(id) => { if (window.confirm("¿Quitar esta medición?")) void accion(enviar("DELETE", undefined, `medicion=${id}`)); }} /> : null}
         </>
@@ -120,6 +117,39 @@ export function CurvaMedida() {
       ) : null}
     </div>
   );
+}
+
+/** Planilla Excel de la semana: datos de referencia, cada medición con su desviación y el resumen del ajuste. */
+async function descargarRegistro(serie: Serie) {
+  const XLSX = await import("xlsx");
+  const a = analizarSerie(serie, serie.mediciones);
+  const u = labelAct(serie.unidad);
+  const { semana, anio } = semanaIso(serie.semana_inicio);
+  const cabecera = [
+    ["Registro de curva de decaimiento medida — Medicina Nuclear"],
+    [],
+    ["Radioisótopo", `${isotopo(serie.isotopo)?.nombre ?? serie.isotopo} (${serie.isotopo})`],
+    ["Semana", `${semana}/${anio} (desde ${serie.semana_inicio.split("-").reverse().join("-")})`],
+    ["Generador / fuente", serie.generador ?? ""], ["Lote / N° de serie", serie.lote ?? ""], ["Activímetro", serie.equipo ?? ""],
+    [`Actividad de referencia (${u})`, serie.a0], ["Fecha y hora de referencia", fechaHora(serie.fecha_ref)],
+    ["T½ nominal (h)", serie.t_media_h], ["Tolerancia (± %)", serie.tolerancia], ["Estado de la semana", serie.estado],
+    [],
+    ["Fecha y hora", "t desde referencia (h)", `Medida (${u})`, `Esperada (${u})`, `Ajustada (${u})`, "Desviación (%)", "Estado", "Nota"],
+    ...a.puntos.map((p) => [fechaHora(p.fecha_hora), +p.tH.toFixed(3), p.actividad, +p.esperada.toPrecision(6), p.ajustada == null ? "" : +p.ajustada.toPrecision(6), +p.desviacion.toFixed(3),
+      p.estado === "ok" ? "Dentro de tolerancia" : p.estado === "alerta" ? "Revisar" : "Fuera de tolerancia", p.nota ?? ""]),
+    [],
+    ["T½ efectiva (h)", a.ajuste && Number.isFinite(a.ajuste.tMediaH) ? +a.ajuste.tMediaH.toFixed(3) : "—"],
+    ["Diferencia T½ vs nominal (%)", a.difTMedia == null ? "—" : +a.difTMedia.toFixed(3)],
+    ["R² del ajuste", a.ajuste?.r2 == null ? "—" : +a.ajuste.r2.toFixed(5)],
+    ["Desviación media (%)", a.desvMedia == null ? "—" : +a.desvMedia.toFixed(3)],
+    ["Desviación máxima (%)", a.desvMaxAbs == null ? "—" : +a.desvMaxAbs.toFixed(3)],
+    ["Generado", fechaHora(new Date().toISOString())],
+  ];
+  const hoja = XLSX.utils.aoa_to_sheet(cabecera);
+  hoja["!cols"] = [{ wch: 30 }, { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 30 }];
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, hoja, "Registro");
+  XLSX.writeFile(libro, `registro-decaimiento-${serie.isotopo}-S${semana}-${anio}.xlsx`);
 }
 
 function CabeceraSerie({ serie, onEditar, onEstado, onEliminar }: { serie: Serie; onEditar: () => void; onEstado: () => void; onEliminar: () => void }) {
@@ -142,6 +172,7 @@ function CabeceraSerie({ serie, onEditar, onEstado, onEliminar }: { serie: Serie
         {serie.notas ? <p className="mt-1 text-xs text-muted-foreground">{serie.notas}</p> : null}
       </div>
       <div className="flex flex-wrap gap-2">
+        <BotonSecundario type="button" onClick={() => void descargarRegistro(serie)} disabled={!serie.mediciones.length}><Download className="h-4 w-4" /> Descargar registro</BotonSecundario>
         <BotonSecundario type="button" onClick={onEditar}><Pencil className="h-4 w-4" /> Editar</BotonSecundario>
         <BotonSecundario type="button" onClick={onEstado}>{serie.estado === "cerrada" ? <><Unlock className="h-4 w-4" /> Reabrir</> : <><Lock className="h-4 w-4" /> Cerrar semana</>}</BotonSecundario>
         <BotonSecundario type="button" onClick={onEliminar} aria-label="Eliminar semana" className="text-danger"><Trash2 className="h-4 w-4" /></BotonSecundario>
@@ -186,6 +217,7 @@ function NuevaMedicion({ serie, onGuardar }: { serie: Serie; onGuardar: (m: { fe
   const [act, setAct] = React.useState("");
   const [nota, setNota] = React.useState("");
   const [guardando, setGuardando] = React.useState(false);
+  const [guardado, setGuardado] = React.useState<string | null>(null);
   const fIso = localAIso(fecha);
   const v = numOrNull(act);
   const esperada = fIso ? serie.a0 * Math.exp((-Math.LN2 / serie.t_media_h) * ((Date.parse(fIso) - Date.parse(serie.fecha_ref)) / 3_600_000)) : null;
@@ -196,10 +228,13 @@ function NuevaMedicion({ serie, onGuardar }: { serie: Serie; onGuardar: (m: { fe
     setGuardando(true);
     const ok = await onGuardar({ fecha_hora: fIso, actividad: v, nota: nota.trim() || null });
     setGuardando(false);
-    if (ok) { setAct(""); setNota(""); setFecha(ahoraLocal()); }
+    if (ok) {
+      setGuardado(`Registro guardado: ${fmt(v)} ${labelAct(serie.unidad)} el ${fechaHora(fIso)}${dev != null ? ` (desviación ${fmtPct(dev)})` : ""}.`);
+      setAct(""); setNota(""); setFecha(ahoraLocal());
+    }
   };
   return (
-    <form onSubmit={submit} className="rounded-lg border border-accent/40 bg-accent-subtle/40 px-5 py-4">
+    <form onSubmit={submit} onChange={() => setGuardado(null)} className="rounded-lg border border-accent/40 bg-accent-subtle/40 px-5 py-4">
       <p className="mb-3 text-sm font-semibold">Registrar medición del día</p>
       <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto]">
         <Campo label="Fecha y hora de medición">
@@ -211,8 +246,13 @@ function NuevaMedicion({ serie, onGuardar }: { serie: Serie; onGuardar: (m: { fe
         <Campo label="Nota (opcional)">
           <input className={inputCls} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ej. después de elución" maxLength={500} />
         </Campo>
-        <BotonPrimario type="submit" disabled={guardando || !v || !fIso}><Save className="h-4 w-4" /> {guardando ? "Guardando…" : "Agregar"}</BotonPrimario>
+        <BotonPrimario type="submit" disabled={guardando || !v || !fIso}><Save className="h-4 w-4" /> {guardando ? "Guardando…" : "Guardar registro"}</BotonPrimario>
       </div>
+      {guardado ? (
+        <p role="status" className="mt-3 flex items-center gap-2 rounded-md border border-success/30 bg-success-subtle px-3 py-2 text-sm font-medium text-success">
+          <CheckCircle2 className="h-4 w-4 shrink-0" /> {guardado} Queda en la base de datos de RPMS.
+        </p>
+      ) : null}
       <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
         Esperada a esa hora: <b className="tabular-nums text-foreground">{esperada ? `${fmt(esperada)} ${labelAct(serie.unidad)}` : "—"}</b>
         {dev != null ? <> · desviación <b className={clsx("tabular-nums", Math.abs(dev) <= serie.tolerancia ? "text-success" : Math.abs(dev) <= 2 * serie.tolerancia ? "text-warning" : "text-danger")}>{fmtPct(dev)}</b></> : null}
@@ -221,84 +261,151 @@ function NuevaMedicion({ serie, onGuardar }: { serie: Serie; onGuardar: (m: { fe
   );
 }
 
-/** Gráfico principal: curva teórica (± tolerancia), curva ajustada y mediciones. */
-function GraficoCurvas({ serie, a }: { serie: Serie; a: Analisis }) {
+/** Dominio y marcas compartidos por los dos gráficos, para que se comparen a simple vista. */
+function useEscalaComun(serie: Serie, a: Analisis, escala: "lineal" | "log") {
+  return React.useMemo(() => {
+    const tol = serie.tolerancia / 100;
+    const lT = Math.LN2 / serie.t_media_h;
+    const ultimo = a.puntos.length ? a.puntos[a.puntos.length - 1]!.tH : 0;
+    const finD = Math.max(7, Math.ceil((ultimo / 24) * 1.08));
+    const curva = Array.from({ length: 85 }, (_, i) => {
+      const d = (finD * i) / 84, h = d * 24;
+      const teo = serie.a0 * Math.exp(-lT * h);
+      const aj = a.ajuste ? a.ajuste.a0 * Math.exp(-a.ajuste.lambdaH * h) : null;
+      return {
+        d, teo,
+        banda: [teo * (1 - tol), teo * (1 + tol)] as [number, number],
+        // Ajuste: continuo dentro del rango medido y proyectado (discontinuo) fuera de él.
+        aj: aj != null && h <= ultimo + 1e-9 ? aj : null,
+        proy: aj != null && h >= ultimo - (finD * 24) / 84 ? aj : null,
+      };
+    });
+    const puntos = a.puntos.map((p) => ({ d: p.tH / 24, med: p.actividad, p }));
+    const valores = [...curva.flatMap((c) => [c.banda[0], c.banda[1], c.aj ?? c.teo, c.proy ?? c.teo]), ...puntos.map((p) => p.med)].filter((v) => v > 0);
+    const lo = Math.min(...valores) * 0.9, hi = Math.max(...valores) * 1.08;
+    let ticksY: number[] | undefined;
+    if (escala === "log") {
+      ticksY = [];
+      for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) {
+        for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= lo && v <= hi) ticksY.push(v); }
+      }
+      if (ticksY.length < 2) ticksY = undefined;
+    }
+    const pasoY = 10 ** Math.floor(Math.log10(hi)) / 2;
+    const dominioY: [number, number] = escala === "log" ? [lo, hi] : [0, Math.ceil(hi / pasoY) * pasoY];
+    if (escala === "lineal") ticksY = Array.from({ length: Math.round(dominioY[1] / pasoY) + 1 }, (_, i) => i * pasoY);
+    // Múltiplos de T½ dentro del rango (1 T½, 2 T½, …).
+    const vidas = Array.from({ length: 12 }, (_, k) => (k + 1) * serie.t_media_h / 24).filter((d) => d <= finD);
+    return { curva, puntos, finD, dominioY, ticksY, vidas, ultimo };
+  }, [serie, a, escala]);
+}
+
+/** Se llama como función (no como componente): recharts solo reconoce sus hijos directos. */
+function ejesComunes({ finD, dominioY, ticksY, escala }: { finD: number; dominioY: [number, number]; ticksY?: number[]; escala: "lineal" | "log" }) {
+  return [
+    <CartesianGrid key="grilla" stroke={COLOR.grilla} vertical={false} />,
+    <XAxis key="x" dataKey="d" type="number" domain={[0, finD]} ticks={Array.from({ length: finD + 1 }, (_, i) => i)} tick={{ fontSize: 11, fill: COLOR.eje }}
+      axisLine={{ stroke: COLOR.grilla }} tickLine={false} label={{ value: "Días desde la referencia", position: "insideBottom", offset: -10, fontSize: 11, fill: COLOR.eje }} />,
+    <YAxis key="y" scale={escala === "log" ? "log" : "auto"} domain={dominioY} allowDataOverflow ticks={ticksY}
+      tick={{ fontSize: 11, fill: COLOR.eje }} tickFormatter={(v) => fmt(v, 3)} width={60} axisLine={false} tickLine={false} />,
+  ];
+}
+
+/** Curva física del isótopo (T½ nominal) junto a la curva medida, con los mismos ejes. */
+function CurvasLadoALado({ serie, a }: { serie: Serie; a: Analisis }) {
   const [escala, setEscala] = React.useState<"lineal" | "log">("lineal");
   const u = labelAct(serie.unidad);
-  const tol = serie.tolerancia / 100;
-  const lT = Math.LN2 / serie.t_media_h;
-  const ultimo = a.puntos.length ? a.puntos[a.puntos.length - 1]!.tH : 0;
-  const finD = Math.max(7, Math.ceil((ultimo / 24) * 1.08));
-  const curva = Array.from({ length: 85 }, (_, i) => {
-    const d = (finD * i) / 84, h = d * 24;
-    const teo = serie.a0 * Math.exp(-lT * h);
-    return {
-      d,
-      teo,
-      banda: [teo * (1 - tol), teo * (1 + tol)] as [number, number],
-      aj: a.ajuste ? a.ajuste.a0 * Math.exp(-a.ajuste.lambdaH * h) : null,
-    };
-  });
-  const puntos = a.puntos.map((p) => ({ d: p.tH / 24, med: p.actividad, p }));
-  const fin = curva[curva.length - 1]!;
-  // Dominio explícito en escala logarítmica (el automático de recharts recorta las curvas).
-  const valores = [...curva.flatMap((c) => [c.banda[0], c.banda[1], c.aj ?? c.teo]), ...puntos.map((p) => p.med)].filter((v) => v > 0);
-  const lo = Math.min(...valores) * 0.9, hi = Math.max(...valores) * 1.1;
-  const ticksLog: number[] = [];
-  for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) {
-    for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= lo && v <= hi) ticksLog.push(v); }
-  }
+  const e = useEscalaComun(serie, a, escala);
+  const ahoraD = (Date.now() - Date.parse(serie.fecha_ref)) / 86_400_000;
+  const ahoraVisible = serie.estado === "abierta" && ahoraD >= 0 && ahoraD <= e.finD;
+  const aAhora = serie.a0 * Math.exp((-Math.LN2 / serie.t_media_h) * ahoraD * 24);
+  const iso = isotopo(serie.isotopo);
+  const margen = { top: 22, right: 20, left: 4, bottom: 18 };
   return (
-    <Seccion titulo="Actividad medida vs curva teórica"
-      descripcion={`${serie.isotopo}, actividad (${u}) por día desde la referencia. La curva ajustada se recalcula con cada medición.`}
-      accion={<Segmentado tamano="sm" etiqueta="Escala del eje Y" valor={escala} onChange={setEscala} opciones={[{ id: "lineal", label: "Lineal" }, { id: "log", label: "Logarítmica" }]} />}>
-      <Leyenda items={[
-        { color: COLOR.teorica, label: `Teórica (T½ ${fmtTiempo(serie.t_media_h, "h")})`, tipo: "discontinua" },
-        { color: COLOR.teorica, label: `Tolerancia ±${fmt(serie.tolerancia)} %`, tipo: "banda" },
-        { color: COLOR.medida, label: a.ajuste ? `Ajuste medido (T½ ${fmtTiempo(a.ajuste.tMediaH, "h")})` : "Ajuste medido (desde 2 puntos)", tipo: "linea" },
-        { color: COLOR.medida, label: "Medición", tipo: "punto" },
-      ]} />
-      <div className="mt-3 h-80">
-        <ResponsiveContainer>
-          <ComposedChart data={curva} margin={{ top: 10, right: 64, left: 4, bottom: 18 }}>
-            <CartesianGrid stroke={COLOR.grilla} vertical={false} />
-            <XAxis dataKey="d" type="number" domain={[0, finD]} ticks={Array.from({ length: finD + 1 }, (_, i) => i)} tick={{ fontSize: 11, fill: COLOR.eje }}
-              axisLine={{ stroke: COLOR.grilla }} tickLine={false} label={{ value: "Días desde la referencia", position: "insideBottom", offset: -10, fontSize: 11, fill: COLOR.eje }} />
-            <YAxis scale={escala === "log" ? "log" : "auto"} domain={escala === "log" ? [lo, hi] : [0, "auto"]} allowDataOverflow={escala === "log"}
-              ticks={escala === "log" && ticksLog.length >= 2 ? ticksLog : undefined}
-              tick={{ fontSize: 11, fill: COLOR.eje }} tickFormatter={(v) => fmt(v, 3)} width={60} axisLine={false} tickLine={false} />
-            <Tooltip cursor={{ stroke: COLOR.eje, strokeWidth: 1 }} content={({ active, payload }) => {
-              if (!active || !payload?.length) return null;
-              const pl = payload[0]!.payload as { d: number; teo?: number; aj?: number | null; p?: (typeof a.puntos)[number] };
-              if (pl.p) {
-                return <CajaTooltip titulo={`Medición · ${fechaHora(pl.p.fecha_hora)}`} filas={[
-                  { color: COLOR.medida, label: "Medida", valor: `${fmt(pl.p.actividad)} ${u}` },
-                  { color: COLOR.teorica, label: "Esperada", valor: `${fmt(pl.p.esperada)} ${u}` },
-                  { label: "Desviación", valor: fmtPct(pl.p.desviacion) },
-                ]} />;
-              }
-              return <CajaTooltip titulo={`Día ${fmt(pl.d, 3)} (${fmtTiempo(pl.d * 24, "h")})`} filas={[
-                { color: COLOR.teorica, label: "Teórica", valor: `${fmt(pl.teo)} ${u}` },
-                ...(pl.aj != null ? [{ color: COLOR.medida, label: "Ajuste medido", valor: `${fmt(pl.aj)} ${u}` }] : []),
-              ]} />;
-            }} />
-            <Area dataKey="banda" stroke="none" fill={COLOR.teorica} fillOpacity={0.1} isAnimationActive={false} activeDot={false} />
-            <Line dataKey="teo" stroke={COLOR.teorica} strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} activeDot={false} />
-            {a.ajuste ? <Line dataKey="aj" stroke={COLOR.medida} strokeWidth={2} dot={false} isAnimationActive={false} activeDot={false} /> : null}
-            <Scatter data={puntos} dataKey="med" fill={COLOR.medida} stroke="#fff" strokeWidth={2} isAnimationActive={false} shape={(props: { cx?: number; cy?: number }) => (
-              <circle cx={props.cx} cy={props.cy} r={5.5} fill={COLOR.medida} stroke="#fff" strokeWidth={2} />
-            )} />
-            {/* Rótulos directos al final de cada curva */}
-            <ReferenceLine segment={[{ x: fin.d, y: fin.teo }, { x: fin.d, y: fin.teo }]} stroke="none"
-              label={{ value: "Teórica", position: "right", fontSize: 11, fill: "hsl(var(--foreground))" }} />
-            {a.ajuste && fin.aj != null ? (
-              <ReferenceLine segment={[{ x: fin.d, y: fin.aj }, { x: fin.d, y: fin.aj }]} stroke="none"
-                label={{ value: "Medida", position: "right", fontSize: 11, fill: "hsl(var(--foreground))", dy: Math.abs(fin.aj - fin.teo) / Math.max(fin.teo, 1e-12) < 0.08 ? (fin.aj >= fin.teo ? -12 : 12) : 0 }} />
-            ) : null}
-          </ComposedChart>
-        </ResponsiveContainer>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">Ambos gráficos usan los mismos ejes: actividad ({u}) por día desde la referencia.</p>
+        <Segmentado tamano="sm" etiqueta="Escala del eje Y" valor={escala} onChange={setEscala} opciones={[{ id: "lineal", label: "Lineal" }, { id: "log", label: "Logarítmica" }]} />
       </div>
-    </Seccion>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* ── Curva física ── */}
+        <Seccion titulo={`Curva física del ${iso?.nombre ?? serie.isotopo}`}
+          descripcion={<>A = A₀·e<sup>−λt</sup> con T½ nominal {fmtTiempo(serie.t_media_h, "h")} · A₀ = {fmt(serie.a0)} {u} el {fechaHora(serie.fecha_ref)}</>}>
+          <Leyenda items={[
+            { color: COLOR.teorica, label: "Decaimiento físico", tipo: "linea" },
+            { color: COLOR.teorica, label: `Tolerancia ±${fmt(serie.tolerancia)} %`, tipo: "banda" },
+          ]} />
+          <div className="mt-3 h-80">
+            <ResponsiveContainer>
+              <ComposedChart data={e.curva} margin={margen}>
+                {ejesComunes({ finD: e.finD, dominioY: e.dominioY, ticksY: e.ticksY, escala })}
+                {e.vidas.map((d, k) => (
+                  <ReferenceLine key={d} x={d} stroke={COLOR.eje} strokeOpacity={0.5} strokeDasharray="2 4"
+                    label={{ value: k === 0 ? "1 T½" : `${k + 1} T½`, position: "top", fontSize: 10, fill: COLOR.eje }} />
+                ))}
+                <Tooltip cursor={{ stroke: COLOR.eje, strokeWidth: 1 }} content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const pl = payload[0]!.payload as { d: number; teo: number };
+                  return <CajaTooltip titulo={`Día ${fmt(pl.d, 3)} (${fmtTiempo(pl.d * 24, "h")})`} filas={[
+                    { color: COLOR.teorica, label: "Actividad física", valor: `${fmt(pl.teo)} ${u}` },
+                    { label: "Fracción restante", valor: `${fmt((100 * pl.teo) / serie.a0, 4)} %` },
+                  ]} />;
+                }} />
+                <Area dataKey="banda" stroke="none" fill={COLOR.teorica} fillOpacity={0.1} isAnimationActive={false} activeDot={false} />
+                <Line dataKey="teo" stroke={COLOR.teorica} strokeWidth={2} dot={false} isAnimationActive={false} activeDot={{ r: 4, fill: COLOR.teorica, stroke: "#fff", strokeWidth: 2 }} />
+                {ahoraVisible ? (
+                  <ReferenceDot x={ahoraD} y={aAhora} r={5} fill={COLOR.teorica} stroke="#fff" strokeWidth={2}
+                    label={{ value: `Ahora: ${fmt(aAhora)} ${u}`, position: "right", fontSize: 11, fill: "hsl(var(--foreground))" }} />
+                ) : null}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </Seccion>
+
+        {/* ── Curva medida ── */}
+        <Seccion titulo="Curva medida (sus mediciones)"
+          descripcion={a.ajuste
+            ? <>Ajuste exponencial de {a.puntos.length} mediciones · T½ efectiva {fmtTiempo(a.ajuste.tMediaH, "h")} ({fmtPct(a.difTMedia)} vs física){a.ajuste.r2 != null ? <> · R² {fmt(a.ajuste.r2, 4)}</> : null}</>
+            : a.puntos.length === 1 ? "1 medición: la curva se ajusta desde la segunda." : "Aún sin mediciones: la curva aparece al registrar la primera."}>
+          <Leyenda items={[
+            { color: COLOR.medida, label: "Medición", tipo: "punto" },
+            { color: COLOR.medida, label: "Curva ajustada", tipo: "linea" },
+            { color: COLOR.medida, label: "Proyección", tipo: "discontinua" },
+            { color: COLOR.teorica, label: "Física (referencia)", tipo: "discontinua" },
+          ]} />
+          <div className="mt-3 h-80">
+            <ResponsiveContainer>
+              <ComposedChart data={e.curva} margin={margen}>
+                {ejesComunes({ finD: e.finD, dominioY: e.dominioY, ticksY: e.ticksY, escala })}
+                <Tooltip cursor={{ stroke: COLOR.eje, strokeWidth: 1 }} content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const pl = payload[0]!.payload as { d: number; teo: number; aj: number | null; proy: number | null; p?: (typeof a.puntos)[number] };
+                  if (pl.p) {
+                    return <CajaTooltip titulo={`Medición · ${fechaHora(pl.p.fecha_hora)}`} filas={[
+                      { color: COLOR.medida, label: "Medida", valor: `${fmt(pl.p.actividad)} ${u}` },
+                      { color: COLOR.teorica, label: "Física esperada", valor: `${fmt(pl.p.esperada)} ${u}` },
+                      { label: "Desviación", valor: fmtPct(pl.p.desviacion) },
+                    ]} />;
+                  }
+                  const aj = pl.aj ?? pl.proy;
+                  return <CajaTooltip titulo={`Día ${fmt(pl.d, 3)} (${fmtTiempo(pl.d * 24, "h")})`} filas={[
+                    ...(aj != null ? [{ color: COLOR.medida, label: pl.aj != null ? "Curva ajustada" : "Proyección", valor: `${fmt(aj)} ${u}` }] : []),
+                    { color: COLOR.teorica, label: "Física", valor: `${fmt(pl.teo)} ${u}` },
+                    ...(aj != null ? [{ label: "Diferencia", valor: fmtPct(((aj - pl.teo) / pl.teo) * 100) }] : []),
+                  ]} />;
+                }} />
+                <Line dataKey="teo" stroke={COLOR.teorica} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="5 4" dot={false} isAnimationActive={false} activeDot={false} />
+                {a.ajuste ? <Line dataKey="proy" stroke={COLOR.medida} strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} activeDot={false} connectNulls={false} /> : null}
+                {a.ajuste ? <Line dataKey="aj" stroke={COLOR.medida} strokeWidth={2.5} dot={false} isAnimationActive={false} activeDot={false} connectNulls={false} /> : null}
+                <Scatter data={e.puntos} dataKey="med" fill={COLOR.medida} isAnimationActive={false} shape={(props: { cx?: number; cy?: number }) => (
+                  <circle cx={props.cx} cy={props.cy} r={5.5} fill={COLOR.medida} stroke="#fff" strokeWidth={2} />
+                )} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </Seccion>
+      </div>
+    </div>
   );
 }
 
@@ -312,9 +419,9 @@ function GraficoDesviacion({ serie, a }: { serie: Serie; a: Analisis }) {
   return (
     <Seccion titulo="Desviación medida vs esperada" descripcion={`% por medición. Banda verde: ±${fmt(serie.tolerancia)} %; revisar hasta ±${fmt(serie.tolerancia * 2)} %.`}>
       {!datos.length ? (
-        <p className="flex h-72 items-center justify-center text-sm text-muted-foreground">Sin mediciones todavía.</p>
+        <p className="flex h-40 items-center justify-center text-sm text-muted-foreground">Sin mediciones todavía.</p>
       ) : (
-        <div className="h-[22rem]">
+        <div className="h-64">
           <ResponsiveContainer>
             <BarChart data={datos} margin={{ top: 10, right: 8, left: 0, bottom: 4 }} barCategoryGap="30%">
               <CartesianGrid stroke={COLOR.grilla} vertical={false} />
