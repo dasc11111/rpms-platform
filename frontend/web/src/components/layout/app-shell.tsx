@@ -10,7 +10,7 @@ import { MailProvider } from "@/components/correo/mail-notifier";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
-    const isLoginPage = pathname === "/login";
+    const isLoginPage = pathname === "/login" || pathname === "/privacidad";
 
   if (isLoginPage) {
         return <AuthProvider>{children}</AuthProvider>;
