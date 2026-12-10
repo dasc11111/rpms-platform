@@ -8,13 +8,13 @@ import { verifyEmailConnection } from "@/lib/email";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const configured = !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+  const configured = !!(process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET);
 
   if (!configured) {
     return NextResponse.json({
       ok: false,
       configured: false,
-      error: "Variables GMAIL_USER y/o GMAIL_APP_PASSWORD no están configuradas",
+      error: "Variables GMAIL_CLIENT_ID y/o GMAIL_CLIENT_SECRET no están configuradas",
       gmailUser: null,
     });
   }
@@ -24,7 +24,7 @@ export async function GET() {
   return NextResponse.json({
     ok: result.ok,
     configured: true,
-    gmailUser: process.env.GMAIL_USER,
+    gmailUser: "proteccionradiologica.hhha@gmail.com",
     error: result.error ?? null,
   });
 }
