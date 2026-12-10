@@ -41,6 +41,14 @@ export const MN_TABS: Tab[] = [
   { href: "/nuclear-medicine/patients", label: "Pacientes" },
   { href: "/nuclear-medicine/incidents", label: "Incidentes" },
   { href: "/nuclear-medicine/references", label: "Referencias" },
+  {
+    href: "/nuclear-medicine/decaimiento", label: "Calculadora de decaimiento",
+    sub: [
+      { href: "/nuclear-medicine/decaimiento", label: "Calculadora" },
+      { href: "/nuclear-medicine/decaimiento/curva", label: "Curva medida (diaria)" },
+      { href: "/nuclear-medicine/decaimiento/historico", label: "Comparación semanal, mensual y anual" },
+    ],
+  },
   { href: "/radionuclides", label: "Radionúclidos" },
   { href: "/quality-control/activimetro", label: "Control de calidad activímetro" },
 ];
