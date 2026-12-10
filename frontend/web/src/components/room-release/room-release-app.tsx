@@ -48,8 +48,8 @@ return (
   <div>
   <h1 className="text-xl font-semibold">Alta de habitación I‑131</h1>
   <p className="max-w-3xl text-sm text-muted-foreground">
-  Acta de entrega de sala tras el aislamiento: contaminación superficial por punto calculada con las
-  características del detector (eficiencia, área, unidad y tiempo de conteo), con incertidumbre y límite de detección.
+  Acta de entrega de sala tras el aislamiento con I‑131: contaminación superficial por punto según ISO 7503‑1,
+  con incertidumbre, límite de detección y croquis de la habitación.
   </p>
   </div>
   <a

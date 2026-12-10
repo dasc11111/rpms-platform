@@ -3,6 +3,8 @@
 import * as React from "react";
 import { clsx } from "clsx";
 import { AlertTriangle, CheckCircle2, Gauge, ShieldAlert } from "lucide-react";
+import { PlanoHabitacion } from "./plano-habitacion";
+import { diasAislamiento, estadoPunto } from "@/lib/alta-habitacion-plano";
 import {
   RESPONSABLE_OPR_FIJO,
   ACTA_PUNTOS_INTERES,
@@ -11,7 +13,7 @@ import {
 } from "@/lib/waste";
 import {
   DETECTOR_ACTA_DEFAULT, LIMITE_CONTROLADA_BQ_CM2, LIMITE_PUBLICA_BQ_CM2, SONDAS, VIGENCIA_CALIBRACION_MESES,
-  calcularPunto, calibracionVigente, detectorDe, eficienciaTotal, fmtBq, remanenteMci,
+  calcularPunto, calibracionVigente, detectorDe, eficienciaTotal, fmtBq, leerLecturas, remanenteMci,
   type DetectorActa,
 } from "@/lib/alta-habitacion";
 import { BotonPrimario, BotonSecundario, Campo, Dialogo, inputCls } from "@/components/residuos/residuos-formularios";
@@ -39,7 +41,7 @@ type FormState = {
 
 type PuntoInput = { lectura: string; fondo: string; usv: string };
 
-const inCelda = `${inputCls.replace("w-full", "")} w-[5.5rem] px-2 py-1.5`;
+const inCelda = `${inputCls.replace("w-full", "")} w-[5rem] px-2 py-1.5`;
 const hoy = () => new Date().toLocaleDateString("en-CA");
 const CLAVE_DETECTOR = "rpms.alta-habitacion.detector";
 const CLAVE_UBICACION = "rpms.alta-habitacion.ultima";
@@ -93,6 +95,7 @@ export function RoomReleaseFormModal({
   const [terapias, setTerapias] = React.useState<Terapia[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [activo, setActivo] = React.useState<string | null>(null);
   const isEdit = Boolean(record);
 
   React.useEffect(() => {
@@ -133,17 +136,34 @@ export function RoomReleaseFormModal({
   const setD = <K extends keyof DetectorActa>(k: K, v: DetectorActa[K]) => setDet((d) => ({ ...d, [k]: v }));
   const setP = (key: string, campo: keyof PuntoInput, v: string) => setPuntos((p) => ({ ...p, [key]: { ...(p[key] ?? { lectura: "", fondo: "", usv: "" }), [campo]: v } }));
 
-  const resultados = ACTA_PUNTOS_INTERES.map((p) => {
+  const fondoGeneral = leerLecturas(fondoComun);
+  const resultados = ACTA_PUNTOS_INTERES.map((p, i) => {
     const v = puntos[p.key] ?? { lectura: "", fondo: "", usv: "" };
-    const fondo = n(v.fondo) ?? n(fondoComun);
-    const r = calcularPunto(n(v.lectura), fondo, limiteDe(p.categoria), det);
-    return { def: p, v, fondo, r, usv: n(v.usv) };
+    const lec = leerLecturas(v.lectura);
+    const fPropio = leerLecturas(v.fondo);
+    const fondoL = fPropio.n ? fPropio : fondoGeneral;
+    const fondo = fondoL.media;
+    const usvL = leerLecturas(v.usv);
+    const r = calcularPunto(lec.media, fondo, limiteDe(p.categoria), det, { nLecturas: lec.n || 1, nFondo: fondoL.n || 1 });
+    // Avisos de plausibilidad para detectar errores de digitación.
+    const avisos: string[] = [];
+    if (lec.invalido || fPropio.invalido || usvL.invalido) avisos.push("Valor no numérico");
+    if (lec.n > 1) avisos.push(`Promedio de ${lec.n} lecturas`);
+    if (lec.media != null && fondo != null && lec.media < fondo) avisos.push("Lectura bajo el fondo");
+    if (lec.media != null && det.unidad === "cps" && lec.media > 2000) avisos.push("¿La lectura está en CPM?");
+    if (usvL.media != null && usvL.media > (p.categoria === "publica_ropa_basura" ? 15 : 45)) avisos.push("Tasa de dosis sobre referencia");
+    return {
+      def: p, n: i + 1, v, fondo, r, usv: usvL.media, nLecturas: lec.n, nFondo: fondoL.n, avisos,
+      invalido: lec.invalido || fPropio.invalido || usvL.invalido,
+    };
   });
   const medidos = resultados.filter((x) => x.r.bqCm2 != null);
   const contaminados = medidos.filter((x) => x.r.contaminado);
   const maxBq = medidos.reduce<number | null>((m, x) => (m == null || x.r.bqCm2! > m ? x.r.bqCm2! : m), null);
   const maxUsv = resultados.reduce<number | null>((m, x) => (x.usv != null && (m == null || x.usv > m) ? x.usv : m), null);
-  const mda = medidos[0]?.r.mda ?? calcularPunto(0, n(fondoComun) ?? 0, 0, det).mda;
+  const mda = medidos[0]?.r.mda ?? calcularPunto(0, fondoGeneral.media ?? 0, 0, det, { nFondo: fondoGeneral.n || 1 }).mda;
+  const dias = diasAislamiento(form.admission_date, form.release_date);
+  const conErrores = resultados.filter((x) => x.invalido);
   const cal = calibracionVigente(det.fechaCalibracion);
   const eps = eficienciaTotal(det);
   const rem = remanenteMci(n(form.actividad_administrada), form.admission_date, form.release_date);
@@ -164,14 +184,19 @@ export function RoomReleaseFormModal({
       setError("Fecha de liberación, servicio, sala y paciente son obligatorios.");
       return;
     }
+    if (conErrores.length || fondoGeneral.invalido) {
+      setError(`Revise los valores no numéricos en: ${[...conErrores.map((x) => x.def.label), ...(fondoGeneral.invalido ? ["fondo común"] : [])].join(", ")}.`);
+      return;
+    }
     if (!(eps > 0) || !(det.areaCm2 > 0)) {
       setError("Ingrese la eficiencia y el área de la sonda del detector.");
       return;
     }
     setSaving(true);
-    const puntos_medicion: ActaPuntoMedicion[] = resultados.map(({ def, v, fondo, r, usv }) => ({
+    const puntos_medicion: ActaPuntoMedicion[] = resultados.map(({ def, v, fondo, r, usv, nLecturas, nFondo }) => ({
       key: def.key, label: def.label, categoria: def.categoria,
-      cps: n(v.lectura), cps_fondo: fondo, tasa_dosis_usv_h: usv,
+      cps: leerLecturas(v.lectura).media, cps_fondo: fondo, tasa_dosis_usv_h: usv,
+      n_lecturas: nLecturas || undefined, n_fondo: nFondo || undefined,
       actividad_bq_cm2: r.bqCm2 ?? 0,
       observacion: r.contaminado ? "Contaminado" : "No Contaminado",
       incertidumbre_bq_cm2: r.incertidumbre, mda_bq_cm2: r.mda, bajo_ld: r.bajoLd, limite_bq_cm2: r.limite,
@@ -229,8 +254,8 @@ export function RoomReleaseFormModal({
         <BotonPrimario onClick={() => guardar(true)} disabled={saving}>{saving ? "Guardando…" : "Guardar y ver acta PDF"}</BotonPrimario>
       </>}
     >
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-        <div className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-6">
           {/* 1. Paciente y habitación */}
           <section className="space-y-3">
             <h4 className="text-sm font-semibold">1. Paciente y habitación</h4>
@@ -325,58 +350,101 @@ export function RoomReleaseFormModal({
           {/* 3. Puntos de medición */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <h4 className="text-sm font-semibold">3. Puntos de medición</h4>
+              <div>
+                <h4 className="text-sm font-semibold">3. Puntos de medición</h4>
+                <p className="text-xs text-muted-foreground">
+                  Puede anotar varias lecturas por punto separadas por espacio (ej. <span className="tabular-nums">8 9 7,5</span>): se promedian y el tiempo de conteo efectivo baja la incertidumbre. Enter pasa al punto siguiente.
+                </p>
+              </div>
               <label className="flex items-center gap-2 text-sm">
                 <span className="whitespace-nowrap font-medium">Fondo común ({det.unidad.toUpperCase()})</span>
-                <input className={inCelda} inputMode="decimal" value={fondoComun} onChange={(e) => setFondoComun(e.target.value)} />
+                <input
+                  className={clsx(inCelda, "w-[8rem]", fondoGeneral.invalido && "border-danger")}
+                  inputMode="decimal" value={fondoComun} onChange={(e) => setFondoComun(e.target.value)} placeholder="ej. 3 3,2 2,8"
+                />
+                {fondoGeneral.n > 1 ? <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">x̄ {fmtBq(fondoGeneral.media, 2)} (n={fondoGeneral.n})</span> : null}
               </label>
             </div>
             <div className="overflow-x-auto rounded-md border border-border">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 text-xs text-muted-foreground">
                   <tr>
-                    <th className="px-3 py-2 text-left font-medium">Punto</th>
+                    <th className="w-10 px-2 py-2 text-center font-medium">N°</th>
+                    <th className="px-2 py-2 text-left font-medium">Punto</th>
                     <th className="px-2 py-2 text-left font-medium">Lectura ({det.unidad.toUpperCase()})</th>
                     <th className="px-2 py-2 text-left font-medium">Fondo</th>
                     <th className="px-2 py-2 text-left font-medium">µSv/h</th>
-                    <th className="px-2 py-2 text-right font-medium">Bq/cm² (±2σ)</th>
-                    <th className="px-2 py-2 text-right font-medium">Límite</th>
+                    <th className="px-2 py-2 text-right font-medium">Bq/cm² (k=2)</th>
+                    <th className="px-2 py-2 text-right font-medium">Nivel ref.</th>
                     <th className="px-3 py-2 text-left font-medium">Resultado</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {resultados.map(({ def, v, r }) => (
-                    <tr key={def.key} className="border-t border-border">
-                      <td className="px-3 py-1.5">
-                        <p>{def.label}</p>
-                        <p className="text-xs text-muted-foreground">{def.categoria === "publica_ropa_basura" ? "Sale del área controlada" : "Área controlada"}</p>
-                      </td>
-                      <td className="px-2 py-1.5"><input className={inCelda} inputMode="decimal" value={v.lectura} onChange={(e) => setP(def.key, "lectura", e.target.value)} aria-label={`Lectura ${def.label}`} /></td>
-                      <td className="px-2 py-1.5"><input className={inCelda} inputMode="decimal" value={v.fondo} placeholder={fondoComun || "0"} onChange={(e) => setP(def.key, "fondo", e.target.value)} aria-label={`Fondo ${def.label}`} /></td>
-                      <td className="px-2 py-1.5"><input className={inCelda} inputMode="decimal" value={v.usv} onChange={(e) => setP(def.key, "usv", e.target.value)} aria-label={`Tasa de dosis ${def.label}`} /></td>
-                      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
-                        {r.bqCm2 == null ? "—" : r.bajoLd ? <span className="text-muted-foreground">&lt; LD</span> : (
-                          <>
-                            <b>{fmtBq(r.bqCm2, 2)}</b>
-                            {r.incertidumbre != null ? <span className="text-xs text-muted-foreground"> ±{fmtBq(r.incertidumbre, 2)}</span> : null}
-                          </>
-                        )}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">{r.limite}</td>
-                      <td className="px-3 py-1.5">
-                        {r.contaminado == null ? <span className="text-muted-foreground">—</span> : r.contaminado ? (
-                          <span className="whitespace-nowrap rounded bg-danger-subtle px-2 py-0.5 text-xs font-semibold text-danger">Contaminado</span>
-                        ) : (
-                          <span className="whitespace-nowrap rounded bg-success-subtle px-2 py-0.5 text-xs font-semibold text-success">No contaminado</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {resultados.map(({ def, n: num, v, r, avisos }, fila) => {
+                    const est = estadoPunto({ bqCm2: r.bqCm2, contaminado: r.contaminado, bajoLd: r.bajoLd });
+                    const celda = (campo: keyof PuntoInput, extra?: string) => (
+                      <input
+                        className={clsx(inCelda, extra, leerLecturas(v[campo]).invalido && "border-danger")}
+                        inputMode="decimal"
+                        value={v[campo]}
+                        data-celda={`${campo}-${fila}`}
+                        placeholder={campo === "fondo" ? (fondoGeneral.media != null ? fmtBq(fondoGeneral.media, 2) : "0") : undefined}
+                        onFocus={() => setActivo(def.key)}
+                        onChange={(e) => setP(def.key, campo, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          const sig = document.querySelector<HTMLInputElement>(`[data-celda="${campo}-${fila + (e.shiftKey ? -1 : 1)}"]`);
+                          sig?.focus();
+                          sig?.select();
+                        }}
+                        aria-label={`${campo === "lectura" ? "Lectura" : campo === "fondo" ? "Fondo" : "Tasa de dosis"} ${def.label}`}
+                      />
+                    );
+                    return (
+                      <tr key={def.key} className={clsx("border-t border-border", activo === def.key && "bg-accent-subtle/50")}>
+                        <td className="px-2 py-1.5 text-center">
+                          <span
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white"
+                            style={{ background: `rgb(${(est === "sin_medir" ? [120, 138, 146] : est === "contaminado" ? [180, 35, 24] : est === "bajo_ld" ? [96, 125, 139] : [0, 116, 129]).join(" ")})` }}
+                          >{num}</span>
+                        </td>
+                        <td className="min-w-[10rem] px-2 py-1.5">
+                          <p className="leading-tight">{def.label}</p>
+                          <p className="text-xs text-muted-foreground">{def.categoria === "publica_ropa_basura" ? "Sale del área controlada" : "Área controlada"}</p>
+                          {avisos.length ? (
+                            <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] font-medium text-warning">
+                              {avisos.map((a) => <span key={a} className={a.startsWith("Promedio") ? "text-muted-foreground" : undefined}>{a}</span>)}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-1.5 py-1.5">{celda("lectura")}</td>
+                        <td className="px-1.5 py-1.5">{celda("fondo", "w-[4.25rem]")}</td>
+                        <td className="px-1.5 py-1.5">{celda("usv", "w-[4.25rem]")}</td>
+                        <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
+                          {r.bqCm2 == null ? <span className="text-muted-foreground">—</span> : r.bajoLd ? <span className="text-muted-foreground">&lt; LD</span> : (
+                            <>
+                              <b className={r.contaminado ? "text-danger" : undefined}>{fmtBq(r.bqCm2, 2)}</b>
+                              {r.incertidumbre != null ? <span className="text-xs text-muted-foreground"> ±{fmtBq(r.incertidumbre, 2)}</span> : null}
+                            </>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">{r.limite}</td>
+                        <td className="px-2 py-1.5">
+                          {r.contaminado == null ? <span className="text-muted-foreground">—</span> : r.contaminado ? (
+                            <span className="whitespace-nowrap rounded bg-danger-subtle px-2 py-0.5 text-xs font-semibold text-danger">Contaminado</span>
+                          ) : (
+                            <span className="whitespace-nowrap rounded bg-success-subtle px-2 py-0.5 text-xs font-semibold text-success">No contaminado</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
             <p className="text-xs text-muted-foreground">
-              Límites (OIEA / ICRP 57): {LIMITE_CONTROLADA_BQ_CM2} Bq/cm² superficies y equipamiento del área controlada; {LIMITE_PUBLICA_BQ_CM2} Bq/cm² ropa de cama, basura y elementos que salen a áreas públicas.
+              Niveles de referencia (OIEA / ICRP 57): {LIMITE_CONTROLADA_BQ_CM2} Bq/cm² superficies y equipamiento del área controlada; {LIMITE_PUBLICA_BQ_CM2} Bq/cm² ropa de cama, basura y elementos que salen a áreas públicas.
               Un punto bajo el límite de detección se informa como &lt; LD.
             </p>
           </section>
@@ -393,6 +461,26 @@ export function RoomReleaseFormModal({
 
         {/* Resultado en vivo */}
         <aside className="h-fit space-y-3 lg:sticky lg:top-0">
+          <div className="rounded-lg border border-border bg-surface-elevated p-3">
+            <div className="mb-1 flex items-baseline justify-between">
+              <p className="text-sm font-semibold">Croquis de la sala</p>
+              <p className="text-xs tabular-nums text-muted-foreground">{medidos.length} de {resultados.length} medidos</p>
+            </div>
+            <PlanoHabitacion
+              className="w-full"
+              activo={activo}
+              onSelect={(key) => {
+                const i = resultados.findIndex((x) => x.def.key === key);
+                document.querySelector<HTMLInputElement>(`[data-celda="lectura-${i}"]`)?.focus();
+              }}
+              puntos={resultados.map((x) => ({
+                key: x.def.key, n: x.n, label: x.def.label,
+                estado: estadoPunto({ bqCm2: x.r.bqCm2, contaminado: x.r.contaminado, bajoLd: x.r.bajoLd }),
+                detalle: x.r.bqCm2 == null ? "sin medición" : x.r.bajoLd ? "< LD" : `${fmtBq(x.r.bqCm2, 2)} Bq/cm²`,
+              }))}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">Toque un punto para ir a su lectura. El mismo croquis se imprime en el acta.</p>
+          </div>
           <div className={clsx("rounded-lg border p-4",
             !medidos.length ? "border-border bg-surface-elevated" : contaminados.length ? "border-danger/40 bg-danger-subtle" : "border-success/40 bg-success-subtle")}>
             {!medidos.length ? (
@@ -400,17 +488,16 @@ export function RoomReleaseFormModal({
             ) : contaminados.length ? (
               <>
                 <p className="flex items-center gap-2 text-sm font-semibold text-danger"><ShieldAlert className="h-4 w-4" /> Requiere descontaminación</p>
-                <p className="mt-1 text-xs">{contaminados.map((x) => x.def.label).join(", ")} sobre el límite. Los residuos van a la bodega de decaimiento.</p>
+                <p className="mt-1 text-xs">{contaminados.map((x) => `${x.n}. ${x.def.label}`).join(", ")} sobre el nivel de referencia. Los residuos van a la bodega de decaimiento.</p>
               </>
             ) : (
               <>
-                <p className="flex items-center gap-2 text-sm font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> Habitación apta para liberar</p>
-                <p className="mt-1 text-xs">Todos los puntos medidos bajo el límite aplicable.</p>
+                <p className="flex items-center gap-2 text-sm font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> Sala apta para liberación</p>
+                <p className="mt-1 text-xs">{medidos.length < resultados.length ? `Faltan ${resultados.length - medidos.length} puntos por medir.` : "Todos los puntos bajo el nivel de referencia."}</p>
               </>
             )}
           </div>
           <dl className="space-y-2 rounded-lg border border-border bg-surface-elevated p-4 text-sm">
-            <div className="flex justify-between"><dt className="text-muted-foreground">Puntos medidos</dt><dd className="tabular-nums">{medidos.length} / {resultados.length}</dd></div>
             <div className="flex justify-between"><dt className="text-muted-foreground">Máximo</dt><dd className="font-semibold tabular-nums">{maxBq == null ? "—" : `${fmtBq(maxBq, 2)} Bq/cm²`}</dd></div>
             <div className="flex justify-between"><dt className="text-muted-foreground">Límite de detección</dt><dd className="tabular-nums">{mda == null ? "—" : `${fmtBq(mda, 2)} Bq/cm²`}</dd></div>
             <div className="flex justify-between"><dt className="text-muted-foreground">Tasa de dosis máx.</dt><dd className="tabular-nums">{maxUsv == null ? "—" : `${fmtBq(maxUsv, 1)} µSv/h`}</dd></div>
@@ -419,14 +506,11 @@ export function RoomReleaseFormModal({
                 {cal.estado === "vencida" ? "Vencida" : cal.estado === "vigente" ? "Vigente" : "Sin fecha"}
               </dd>
             </div>
+            {dias != null ? <div className="flex justify-between"><dt className="text-muted-foreground">Días de aislamiento</dt><dd className="tabular-nums">{dias}</dd></div> : null}
+            {rem != null ? (
+              <div className="flex justify-between"><dt className="text-muted-foreground">Remanente físico estimado</dt><dd className="font-semibold tabular-nums">{fmtBq(rem, 1)} mCi</dd></div>
+            ) : null}
           </dl>
-          {rem != null ? (
-            <div className="rounded-lg border border-border bg-accent-subtle p-4 text-sm">
-              <p className="text-xs text-muted-foreground">Actividad física remanente estimada del paciente</p>
-              <p className="text-xl font-bold tabular-nums">{fmtBq(rem, 1)} mCi</p>
-              <p className="text-xs text-muted-foreground">Solo decaimiento físico (T½ 8,02 d); la eliminación biológica la reduce más.</p>
-            </div>
-          ) : null}
         </aside>
       </div>
     </Dialogo>

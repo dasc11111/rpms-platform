@@ -322,6 +322,9 @@ export type ActaPuntoMedicion = {
   mda_bq_cm2?: number | null;
   bajo_ld?: boolean;
   limite_bq_cm2?: number;
+  // Desde el rediseño (dic. 2026): lecturas promediadas por punto y en el fondo.
+  n_lecturas?: number;
+  n_fondo?: number;
 };
 
 export function clasificarActaPunto(

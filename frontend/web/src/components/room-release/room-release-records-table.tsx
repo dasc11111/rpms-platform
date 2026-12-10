@@ -2,8 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, Plus, Tag, RefreshCw, FileText, MoreVertical, Eye, Pencil, Trash2, Users } from "lucide-react";
+import { Download, Plus, Tag, RefreshCw, FileText, MoreVertical, Pencil, Trash2, Users } from "lucide-react";
 import type { RoomReleaseRecord } from "@/lib/waste";
+import { diasAislamiento, numeroActa } from "@/lib/alta-habitacion-plano";
+import { fmtBq } from "@/lib/alta-habitacion";
+
+function fechaCorta(v: string | null | undefined) {
+  const s = String(v ?? "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split("-").reverse().join("-") : s || "—";
+}
+
+/** Dictamen del acta a partir de los puntos guardados. */
+function dictamen(r: RoomReleaseRecord) {
+  const pts = (Array.isArray(r.puntos_medicion) ? r.puntos_medicion : []).filter((p) => p.cps != null);
+  const cont = pts.filter((p) => p.observacion === "Contaminado");
+  const max = pts.reduce<number | null>((m, p) => (m == null || Number(p.actividad_bq_cm2) > m ? Number(p.actividad_bq_cm2) : m), null);
+  return { medidos: pts.length, contaminados: cont.length, max };
+}
 
 type MenuState = { id: number; top: number; left: number } | null;
 
@@ -80,7 +95,7 @@ export function RoomReleaseRecordsTable({
     <div className="rounded-lg border border-border bg-surface">
       <div className="flex items-center justify-between border-b border-border p-3">
         <div className="text-sm font-medium">
-          Actas de Liberación de Sala <span className="text-muted-foreground">({total})</span>
+          Actas de alta <span className="text-muted-foreground">({total})</span>
         </div>
         <div className="flex gap-2">
           <a
@@ -105,72 +120,96 @@ export function RoomReleaseRecordsTable({
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="bg-muted/30 text-[11px] uppercase text-muted-foreground">
+          <thead className="bg-muted/30 text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2">Fecha</th>
-              <th className="px-3 py-2">Servicio</th>
-              <th className="px-3 py-2">Sala</th>
-              <th className="px-3 py-2">Paciente</th>
-              <th className="px-3 py-2">Radionúclido</th>
-              <th className="px-3 py-2">Estado</th>
-              <th className="px-3 py-2">Rótulo</th>
-              <th className="px-3 py-2">Acciones</th>
+              <th className="px-3 py-2 font-medium">Acta</th>
+              <th className="px-3 py-2 font-medium">Paciente</th>
+              <th className="px-3 py-2 font-medium">Sala</th>
+              <th className="px-3 py-2 text-right font-medium">Actividad</th>
+              <th className="px-3 py-2 text-right font-medium">Máximo Bq/cm²</th>
+              <th className="px-3 py-2 font-medium">Dictamen</th>
+              <th className="px-3 py-2 font-medium"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-border">
-                <td className="px-3 py-2">{r.release_date}</td>
-                <td className="px-3 py-2">{r.service}</td>
-                <td className="px-3 py-2">{r.sala}</td>
-                <td className="px-3 py-2">{r.paciente_nombre}</td>
-                <td className="px-3 py-2">{r.radionuclide_code}</td>
-                <td className="px-3 py-2">{r.status}</td>
-                <td className="px-3 py-2">
-                  {r.waste_label_generated ? (
-                    <span className="text-xs text-success">Generado</span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">Pendiente</span>
-                  )}
+            {rows.map((r) => {
+              const d = dictamen(r);
+              const dias = diasAislamiento(r.admission_date, r.release_date);
+              return (
+              <tr key={r.id} className="border-t border-border align-top">
+                <td className="px-3 py-2.5">
+                  <p className="whitespace-nowrap font-semibold tabular-nums text-accent">{numeroActa(r.id, r.release_date)}</p>
+                  <p className="text-xs tabular-nums text-muted-foreground">{fechaCorta(r.release_date)}</p>
                 </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <td className="px-3 py-2.5">
+                  <p className="font-medium">{r.paciente_nombre}</p>
+                  <p className="text-xs tabular-nums text-muted-foreground">{r.paciente_run ?? "Sin RUN"}{r.ficha_clinica ? `, ficha ${r.ficha_clinica}` : ""}</p>
+                </td>
+                <td className="px-3 py-2.5">
+                  <p>{r.sala}{r.room_number ? ` ${r.room_number}` : ""}</p>
+                  <p className="text-xs text-muted-foreground">{r.service}</p>
+                </td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  <p>{r.actividad_administrada != null ? `${fmtBq(Number(r.actividad_administrada), 1)} mCi` : "—"}</p>
+                  <p className="text-xs text-muted-foreground">{r.radionuclide_code}{dias != null ? `, ${dias} d de aislamiento` : ""}</p>
+                </td>
+                <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${d.contaminados ? "text-danger" : ""}`}>
+                  {d.max == null ? "—" : fmtBq(d.max, 2)}
+                </td>
+                <td className="px-3 py-2.5">
+                  {!d.medidos ? (
+                    <span className="text-xs text-muted-foreground">Sin mediciones</span>
+                  ) : d.contaminados ? (
+                    <span className="whitespace-nowrap rounded bg-danger-subtle px-2 py-0.5 text-xs font-semibold text-danger">
+                      Descontaminar ({d.contaminados} de {d.medidos})
+                    </span>
+                  ) : (
+                    <span className="whitespace-nowrap rounded bg-success-subtle px-2 py-0.5 text-xs font-semibold text-success">Apta ({d.medidos} de {d.medidos})</span>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">Rótulo {r.waste_label_generated ? "generado" : "pendiente"}</p>
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
                     <a
-                      href={`/api/room-release/${r.id}/acta`}
+                      href={`/api/room-release/${r.id}/acta?preview=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
-                      title="Generar Acta Entrega de Sala (I-131) en PDF"
+                      title="Abrir el acta en PDF"
                     >
-                      <FileText className="h-3.5 w-3.5" /> Generar Acta
+                      <FileText className="h-3.5 w-3.5" /> Acta
                     </a>
                     {!r.waste_label_generated && (
                       <button
                         onClick={() => onGenerateLabel(r)}
                         className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
                       >
-                        <Tag className="h-3.5 w-3.5" /> Generar rótulo
+                        <Tag className="h-3.5 w-3.5" /> Rótulo
                       </button>
                     )}
                     <button
                       onClick={(e) => toggleMenu(e, r.id)}
                       className="flex items-center rounded-md border border-border p-1.5 text-xs hover:bg-muted"
                       title="Más acciones"
+                      aria-label="Más acciones"
                     >
                       <MoreVertical className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {rows.length === 0 && !loading && (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">
+                <td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">
                   No hay Actas de Liberación de Sala registradas.
                 </td>
               </tr>
             )}
             {loading && (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">
+                <td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">
                   <RefreshCw className="mx-auto h-4 w-4 animate-spin" />
                 </td>
               </tr>
@@ -190,13 +229,11 @@ export function RoomReleaseRecordsTable({
               style={{ top: openMenu.top, left: openMenu.left }}
             >
               <a
-                href={`/api/room-release/${activeRow.id}/acta?preview=1`}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={`/api/room-release/${activeRow.id}/acta`}
                 onClick={() => setOpenMenu(null)}
                 className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-muted"
               >
-                <Eye className="h-3.5 w-3.5" /> Vista previa
+                <Download className="h-3.5 w-3.5" /> Descargar PDF
               </a>
               {activeRow.paciente_run && (
                 <a
