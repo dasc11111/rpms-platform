@@ -21,8 +21,11 @@ export interface PdfDoc {
   uploaded_at: string;
 }
 
-/** Límite de cuerpo de las funciones de Vercel (4,5 MB) con margen. */
+/** Límite de cuerpo de las funciones de Vercel (4,5 MB) con margen, para subidas multipart. */
 export const MAX_UPLOAD_BYTES = 4.4 * 1024 * 1024;
+
+/** Máximo por archivo en uploadPdfDocs: va directo del navegador a Vercel Blob. */
+export const MAX_DIRECT_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 export const pdfDocUrl = (id: number, download = false) => `/api/module-pdfs/${id}/download${download ? "?dl=1" : ""}`;
 
@@ -37,27 +40,50 @@ export function isPdfFile(f: File) {
   return f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 }
 
-/** Sube archivos a module_pdfs y devuelve los registros creados. */
+/**
+ * Sube archivos a module_pdfs y devuelve los registros creados. Cada archivo va
+ * directo a Vercel Blob (/api/module-pdfs/subir entrega el permiso) y luego se
+ * registra con un POST JSON.
+ */
 export async function uploadPdfDocs(opts: {
   module: string;
   ownerType: string;
   ownerId: string;
   files: File[];
   description?: string;
+  uploadedBy?: string;
 }): Promise<PdfDoc[]> {
-  const total = opts.files.reduce((a, f) => a + f.size, 0);
-  if (total > MAX_UPLOAD_BYTES) {
-    throw new Error("El PDF supera 4,4 MB, el máximo que acepta el servidor por envío. Comprímalo o súbalo por partes.");
+  const grande = opts.files.find((f) => f.size > MAX_DIRECT_UPLOAD_BYTES);
+  if (grande) throw new Error(`«${grande.name}» supera 50 MB.`);
+  const { upload } = await import("@vercel/blob/client");
+  const subidos: { name: string; url: string; pathname: string; size: number; type: string }[] = [];
+  for (const f of opts.files) {
+    const seguro = f.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]/g, "_");
+    try {
+      const blob = await upload(`module-pdfs/${opts.module}/${opts.ownerType}/${opts.ownerId}/${seguro}`, f, {
+        access: "private",
+        handleUploadUrl: "/api/module-pdfs/subir",
+        contentType: f.type || "application/pdf",
+      });
+      subidos.push({ name: f.name, url: blob.url, pathname: blob.pathname, size: f.size, type: f.type || "application/pdf" });
+    } catch (e) {
+      throw new Error(`No se pudo subir «${f.name}»: ${(e as Error).message || "error de red"}`);
+    }
   }
-  const form = new FormData();
-  form.append("module", opts.module);
-  form.append("ownerType", opts.ownerType);
-  form.append("ownerId", opts.ownerId);
-  if (opts.description) form.append("description", opts.description);
-  opts.files.forEach((f) => form.append("files", f));
-  const res = await fetch("/api/module-pdfs", { method: "POST", body: form });
+  const res = await fetch("/api/module-pdfs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      module: opts.module,
+      ownerType: opts.ownerType,
+      ownerId: opts.ownerId,
+      description: opts.description,
+      uploadedBy: opts.uploadedBy,
+      files: subidos,
+    }),
+  });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.ok) throw new Error(json.error ?? "No se pudo subir el archivo");
+  if (!res.ok || !json.ok) throw new Error(json.error ?? "No se pudo registrar el archivo");
   return json.documents as PdfDoc[];
 }
 
@@ -66,28 +92,48 @@ export function PdfFrame({ src, title, height = "60vh" }: { src: string; title: 
   return <iframe src={src} title={title} className="w-full rounded-md border border-border bg-white" style={{ height }} />;
 }
 
-export function PdfPreviewModal({ doc, onClose }: { doc: PdfDoc; onClose: () => void }) {
+/** Vista previa de un PDF servido por la app, con botón de descarga. */
+export function PdfUrlPreviewModal({
+  title,
+  src,
+  downloadHref,
+  onClose,
+}: {
+  title: string;
+  src: string;
+  downloadHref: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-background shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-label={title} className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-background shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <FileText size={16} className="shrink-0 text-primary" />
-            <span className="truncate text-sm font-medium" title={doc.original_name}>{doc.original_name}</span>
+            <span className="truncate text-sm font-medium" title={title}>{title}</span>
           </div>
           <div className="flex items-center gap-1">
-            <a href={pdfDocUrl(doc.id, true)} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted">
+            <a href={downloadHref} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted">
               <Download size={13} /> Descargar
             </a>
             <button onClick={onClose} className="rounded p-1.5 hover:bg-muted" title="Cerrar"><X size={16} /></button>
           </div>
         </div>
         <div className="flex-1 bg-muted p-2">
-          <iframe src={pdfDocUrl(doc.id)} title={doc.original_name} className="h-full w-full rounded bg-white" />
+          <iframe src={src} title={title} className="h-full w-full rounded bg-white" />
         </div>
       </div>
     </div>
   );
+}
+
+export function PdfPreviewModal({ doc, onClose }: { doc: PdfDoc; onClose: () => void }) {
+  return <PdfUrlPreviewModal title={doc.original_name} src={pdfDocUrl(doc.id)} downloadHref={pdfDocUrl(doc.id, true)} onClose={onClose} />;
 }
 
 /** Vista previa local de un PDF elegido pero aún no subido. */

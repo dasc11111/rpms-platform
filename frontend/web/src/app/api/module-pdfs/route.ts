@@ -36,6 +36,37 @@ async function ensureTable() {
 export async function POST(request: Request) {
   try {
     await ensureTable();
+    // JSON: los archivos ya se subieron directo del navegador a Vercel Blob
+    // (/api/module-pdfs/subir), sin el límite de 4,5 MB de las funciones.
+    if ((request.headers.get("content-type") || "").includes("application/json")) {
+      const b = await request.json();
+      const module = String(b.module || "").trim();
+      const ownerType = String(b.ownerType || "module").trim();
+      const ownerId = String(b.ownerId || "").trim() || null;
+      const description = String(b.description || "").trim() || null;
+      const uploadedBy = String(b.uploadedBy || "Usuario RPMS").trim();
+      const files = (Array.isArray(b.files) ? b.files : []) as { name?: string; url?: string; pathname?: string; size?: number; type?: string }[];
+      if (!module) return NextResponse.json({ error: "El campo 'module' es obligatorio." }, { status: 400 });
+      if (files.length === 0) return NextResponse.json({ error: "No se recibió ningún archivo." }, { status: 400 });
+      const uploaded: Record<string, unknown>[] = [];
+      for (const f of files) {
+        const url = String(f.url || "");
+        const pathname = String(f.pathname || "");
+        if (!/^https:\/\/[^/]+\.blob\.vercel-storage\.com\//.test(url) || !pathname.startsWith("module-pdfs/")) {
+          return NextResponse.json({ error: "Archivo no válido." }, { status: 400 });
+        }
+        const { rows } = await sql`
+          INSERT INTO module_pdfs
+            (module, owner_type, owner_id, original_name, blob_url, blob_pathname, size_bytes, mime_type, description, uploaded_by)
+          VALUES
+            (${module}, ${ownerType}, ${ownerId}, ${String(f.name || "documento.pdf")}, ${url}, ${pathname}, ${Number(f.size) || null}, ${f.type || "application/pdf"}, ${description}, ${uploadedBy})
+          RETURNING *
+        `;
+        uploaded.push(rows[0] as Record<string, unknown>);
+      }
+      return NextResponse.json({ ok: true, documents: uploaded });
+    }
+
     const form = await request.formData();
     const module = String(form.get("module") || "").trim();
     const ownerType = String(form.get("ownerType") || "module").trim();

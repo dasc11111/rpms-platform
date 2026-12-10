@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { RefreshCw, Shield, Plus, Pencil, Trash2, Check, X } from "lucide-react";
+import { AutorizacionDesempenoPdf } from "@/components/transport/documentos-transporte";
 
 interface OPR { id: number; name: string; }
 
@@ -103,13 +104,14 @@ export default function TransportOPRsPage() {
           ) : (
             <div className="space-y-1">
               {oprs.map(o => (
-                <div key={o.id} className="flex items-center justify-between border-b border-border/50 pb-1 last:border-0">
+                <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-1.5 last:border-0">
                   <div className="flex-1 mr-4">
                     {editId === o.id
                       ? <input className={inp} value={editName} onChange={e => setEditName(e.target.value)} onKeyDown={e => e.key === "Enter" && handleEdit(o.id)} />
                       : <span className="text-sm font-medium text-foreground">{o.name}</span>
                     }
                   </div>
+                  <AutorizacionDesempenoPdf tipo="opr" id={o.id} nombre={o.name} className="mr-2" />
                   <div className="flex gap-2">
                     {editId === o.id ? (
                       <>

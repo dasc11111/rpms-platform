@@ -2,7 +2,11 @@
 
 
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw, FileCheck, Upload, AlertTriangle, CheckCircle2, Clock, FileText } from "lucide-react";
+import { RefreshCw, FileCheck, Upload, AlertTriangle, CheckCircle2, Clock, FileText, Eye, EyeOff, Download } from "lucide-react";
+import { PdfUrlPreviewModal } from "@/components/ui/pdf-docs";
+import { subirAutorizacionTransporte } from "@/components/transport/subir-guia";
+
+const authUrl = (id: number, dl = false) => `/api/transport/authorization/${id}/download${dl ? "?dl=1" : ""}`;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -39,6 +43,8 @@ export default function TransportAuthorizationPage() {
   const [msg, setMsg] = useState("");
   const [form, setForm] = useState({ number: "", issuedDate: "", expiryDate: "", uploadedBy: "" });
   const fileRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<AuthDoc | null>(null);
+  const [inline, setInline] = useState(true);
 
   const fetchData = () => {
     setLoading(true);
@@ -56,16 +62,17 @@ export default function TransportAuthorizationPage() {
     const file = fileRef.current?.files?.[0];
     if (!file) { toast("Selecciona un archivo."); return; }
     setUploading(true);
-    const fd = new FormData();
-    fd.append("file", file);
-    if (form.number) fd.append("number", form.number);
-    if (form.issuedDate) fd.append("issuedDate", form.issuedDate);
-    if (form.expiryDate) fd.append("expiryDate", form.expiryDate);
-    if (form.uploadedBy) fd.append("uploadedBy", form.uploadedBy);
-    const r = await fetch("/api/transport/authorization", { method: "POST", body: fd });
-    setUploading(false);
-    if (r.ok) { fetchData(); toast("Autorización actualizada correctamente."); setForm({ number: "", issuedDate: "", expiryDate: "", uploadedBy: "" }); if (fileRef.current) fileRef.current.value = ""; }
-    else { const e = await r.json(); toast(e.error || "Error al subir archivo."); }
+    try {
+      await subirAutorizacionTransporte(file, form);
+      fetchData();
+      toast("Autorización actualizada correctamente.");
+      setForm({ number: "", issuedDate: "", expiryDate: "", uploadedBy: "" });
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (e) {
+      toast((e as Error).message || "Error al subir archivo.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const current = data?.current;
@@ -74,6 +81,14 @@ export default function TransportAuthorizationPage() {
 
   return (
     <div>
+      {preview && (
+        <PdfUrlPreviewModal
+          title={preview.file_name}
+          src={authUrl(preview.id)}
+          downloadHref={authUrl(preview.id, true)}
+          onClose={() => setPreview(null)}
+        />
+      )}
       <div className="max-w-5xl space-y-6">
 
         {/* Header */}
@@ -120,9 +135,22 @@ export default function TransportAuthorizationPage() {
             {/* Current auth */}
             {current ? (
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
-                <div className="flex items-center gap-2 mb-4">
-                  <CheckCircle2 className="h-5 w-5 text-green-500" />
-                  <h2 className="font-semibold text-foreground">Autorización Vigente</h2>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-5 w-5 text-green-500" />
+                    <h2 className="font-semibold text-foreground">Autorización Vigente</h2>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" onClick={() => setInline((v) => !v)} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted">
+                      {inline ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />} {inline ? "Ocultar vista previa" : "Vista previa"}
+                    </button>
+                    <button type="button" onClick={() => setPreview(current)} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted">
+                      <FileText className="h-3.5 w-3.5" /> Pantalla completa
+                    </button>
+                    <a href={authUrl(current.id, true)} className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground hover:opacity-90">
+                      <Download className="h-3.5 w-3.5" /> Descargar
+                    </a>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                   <div>
@@ -164,6 +192,13 @@ export default function TransportAuthorizationPage() {
                     <div className="text-foreground/80">{fmtDate(current.uploaded_at)}</div>
                   </div>
                 </div>
+                {inline && (
+                  <iframe
+                    src={authUrl(current.id)}
+                    title={current.file_name}
+                    className="mt-4 h-[60vh] w-full rounded-md border border-border bg-white"
+                  />
+                )}
               </div>
             ) : (
               <div className="bg-red-50 border border-red-200 rounded-xl px-5 py-6 text-center text-red-600 text-sm">
@@ -211,7 +246,7 @@ export default function TransportAuthorizationPage() {
             </div>
 
             {/* History */}
-            {(data?.history?.length ?? 0) > 1 && (
+            {(data?.history?.length ?? 0) > 0 && (
               <div className="bg-background rounded-xl border border-border shadow-sm p-5">
                 <h2 className="font-semibold text-foreground mb-3">Historial de versiones</h2>
                 <div className="space-y-1">
@@ -225,6 +260,8 @@ export default function TransportAuthorizationPage() {
                       <div className="flex items-center gap-4 text-xs text-muted-foreground">
                         <span>{fmtDate(h.uploaded_at)}</span>
                         {h.is_current && <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Vigente</span>}
+                        <button type="button" onClick={() => setPreview(h)} className="rounded p-1 hover:bg-muted" title="Vista previa"><Eye className="h-3.5 w-3.5" /></button>
+                        <a href={authUrl(h.id, true)} className="rounded p-1 hover:bg-muted" title="Descargar"><Download className="h-3.5 w-3.5" /></a>
                       </div>
                     </div>
                   ))}

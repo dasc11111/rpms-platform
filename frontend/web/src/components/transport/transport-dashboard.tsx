@@ -10,6 +10,7 @@ import { clsx } from "clsx";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend, PieChart, Pie, Cell,
 } from "recharts";
+import { DocumentosTransporte } from "@/components/transport/documentos-transporte";
 import { AlertTriangle, ArrowRight, CheckCircle2, FileWarning, ShieldAlert } from "lucide-react";
 import {
   CATEGORIAS, REQUISITOS, LIMITE_1M, LIMITE_SUPERFICIE, LIMITE_VEHICULO, categoriaBulto, cumple, excedeLimite,
@@ -214,6 +215,7 @@ function Contenido({ datos, hoy, periodo, setPeriodo }: { datos: Datos; hoy: str
     return (
       <div className="space-y-5">
         <EstadoAutorizacion au={au} diasAu={diasAu} estado={estadoAu} />
+        <DocumentosTransporte />
         <div className="rounded-lg border border-dashed border-border bg-surface px-6 py-16 text-center">
           <p className="text-lg font-semibold">Aún no hay envíos registrados</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Registra el primer envío con sus mediciones (IT, contacto, 1 m y vehículo) y la verificación de señalización para ver aquí los indicadores.</p>
@@ -258,6 +260,8 @@ function Contenido({ datos, hoy, periodo, setPeriodo }: { datos: Datos; hoy: str
           borde={excedidos.length ? "border-danger" : undefined}
         />
       </div>
+
+      <DocumentosTransporte />
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-muted-foreground">Período:</span>
