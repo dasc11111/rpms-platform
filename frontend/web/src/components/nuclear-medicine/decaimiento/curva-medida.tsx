@@ -12,7 +12,7 @@ import { clsx } from "clsx";
 import {
   ResponsiveContainer, ComposedChart, Line, Area, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceDot, BarChart, Bar, Cell,
 } from "recharts";
-import { Plus, Pencil, Trash2, Lock, Unlock, Save, Activity, TrendingDown, Target, Gauge, History, Info } from "lucide-react";
+import { CheckCircle2, Download, Plus, Pencil, Trash2, Lock, Unlock, Save, Activity, TrendingDown, Target, Gauge, History, Info } from "lucide-react";
 import {
   ISOTOPOS, UNIDADES_ACTIVIDAD, isotopo, tMediaHoras, analizarSerie, lunesDe, fmt, fmtPct, fmtTiempo, semanaIso,
   type UnidadActividad, type Analisis,
@@ -119,6 +119,39 @@ export function CurvaMedida() {
   );
 }
 
+/** Planilla Excel de la semana: datos de referencia, cada medición con su desviación y el resumen del ajuste. */
+async function descargarRegistro(serie: Serie) {
+  const XLSX = await import("xlsx");
+  const a = analizarSerie(serie, serie.mediciones);
+  const u = labelAct(serie.unidad);
+  const { semana, anio } = semanaIso(serie.semana_inicio);
+  const cabecera = [
+    ["Registro de curva de decaimiento medida — Medicina Nuclear"],
+    [],
+    ["Radioisótopo", `${isotopo(serie.isotopo)?.nombre ?? serie.isotopo} (${serie.isotopo})`],
+    ["Semana", `${semana}/${anio} (desde ${serie.semana_inicio.split("-").reverse().join("-")})`],
+    ["Generador / fuente", serie.generador ?? ""], ["Lote / N° de serie", serie.lote ?? ""], ["Activímetro", serie.equipo ?? ""],
+    [`Actividad de referencia (${u})`, serie.a0], ["Fecha y hora de referencia", fechaHora(serie.fecha_ref)],
+    ["T½ nominal (h)", serie.t_media_h], ["Tolerancia (± %)", serie.tolerancia], ["Estado de la semana", serie.estado],
+    [],
+    ["Fecha y hora", "t desde referencia (h)", `Medida (${u})`, `Esperada (${u})`, `Ajustada (${u})`, "Desviación (%)", "Estado", "Nota"],
+    ...a.puntos.map((p) => [fechaHora(p.fecha_hora), +p.tH.toFixed(3), p.actividad, +p.esperada.toPrecision(6), p.ajustada == null ? "" : +p.ajustada.toPrecision(6), +p.desviacion.toFixed(3),
+      p.estado === "ok" ? "Dentro de tolerancia" : p.estado === "alerta" ? "Revisar" : "Fuera de tolerancia", p.nota ?? ""]),
+    [],
+    ["T½ efectiva (h)", a.ajuste && Number.isFinite(a.ajuste.tMediaH) ? +a.ajuste.tMediaH.toFixed(3) : "—"],
+    ["Diferencia T½ vs nominal (%)", a.difTMedia == null ? "—" : +a.difTMedia.toFixed(3)],
+    ["R² del ajuste", a.ajuste?.r2 == null ? "—" : +a.ajuste.r2.toFixed(5)],
+    ["Desviación media (%)", a.desvMedia == null ? "—" : +a.desvMedia.toFixed(3)],
+    ["Desviación máxima (%)", a.desvMaxAbs == null ? "—" : +a.desvMaxAbs.toFixed(3)],
+    ["Generado", fechaHora(new Date().toISOString())],
+  ];
+  const hoja = XLSX.utils.aoa_to_sheet(cabecera);
+  hoja["!cols"] = [{ wch: 30 }, { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 30 }];
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, hoja, "Registro");
+  XLSX.writeFile(libro, `registro-decaimiento-${serie.isotopo}-S${semana}-${anio}.xlsx`);
+}
+
 function CabeceraSerie({ serie, onEditar, onEstado, onEliminar }: { serie: Serie; onEditar: () => void; onEstado: () => void; onEliminar: () => void }) {
   const iso = isotopo(serie.isotopo);
   return (
@@ -139,6 +172,7 @@ function CabeceraSerie({ serie, onEditar, onEstado, onEliminar }: { serie: Serie
         {serie.notas ? <p className="mt-1 text-xs text-muted-foreground">{serie.notas}</p> : null}
       </div>
       <div className="flex flex-wrap gap-2">
+        <BotonSecundario type="button" onClick={() => void descargarRegistro(serie)} disabled={!serie.mediciones.length}><Download className="h-4 w-4" /> Descargar registro</BotonSecundario>
         <BotonSecundario type="button" onClick={onEditar}><Pencil className="h-4 w-4" /> Editar</BotonSecundario>
         <BotonSecundario type="button" onClick={onEstado}>{serie.estado === "cerrada" ? <><Unlock className="h-4 w-4" /> Reabrir</> : <><Lock className="h-4 w-4" /> Cerrar semana</>}</BotonSecundario>
         <BotonSecundario type="button" onClick={onEliminar} aria-label="Eliminar semana" className="text-danger"><Trash2 className="h-4 w-4" /></BotonSecundario>
@@ -183,6 +217,7 @@ function NuevaMedicion({ serie, onGuardar }: { serie: Serie; onGuardar: (m: { fe
   const [act, setAct] = React.useState("");
   const [nota, setNota] = React.useState("");
   const [guardando, setGuardando] = React.useState(false);
+  const [guardado, setGuardado] = React.useState<string | null>(null);
   const fIso = localAIso(fecha);
   const v = numOrNull(act);
   const esperada = fIso ? serie.a0 * Math.exp((-Math.LN2 / serie.t_media_h) * ((Date.parse(fIso) - Date.parse(serie.fecha_ref)) / 3_600_000)) : null;
@@ -193,10 +228,13 @@ function NuevaMedicion({ serie, onGuardar }: { serie: Serie; onGuardar: (m: { fe
     setGuardando(true);
     const ok = await onGuardar({ fecha_hora: fIso, actividad: v, nota: nota.trim() || null });
     setGuardando(false);
-    if (ok) { setAct(""); setNota(""); setFecha(ahoraLocal()); }
+    if (ok) {
+      setGuardado(`Registro guardado: ${fmt(v)} ${labelAct(serie.unidad)} el ${fechaHora(fIso)}${dev != null ? ` (desviación ${fmtPct(dev)})` : ""}.`);
+      setAct(""); setNota(""); setFecha(ahoraLocal());
+    }
   };
   return (
-    <form onSubmit={submit} className="rounded-lg border border-accent/40 bg-accent-subtle/40 px-5 py-4">
+    <form onSubmit={submit} onChange={() => setGuardado(null)} className="rounded-lg border border-accent/40 bg-accent-subtle/40 px-5 py-4">
       <p className="mb-3 text-sm font-semibold">Registrar medición del día</p>
       <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto]">
         <Campo label="Fecha y hora de medición">
@@ -208,8 +246,13 @@ function NuevaMedicion({ serie, onGuardar }: { serie: Serie; onGuardar: (m: { fe
         <Campo label="Nota (opcional)">
           <input className={inputCls} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ej. después de elución" maxLength={500} />
         </Campo>
-        <BotonPrimario type="submit" disabled={guardando || !v || !fIso}><Save className="h-4 w-4" /> {guardando ? "Guardando…" : "Agregar"}</BotonPrimario>
+        <BotonPrimario type="submit" disabled={guardando || !v || !fIso}><Save className="h-4 w-4" /> {guardando ? "Guardando…" : "Guardar registro"}</BotonPrimario>
       </div>
+      {guardado ? (
+        <p role="status" className="mt-3 flex items-center gap-2 rounded-md border border-success/30 bg-success-subtle px-3 py-2 text-sm font-medium text-success">
+          <CheckCircle2 className="h-4 w-4 shrink-0" /> {guardado} Queda en la base de datos de RPMS.
+        </p>
+      ) : null}
       <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
         Esperada a esa hora: <b className="tabular-nums text-foreground">{esperada ? `${fmt(esperada)} ${labelAct(serie.unidad)}` : "—"}</b>
         {dev != null ? <> · desviación <b className={clsx("tabular-nums", Math.abs(dev) <= serie.tolerancia ? "text-success" : Math.abs(dev) <= 2 * serie.tolerancia ? "text-warning" : "text-danger")}>{fmtPct(dev)}</b></> : null}
