@@ -88,10 +88,19 @@ export type ResultadoPunto = {
   contaminado: boolean | null;
 };
 
-export function calcularPunto(lectura: number | null, fondo: number | null, limite: number, d: DetectorActa): ResultadoPunto {
+/**
+ * @param nLecturas / nFondo  número de lecturas promediadas (cada una de t s): el tiempo
+ *   de conteo efectivo es n·t, lo que reduce la incertidumbre y el límite de detección.
+ */
+export function calcularPunto(
+  lectura: number | null, fondo: number | null, limite: number, d: DetectorActa,
+  { nLecturas = 1, nFondo = 1 }: { nLecturas?: number; nFondo?: number } = {},
+): ResultadoPunto {
   const eps = eficienciaTotal(d);
   const W = Number(d.areaCm2) || 0;
-  const t = Number(d.tiempoConteoS) || 0;
+  const t0 = Number(d.tiempoConteoS) || 0;
+  const t = t0 * Math.max(1, nLecturas);
+  const tB = t0 * Math.max(1, nFondo);
   const k = d.unidad === "cpm" ? 1 / 60 : 1;
   const den = eps * W;
   const vacio: ResultadoPunto = { neto: null, bqCm2: null, incertidumbre: null, mda: null, bajoLd: false, limite, contaminado: null };
@@ -100,8 +109,9 @@ export function calcularPunto(lectura: number | null, fondo: number | null, limi
   const RB = (fondo ?? 0) * k;
   const neto = Math.max(0, R - RB);
   const bq = neto / den;
-  const u = t > 0 ? (2 * Math.sqrt(R / t + RB / t)) / den : null;
-  const mda = t > 0 ? (2.71 / t + 4.65 * Math.sqrt(RB / t)) / den : null;
+  const u = t > 0 && tB > 0 ? (2 * Math.sqrt(R / t + RB / tB)) / den : null;
+  // Currie con tiempos distintos: L_D = 2,71/t + 3,29·√(R_B·(1/t + 1/t_B)); con t = t_B se reduce a 4,65·√(R_B/t).
+  const mda = t > 0 && tB > 0 ? (2.71 / t + 3.29 * Math.sqrt(RB * (1 / t + 1 / tB))) / den : null;
   const bajoLd = mda != null && bq < mda;
   return { neto, bqCm2: bq, incertidumbre: u, mda, bajoLd, limite, contaminado: bq > limite };
 }
@@ -134,4 +144,16 @@ export function textoDetector(d: DetectorActa): string {
     : `eficiencia I-131 ${d.eficienciaPct} %`;
   const cal = d.fechaCalibracion ? `, calibrado el ${d.fechaCalibracion.split("-").reverse().join("-")}` : "";
   return `${eq || "Monitor de contaminación"}${d.sonda ? ` (${d.sonda})` : ""}; ${ef}, área de sonda ${d.areaCm2} cm², lectura en ${d.unidad.toUpperCase()}, tiempo de conteo ${d.tiempoConteoS} s${cal}.`;
+}
+
+/**
+ * Lee una celda que admite una o varias lecturas separadas por espacio, ";" o "/"
+ * (la coma es el separador decimal: "3,5 4 3,8" → 3,5; 4; 3,8) y devuelve su promedio.
+ */
+export function leerLecturas(txt: string): { media: number | null; n: number; valores: number[]; invalido: boolean } {
+  const partes = txt.trim().split(/[\s;/]+/).filter(Boolean);
+  if (!partes.length) return { media: null, n: 0, valores: [], invalido: false };
+  const valores = partes.map((p) => Number(p.replace(",", ".")));
+  if (valores.some((v) => !Number.isFinite(v) || v < 0)) return { media: null, n: 0, valores: [], invalido: true };
+  return { media: valores.reduce((a, b) => a + b, 0) / valores.length, n: valores.length, valores, invalido: false };
 }
