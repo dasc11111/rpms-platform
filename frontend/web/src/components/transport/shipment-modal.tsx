@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
+import { MedicionesIlustracion, PasoNumero, type PasoMedicion } from "@/components/transport/mediciones-ilustracion";
 
 export type RadionuclideDef = {
   code: string;
@@ -54,6 +55,7 @@ export function ShipmentModal({
   const [doseContact, setDoseContact] = useState("");
   const [dose1m, setDose1m] = useState("");
   const [doseVehicle, setDoseVehicle] = useState("");
+  const [pasoActivo, setPasoActivo] = useState<PasoMedicion | null>(null);
   const [materialCode, setMaterialCode] = useState(radionuclides[0]?.code || "MO_TC99");
   const [requestedActivityMci, setRequestedActivityMci] = useState("");
   const [i131Activities, setI131Activities] = useState<I131Activity[]>([{ label: "", activityMci: "" }]);
@@ -225,6 +227,17 @@ export function ShipmentModal({
             />
           </div>
 
+          <div className="col-span-2">
+            <MedicionesIlustracion
+              contacto={doseContact}
+              unMetro={dose1m}
+              vehiculo={doseVehicle}
+              alerta1m={exceeds1m}
+              alertaVehiculo={exceedsVehicle}
+              activo={pasoActivo}
+            />
+          </div>
+
           <div>
             <label className="mb-1 block text-xs text-muted-foreground">Indice de Transporte (IT)</label>
             <input
@@ -236,43 +249,49 @@ export function ShipmentModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Contacto con el bulto (uSv/h)</label>
+            <label className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><PasoNumero n={1} /> Contacto con el bulto (µSv/h)</label>
             <input
               type="number"
               step="0.01"
               value={doseContact}
               onChange={(e) => setDoseContact(e.target.value)}
+              onFocus={() => setPasoActivo(1)}
+              onBlur={() => setPasoActivo(null)}
               className="w-full rounded border border-border bg-background p-2 text-sm text-foreground"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">A 1 metro del bulto (uSv/h) &middot; limite {"<"} 100</label>
+            <label className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><PasoNumero n={2} /> A 1 metro del bulto (µSv/h), límite {"<"} 100</label>
             <input
               type="number"
               step="0.01"
               value={dose1m}
               onChange={(e) => setDose1m(e.target.value)}
+              onFocus={() => setPasoActivo(2)}
+              onBlur={() => setPasoActivo(null)}
               className={"w-full rounded border p-2 text-sm text-foreground " + (exceeds1m ? "border-danger bg-danger/10" : "border-border bg-background")}
             />
             {exceeds1m && (
               <p className="mt-1 flex items-center gap-1 text-xs text-danger">
-                <AlertTriangle size={12} /> Supera el limite reglamentario de 100 uSv/h
+                <AlertTriangle size={12} /> Supera el límite reglamentario de 100 µSv/h
               </p>
             )}
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Contacto con el vehiculo (uSv/h) &middot; limite {"<"} 2000</label>
+            <label className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><PasoNumero n={3} /> Contacto con el vehículo (µSv/h), límite {"<"} 2000</label>
             <input
               type="number"
               step="0.01"
               value={doseVehicle}
               onChange={(e) => setDoseVehicle(e.target.value)}
+              onFocus={() => setPasoActivo(3)}
+              onBlur={() => setPasoActivo(null)}
               className={"w-full rounded border p-2 text-sm text-foreground " + (exceedsVehicle ? "border-danger bg-danger/10" : "border-border bg-background")}
             />
             {exceedsVehicle && (
               <p className="mt-1 flex items-center gap-1 text-xs text-danger">
-                <AlertTriangle size={12} /> Supera el limite reglamentario de 2000 uSv/h
+                <AlertTriangle size={12} /> Supera el límite reglamentario de 2000 µSv/h
               </p>
             )}
           </div>
