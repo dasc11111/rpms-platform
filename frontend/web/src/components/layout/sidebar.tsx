@@ -3,7 +3,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronDown, ClipboardList, Settings, UserCog } from "lucide-react";
+import { ChevronDown, ClipboardList, Mail, Settings, UserCog } from "lucide-react";
+import { MAIL_ROLES } from "@/components/correo/mail-utils";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth/auth-provider";
 import { MODULES, isLinkActive, moduleForPath } from "@/lib/modules";
@@ -28,6 +29,7 @@ export function Sidebar() {
   }, [current?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const footerLinks = [
+    ...(user && MAIL_ROLES.includes(user.role) ? [{ href: "/correo", label: "Correo", icon: Mail }] : []),
     { href: "/settings", label: "Ajustes", icon: Settings },
     ...(user?.role === "super_admin" ? SUPER_ADMIN_NAV : []),
   ];

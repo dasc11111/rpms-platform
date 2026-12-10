@@ -84,6 +84,7 @@ const nextConfig = {
         "/api/instruments/documents/:id/download",
         "/api/equipment/documents/:id/download",
         "/api/ordenamiento/documentos/:id/archivo",
+        "/api/correo/adjunto",
       ].map((source) => ({
         source,
         headers: [

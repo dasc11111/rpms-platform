@@ -10,6 +10,7 @@
 
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
+import { getStoredGmailToken } from "@/lib/gmail-token-store";
 
 export interface EmailPayload {
   to: string | string[];
@@ -33,10 +34,12 @@ export interface EmailResult {
 const FROM_ADDRESS =
   '"Diego Solís · Oficial de Protección Radiológica" <proteccionradiologica.hhha@gmail.com>';
 
-function getTransporter(): Transporter {
+async function getTransporter(): Promise<Transporter> {
   const clientId = process.env.GMAIL_CLIENT_ID;
   const clientSecret = process.env.GMAIL_CLIENT_SECRET;
-  const refreshToken = process.env.GMAIL_REFRESH_TOKEN;
+  // El permiso conectado desde RPMS (Correo → Conectar Gmail) tiene prioridad.
+  const stored = await getStoredGmailToken();
+  const refreshToken = stored?.token || process.env.GMAIL_REFRESH_TOKEN;
 
   if (!clientId || !clientSecret || !refreshToken) {
     throw new Error(
@@ -59,7 +62,7 @@ function getTransporter(): Transporter {
 /** Envía un correo. Retorna { ok: true, messageId } o { ok: false, error } */
 export async function sendEmail(payload: EmailPayload): Promise<EmailResult> {
   try {
-    const transporter = getTransporter();
+    const transporter = await getTransporter();
 
     const info = await transporter.sendMail({
       from: FROM_ADDRESS,
@@ -91,7 +94,7 @@ export async function verifyEmailConnection(): Promise<{
   error?: string;
 }> {
   try {
-    const transporter = getTransporter();
+    const transporter = await getTransporter();
     await transporter.verify();
     return { ok: true };
   } catch (err) {

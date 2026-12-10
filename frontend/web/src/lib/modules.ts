@@ -55,6 +55,7 @@ export const MODULES: AppModule[] = [
         title: "Alertas y seguimiento",
         links: [
           { href: "/alerts", label: "Alertas del sistema" },
+          { href: "/correo", label: "Correo", hint: "Bandeja de entrada, responder y redactar" },
           { href: "/notifications", label: "Notificaciones" },
           { href: "/expiries", label: "Vencimientos" },
           { href: "/search", label: "Búsqueda global" },

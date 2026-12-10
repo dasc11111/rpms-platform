@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { CommandBar } from "@/components/search/command-bar";
 import { CopilotPanel } from "@/components/layout/copilot-panel";
 import { useAuth } from "@/components/auth/auth-provider";
+import { MailBell } from "@/components/correo/mail-bell";
 
 export function Topbar() {
   const [open, setOpen] = useState(false);
@@ -41,6 +42,9 @@ export function Topbar() {
           <span className="flex-1 truncate text-left">Buscar en todo el sistema: módulos, pantallas, personas, equipos…</span>
           <kbd className="hidden rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground md:inline">Ctrl K</kbd>
         </button>
+
+        {/* Correo de Protección Radiológica: no leídos y bandeja rápida */}
+        <MailBell />
 
         {/* Notification bell with dynamic count */}
         <button

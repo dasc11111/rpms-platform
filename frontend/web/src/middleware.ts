@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySession, signSession, SESSION_COOKIE_NAME } from "@/lib/auth-token";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/set-password", "/api/auth/logout", "/api/auth/session"];
+const PUBLIC_PATHS = ["/login", "/privacidad", "/api/correo/permiso", "/api/auth/login", "/api/auth/set-password", "/api/auth/logout", "/api/auth/session"];
 
 function isPublic(pathname: string) {
     if (PUBLIC_PATHS.includes(pathname)) return true;
@@ -35,6 +35,12 @@ export async function middleware(req: NextRequest) {
           }
           return NextResponse.redirect(new URL("/", req.url));
     }
+
+  // Consultas automáticas en segundo plano (p. ej. la campana de correo): no
+  // renuevan la sesión, para que el cierre por inactividad siga funcionando.
+  if (req.headers.get("x-rpms-poll") === "1") {
+        return NextResponse.next();
+  }
 
   const now = Date.now();
     const ttlMs = payload.ttlMs || 30 * 60 * 1000;
