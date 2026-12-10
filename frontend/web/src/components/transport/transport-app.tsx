@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus, Search, Download, FileSpreadsheet, FileText, Eye } from "lucide-react";
+import { Plus, Search, Download, FileSpreadsheet, FileText, Eye, SlidersHorizontal, ChevronDown, X, CheckCircle2, AlertTriangle } from "lucide-react";
+import { materialInfo } from "@/lib/transport-panel";
 import { useAuth } from "@/components/auth/auth-provider";
 import { downloadCsv } from "@/lib/csv";
 import { DispatchDocButton } from "@/components/transport/dispatch-doc-button";
@@ -14,16 +15,37 @@ const MATERIAL_LABELS: Record<string, string> = {
 };
 
 const ALERT_LABELS: Record<string, string> = {
-  dose_1m_exceeded: "Supera limite 1m",
-  dose_vehicle_exceeded: "Supera limite vehiculo",
-  missing_dosimeter: "Sin dosimetro",
-  missing_radiactivo7: "Sin senal Radiactivo 7",
+  dose_1m_exceeded: "Supera límite a 1 m",
+  dose_vehicle_exceeded: "Supera límite vehículo",
+  missing_dosimeter: "Sin dosímetro",
+  missing_radiactivo7: "Sin señal Radiactivo 7",
   missing_nu2915: "Sin panel NU 2915",
   missing_driver: "Sin conductor",
   missing_opr: "Sin OPR",
 };
 
 type NormalizedShipment = ShipmentRecord & { alerts: string[] };
+
+const MESES_LARGOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+/** "jueves 30 oct 2026" a partir de YYYY-MM-DD (sin desfase de zona horaria). */
+function fechaLarga(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  const dia = new Date(y, m - 1, d).getDay();
+  const t = `${DIAS[dia]} ${d} ${MESES_LARGOS[m - 1]} ${y}`;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function fechaCorta(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return `${d} ${MESES_LARGOS[m - 1]} ${y}`;
+}
+function num(v: number | null | undefined) {
+  if (v == null || !Number.isFinite(Number(v))) return "–";
+  return Number(v).toLocaleString("es-CL", { maximumFractionDigits: 2 });
+}
 
 function computeAlertsClient(row: any): string[] {
   const alerts: string[] = [];
@@ -103,6 +125,8 @@ export function TransportApp({
   const [defaultDate, setDefaultDate] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [fechasConGuia, setFechasConGuia] = useState<Set<string>>(new Set());
+  const [verFiltros, setVerFiltros] = useState(false);
+  const exportRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     fetch("/api/transport/dispatch-documents?resumen=1")
@@ -340,12 +364,37 @@ export function TransportApp({
   }
   }
 
+  const filtrosActivos: { key: string; label: string; quitar: () => void }[] = [
+    material ? { key: "material", label: materialInfo(material).corto, quitar: () => setMaterial("") } : null,
+    opr ? { key: "opr", label: `OPR: ${opr}`, quitar: () => setOpr("") } : null,
+    day ? { key: "day", label: `Día ${day}`, quitar: () => setDay("") } : null,
+    month ? { key: "month", label: `Mes ${month}`, quitar: () => setMonth("") } : null,
+    year ? { key: "year", label: `Año ${year}`, quitar: () => setYear("") } : null,
+    dateFrom ? { key: "from", label: `Desde ${fechaCorta(dateFrom)}`, quitar: () => setDateFrom("") } : null,
+    dateTo ? { key: "to", label: `Hasta ${fechaCorta(dateTo)}`, quitar: () => setDateTo("") } : null,
+  ].filter(Boolean) as { key: string; label: string; quitar: () => void }[];
+  const hayFiltros = filtrosActivos.length > 0 || search.trim() !== "";
+  const nFiltrosPanel = filtrosActivos.filter((f) => f.key !== "material").length;
+
+  function limpiarFiltros() {
+    setSearch("");
+    setMaterial("");
+    setOpr("");
+    setDay("");
+    setMonth("");
+    setYear("");
+    setDateFrom("");
+    setDateTo("");
+  }
+
+  const campo = "w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground";
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Registro de envíos</h2>
-          <p className="text-sm text-muted-foreground">Registro diario por envío: mediciones (IT, contacto, 1 m, vehículo), material, señalización, OPR y conductor.</p>
+          <p className="text-sm text-muted-foreground">Mediciones, material, señalización y personal de cada envío, agrupados por día.</p>
         </div>
         <button
           onClick={() => openNew()}
@@ -355,220 +404,392 @@ export function TransportApp({
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-3">
-        <div className="relative min-w-[200px] flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por fecha, N, IT, conductor, OPR..."
-            className="w-full rounded border border-border bg-background py-1.5 pl-7 pr-2 text-sm text-foreground"
-          />
+      {/* Barra de herramientas: búsqueda, material, filtros y exportar */}
+      <div className="rounded-lg border border-border bg-surface">
+        <div className="flex flex-wrap items-center gap-2 p-3">
+          <div className="relative min-w-[220px] flex-1">
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por N°, fecha, IT, conductor u OPR"
+              aria-label="Buscar envíos"
+              className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-2 text-sm text-foreground"
+            />
+          </div>
+          <select
+            value={material}
+            onChange={(e) => setMaterial(e.target.value)}
+            aria-label="Material"
+            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+          >
+            <option value="">Todos los materiales</option>
+            {radionuclides.map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setVerFiltros((v) => !v)}
+            aria-expanded={verFiltros}
+            className={
+              "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm " +
+              (verFiltros || nFiltrosPanel ? "border-accent text-accent" : "border-border text-foreground hover:bg-background")
+            }
+          >
+            <SlidersHorizontal size={14} /> Filtros
+            {nFiltrosPanel > 0 && (
+              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-foreground">{nFiltrosPanel}</span>
+            )}
+          </button>
+          <details className="relative" ref={exportRef}>
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm text-foreground hover:bg-background [&::-webkit-details-marker]:hidden">
+              <Download size={14} /> Exportar <ChevronDown size={13} />
+            </summary>
+            <div className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-md border border-border bg-surface shadow-lg">
+              {([
+                ["Excel (.xlsx)", FileSpreadsheet, exportExcel],
+                ["CSV", Download, exportCsv],
+                ["PDF", FileText, exportPdf],
+              ] as [string, typeof Download, () => void][]).map(([label, Icono, fn]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    fn();
+                    exportRef.current?.removeAttribute("open");
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-background"
+                >
+                  <Icono size={14} className="text-muted-foreground" /> {label}
+                </button>
+              ))}
+            </div>
+          </details>
         </div>
-        <select
-          value={material}
-          onChange={(e) => setMaterial(e.target.value)}
-          className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-        >
-          <option value="">Todos los materiales</option>
-          {radionuclides.map((r) => (
-            <option key={r.code} value={r.code}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-        <input
-          value={opr}
-          onChange={(e) => setOpr(e.target.value)}
-          placeholder="OPR"
-          className="w-28 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-        />
-        <input
-          type="number"
-          min={1}
-          max={31}
-          value={day}
-          onChange={(e) => setDay(e.target.value)}
-          placeholder="Día"
-          className="w-16 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-        />
-        <input
-          type="number"
-          min={1}
-          max={12}
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          placeholder="Mes"
-          className="w-16 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-        />
-        <input
-          type="number"
-          value={year}
-          onChange={(e) => setYear(e.target.value)}
-          placeholder="Año"
-          className="w-20 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-        />
-        <input
-          type="date"
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-          className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-        />
-        <input
-          type="date"
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-          className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-        />
-        <button
-          onClick={exportCsv}
-          className="flex items-center gap-1 rounded border border-border px-2 py-1.5 text-xs text-foreground hover:bg-background"
-        >
-          <Download size={12} /> CSV
-        </button>
-        <button
-          onClick={exportExcel}
-          className="flex items-center gap-1 rounded border border-border px-2 py-1.5 text-xs text-foreground hover:bg-background"
-        >
-          <FileSpreadsheet size={12} /> Excel
-        </button>
-        <button
-          onClick={exportPdf}
-          className="flex items-center gap-1 rounded border border-border px-2 py-1.5 text-xs text-foreground hover:bg-background"
-        >
-          <FileText size={12} /> PDF
-        </button>
+
+        {verFiltros && (
+          <div className="grid gap-3 border-t border-border p-3 sm:grid-cols-3 lg:grid-cols-6">
+            <label className="text-xs text-muted-foreground">
+              OPR
+              <input value={opr} onChange={(e) => setOpr(e.target.value)} placeholder="Nombre" className={campo + " mt-1"} />
+            </label>
+            <label className="text-xs text-muted-foreground">
+              Desde
+              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={campo + " mt-1"} />
+            </label>
+            <label className="text-xs text-muted-foreground">
+              Hasta
+              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={campo + " mt-1"} />
+            </label>
+            <label className="text-xs text-muted-foreground">
+              Día
+              <input type="number" min={1} max={31} value={day} onChange={(e) => setDay(e.target.value)} className={campo + " mt-1"} />
+            </label>
+            <label className="text-xs text-muted-foreground">
+              Mes
+              <input type="number" min={1} max={12} value={month} onChange={(e) => setMonth(e.target.value)} className={campo + " mt-1"} />
+            </label>
+            <label className="text-xs text-muted-foreground">
+              Año
+              <input type="number" value={year} onChange={(e) => setYear(e.target.value)} className={campo + " mt-1"} />
+            </label>
+          </div>
+        )}
+
+        {filtrosActivos.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
+            {filtrosActivos.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={f.quitar}
+                className="flex items-center gap-1 rounded-full border border-accent/30 bg-accent-subtle px-2.5 py-0.5 text-xs text-accent hover:border-accent"
+                aria-label={`Quitar filtro ${f.label}`}
+              >
+                {f.label} <X size={12} />
+              </button>
+            ))}
+            <button type="button" onClick={limpiarFiltros} className="ml-1 text-xs text-muted-foreground underline hover:text-foreground">
+              Limpiar filtros
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="space-y-4">
-        {loading && <p className="text-sm text-muted-foreground">Cargando...</p>}
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        {loading
+          ? "Cargando envíos…"
+          : `${shipments.length} envío${shipments.length !== 1 ? "s" : ""} en ${grouped.length} día${grouped.length !== 1 ? "s" : ""}`}
+      </p>
+
+      {/* Teléfono: una tarjeta por envío, agrupadas por día */}
+      <div className="space-y-3 md:hidden">
+        {loading && shipments.length === 0 && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
         {!loading && grouped.length === 0 && (
-          <p className="rounded border border-border bg-surface p-4 text-sm text-muted-foreground">
-            No hay transportes registrados con los filtros seleccionados.
-          </p>
+          <div className="rounded-lg border border-border bg-surface p-6 text-center text-sm">
+            {hayFiltros ? (
+              <>
+                <p className="font-medium">Ningún envío coincide con la búsqueda o los filtros.</p>
+                <button type="button" onClick={limpiarFiltros} className="mt-3 rounded-md border border-border px-3 py-1.5">Limpiar filtros</button>
+              </>
+            ) : (
+              <p className="font-medium">Aún no hay envíos registrados.</p>
+            )}
+          </div>
         )}
         {grouped.map(([date, records]) => (
-          <div key={date} className="rounded-lg border border-border bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-foreground">{date}</h3>
-                <span className="rounded bg-background px-2 py-0.5 text-xs text-muted-foreground">
-                  {records.length} transporte{records.length !== 1 ? "s" : ""}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
+          <section key={date} className="overflow-hidden rounded-lg border border-border bg-surface">
+            <header className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/50 px-3 py-2">
+              <span className="text-sm font-semibold">{fechaLarga(date)}</span>
+              <span className="text-xs text-muted-foreground">{records.length} envío{records.length !== 1 ? "s" : ""}</span>
+              <span className="ml-auto flex items-center gap-1.5">
                 <DispatchDocButton
-                  key={date}
                   date={date}
                   actorEmail={actorEmail}
                   adjunta={fechasConGuia.has(date)}
                   onAdjunta={(f) => setFechasConGuia((prev) => new Set(prev).add(f))}
                 />
-                <button
-                  onClick={() => openNew(date)}
-                  className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-foreground hover:bg-background"
-                >
-                  <Plus size={12} /> Agregar transporte
+                <button onClick={() => openNew(date)} className="rounded border border-border bg-surface p-1.5" aria-label={`Agregar envío el ${fechaLarga(date)}`}>
+                  <Plus size={13} />
                 </button>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border text-muted-foreground">
-                    <th className="p-2">N</th>
-                    <th className="p-2">IT</th>
-                    <th className="p-2">Contacto</th>
-                    <th className="p-2">1m</th>
-                    <th className="p-2">Vehiculo</th>
-                    <th className="p-2">Material</th>
-                    <th className="p-2">Actividad (mCi)</th>
-                    <th className="p-2">Conductor</th>
-                    <th className="p-2">OPR</th>
-                    <th className="p-2">Alertas</th>
-                    <th className="p-2"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {records.map((r) => {
-                    const activity = activityOf(r);
-                    return (
-                      <tr key={r.id} className="border-b border-border/50">
-                        <td className="p-2 text-foreground">{r.correlativeNumber}</td>
-                        <td className="p-2 text-foreground">{r.itValue ?? "-"}</td>
-                        <td className="p-2 text-foreground">{r.doseContact ?? "-"}</td>
-                        <td className={"p-2 " + (r.dose1m !== null && r.dose1m > 100 ? "font-bold text-danger" : "text-foreground")}>
-                          {r.dose1m ?? "-"}
-                        </td>
-                        <td
-                          className={
-                            "p-2 " + (r.doseVehicle !== null && r.doseVehicle > 2000 ? "font-bold text-danger" : "text-foreground")
-                          }
+              </span>
+            </header>
+            <ul className="divide-y divide-border/60">
+              {records.map((r) => {
+                const info = materialInfo(r.materialCode);
+                const activity = activityOf(r);
+                return (
+                  <li key={r.id} className="px-3 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold tabular-nums">N° {r.correlativeNumber}</span>
+                      <span className="h-2 w-2 rounded-full" style={{ background: info.color }} aria-hidden />
+                      <span className="text-sm">{info.corto}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{activity != null ? `${num(activity)} mCi` : ""}</span>
+                      <button onClick={() => openEdit(r)} className="ml-auto rounded border border-border px-2 py-0.5 text-xs">Editar</button>
+                    </div>
+                    <dl className="mt-2 grid grid-cols-4 gap-1 text-center text-xs">
+                      {([
+                        ["IT", r.itValue, false],
+                        ["Contacto", r.doseContact, false],
+                        ["1 m", r.dose1m, r.dose1m !== null && r.dose1m > 100],
+                        ["Vehículo", r.doseVehicle, r.doseVehicle !== null && r.doseVehicle > 2000],
+                      ] as [string, number | null, boolean][]).map(([k, v, mal]) => (
+                        <div key={k} className="rounded bg-background py-1">
+                          <dt className="text-[10px] text-muted-foreground">{k}</dt>
+                          <dd className={"tabular-nums " + (mal ? "font-semibold text-danger" : "text-foreground")}>{num(v)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <div className="mt-1.5 text-xs">
+                      {r.alerts.length === 0 ? (
+                        <span className="inline-flex items-center gap-1 text-success"><CheckCircle2 size={13} /> Conforme</span>
+                      ) : (
+                        <span className="text-danger">{r.alerts.map((a) => ALERT_LABELS[a] || a).join(", ")}</span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      <div className="hidden overflow-hidden rounded-lg border border-border bg-surface md:block">
+        <table className="w-full table-fixed text-left text-sm">
+          <colgroup>
+            <col className="w-14" />
+            <col />
+            <col className="w-16" />
+            <col className="w-[4.75rem]" />
+            <col className="w-[4.75rem]" />
+            <col className="w-[4.75rem]" />
+            <col className="hidden w-48 lg:table-column" />
+            <col className="w-44" />
+            <col className="w-[7.5rem]" />
+          </colgroup>
+          <thead className="sticky top-0 z-10 bg-surface-elevated text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" rowSpan={2} className="border-b border-border px-3 py-2 font-medium">N°</th>
+              <th scope="col" rowSpan={2} className="border-b border-border px-3 py-2 font-medium">Material y actividad</th>
+              <th scope="col" rowSpan={2} className="border-b border-border px-3 py-2 text-right font-medium">IT</th>
+              <th scope="colgroup" colSpan={3} className="border-b border-l border-border px-3 pb-1 pt-2 text-center font-medium">
+                Tasa de dosis (µSv/h)
+              </th>
+              <th scope="col" rowSpan={2} className="hidden border-b border-l border-border px-3 py-2 font-medium lg:table-cell">Personal</th>
+              <th scope="col" rowSpan={2} className="border-b border-border px-3 py-2 font-medium">Estado</th>
+              <th scope="col" rowSpan={2} className="border-b border-border px-3 py-2 text-right font-medium">
+                <span className="sr-only">Acciones</span>
+              </th>
+            </tr>
+            <tr>
+              <th scope="col" className="border-b border-l border-border px-3 pb-2 text-right font-normal">Contacto</th>
+              <th scope="col" className="border-b border-border px-3 pb-2 text-right font-normal">1 m</th>
+              <th scope="col" className="border-b border-border px-3 pb-2 text-right font-normal">Vehículo</th>
+            </tr>
+          </thead>
+
+          {loading && shipments.length === 0 && (
+            <tbody>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <tr key={i} className="border-b border-border/60">
+                  {Array.from({ length: 9 }).map((__, j) => (
+                    <td key={j} className={"px-3 py-3 " + (j === 6 ? "hidden lg:table-cell" : "")}>
+                      <div className="h-3 animate-pulse rounded bg-muted" />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          )}
+
+          {!loading && grouped.length === 0 && (
+            <tbody>
+              <tr>
+                <td colSpan={9} className="px-6 py-12 text-center">
+                  {hayFiltros ? (
+                    <>
+                      <p className="font-medium text-foreground">Ningún envío coincide con la búsqueda o los filtros.</p>
+                      <button type="button" onClick={limpiarFiltros} className="mt-3 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-background">
+                        Limpiar filtros
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-medium text-foreground">Aún no hay envíos registrados.</p>
+                      <p className="mt-1 text-sm text-muted-foreground">Cada envío aparece aquí con sus mediciones, agrupado por día.</p>
+                      <button type="button" onClick={() => openNew()} className="mt-3 rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-accent-foreground">
+                        Registrar el primer envío
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            </tbody>
+          )}
+
+          {grouped.map(([date, records]) => {
+            const sinObs = records.filter((r) => r.alerts.length === 0).length;
+            return (
+              <tbody key={date} className={loading ? "opacity-60" : undefined}>
+                <tr className="border-b border-border bg-muted/50">
+                  <th scope="rowgroup" colSpan={9} className="px-3 py-2 text-left font-normal">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                      <span className="font-semibold text-foreground">{fechaLarga(date)}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {records.length} envío{records.length !== 1 ? "s" : ""}
+                        {sinObs < records.length ? `, ${records.length - sinObs} con observaciones` : ""}
+                      </span>
+                      <span className="ml-auto flex items-center gap-1.5">
+                        <DispatchDocButton
+                          key={date}
+                          date={date}
+                          actorEmail={actorEmail}
+                          adjunta={fechasConGuia.has(date)}
+                          onAdjunta={(f) => setFechasConGuia((prev) => new Set(prev).add(f))}
+                        />
+                        <button
+                          onClick={() => openNew(date)}
+                          className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-xs text-foreground hover:border-accent"
                         >
-                          {r.doseVehicle ?? "-"}
-                        </td>
-                        <td className="p-2">
-                          <span className="rounded bg-background px-2 py-0.5 text-foreground">
-                            {MATERIAL_LABELS[r.materialCode] || r.materialCode}
-                          </span>
-                        </td>
-                        <td className="p-2 text-foreground">
-                          {activity !== null && activity !== undefined ? Number(activity).toFixed(2) : "-"}
-                        </td>
-                        <td className="p-2 text-foreground">
+                          <Plus size={12} /> Agregar envío
+                        </button>
+                      </span>
+                    </div>
+                  </th>
+                </tr>
+                {records.map((r) => {
+                  const info = materialInfo(r.materialCode);
+                  const activity = activityOf(r);
+                  const capsulas = r.materialCode === "I131" ? r.i131Activities.filter((a) => a.activityMci != null) : [];
+                  const sobre1m = r.dose1m !== null && r.dose1m > 100;
+                  const sobreVeh = r.doseVehicle !== null && r.doseVehicle > 2000;
+                  return (
+                    <tr key={r.id} className="border-b border-border/60 last:border-b-0 hover:bg-background/60">
+                      <td className="px-3 py-2.5 font-semibold tabular-nums text-foreground">{r.correlativeNumber}</td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: info.color }} aria-hidden />
+                          <span className="truncate font-medium text-foreground">{info.corto}</span>
+                        </div>
+                        <div className="mt-0.5 truncate pl-[18px] text-xs text-muted-foreground tabular-nums">
+                          {activity != null ? `${num(activity)} mCi` : "Sin actividad"}
+                          {capsulas.length > 1 ? `, ${capsulas.length} cápsulas (${capsulas.map((c) => num(c.activityMci)).join(" + ")})` : capsulas.length === 1 ? ", 1 cápsula" : ""}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{num(r.itValue)}</td>
+                      <td className="border-l border-border/60 px-3 py-2.5 text-right tabular-nums text-foreground">{num(r.doseContact)}</td>
+                      <td className={"px-3 py-2.5 text-right tabular-nums " + (sobre1m ? "font-semibold text-danger" : "text-foreground")}>{num(r.dose1m)}</td>
+                      <td className={"px-3 py-2.5 text-right tabular-nums " + (sobreVeh ? "font-semibold text-danger" : "text-foreground")}>{num(r.doseVehicle)}</td>
+                      <td className="hidden border-l border-border/60 px-3 py-2.5 text-xs lg:table-cell">
+                        <div className="truncate" title={r.oprName || undefined}>
+                          <span className="text-muted-foreground">OPR </span>
+                          <span className={r.oprName ? "text-foreground" : "text-danger"}>{r.oprName || "sin registrar"}</span>
+                        </div>
+                        <div className="truncate" title={r.driverName || undefined}>
+                          <span className="text-muted-foreground">Conductor </span>
                           {r.driverName ? (
-                            <Link
-                              href={"/transport/drivers/" + encodeURIComponent(r.driverName)}
-                              className="underline decoration-dotted hover:text-accent"
-                            >
+                            <Link href={"/transport/drivers/" + encodeURIComponent(r.driverName)} className="text-foreground hover:text-accent hover:underline">
                               {r.driverName}
                             </Link>
                           ) : (
-                            "-"
+                            <span className="text-danger">sin registrar</span>
                           )}
-                        </td>
-                        <td className="p-2 text-foreground">{r.oprName || "-"}</td>
-                        <td className="p-2">
-                          <div className="flex flex-wrap gap-1">
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {r.alerts.length === 0 ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                            <CheckCircle2 size={14} /> Conforme
+                          </span>
+                        ) : (
+                          <ul className="space-y-0.5">
                             {r.alerts.map((a) => (
-                              <span key={a} className="rounded bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger">
-                                {ALERT_LABELS[a] || a}
-                              </span>
+                              <li key={a} className="flex items-start gap-1 text-xs text-danger">
+                                <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {ALERT_LABELS[a] || a}
+                              </li>
                             ))}
-                          </div>
-                        </td>
-                        <td className="p-2">
-                          <div className="flex gap-1">
-                            <button
-                              onClick={() => openEdit(r)}
-                              className="rounded border border-border px-2 py-1 text-foreground hover:bg-background"
-                            >
-                              Editar
-                            </button>
-                            <button
-                              onClick={() => generateShipmentPdf(r, "preview")}
-                              className="rounded border border-border px-2 py-1 text-foreground hover:bg-background"
-                              title="Vista previa"
-                            >
-                              <Eye size={12} />
-                            </button>
-                            <button
-                              onClick={() => generateShipmentPdf(r, "download")}
-                              className="rounded border border-border px-2 py-1 text-foreground hover:bg-background"
-                              title="Descargar guia"
-                            >
-                              <Download size={12} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ))}
+                          </ul>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex justify-end gap-1">
+                          <button
+                            onClick={() => openEdit(r)}
+                            className="rounded border border-border px-2 py-1 text-xs text-foreground hover:border-accent"
+                            aria-label={`Editar envío ${r.correlativeNumber}`}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            onClick={() => generateShipmentPdf(r, "preview")}
+                            className="rounded border border-border p-1.5 text-foreground hover:border-accent"
+                            title="Ver formulario PDF"
+                            aria-label={`Ver formulario PDF del envío ${r.correlativeNumber}`}
+                          >
+                            <Eye size={13} />
+                          </button>
+                          <button
+                            onClick={() => generateShipmentPdf(r, "download")}
+                            className="rounded border border-border p-1.5 text-foreground hover:border-accent"
+                            title="Descargar formulario PDF"
+                            aria-label={`Descargar formulario PDF del envío ${r.correlativeNumber}`}
+                          >
+                            <Download size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
+        </table>
       </div>
 
       <ShipmentModal
