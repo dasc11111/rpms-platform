@@ -75,8 +75,8 @@ export function PlanoHabitacion({
         <ellipse cx={lavamanos.x + lavamanos.w / 2} cy={lavamanos.y + lavamanos.h / 2 + 1} rx={7} ry={8} fill="white" />
         {rc(ducha)}
         <circle cx={ducha.x + ducha.w / 2} cy={ducha.y + ducha.h - 8} r={2.2} fill="white" />
-        <rect x={wc.x + wc.w - 4} y={wc.y + 4} width={4} height={wc.h - 8} />
-        <ellipse cx={wc.x + (wc.w - 4) / 2} cy={wc.y + wc.h / 2} rx={(wc.w - 4) / 2} ry={wc.h / 2} fill="white" />
+        <rect x={wc.x + 3} y={wc.y} width={wc.w - 6} height={5} />
+        <ellipse cx={wc.x + wc.w / 2} cy={wc.y + 5 + (wc.h - 5) / 2} rx={wc.w / 2} ry={(wc.h - 5) / 2} fill="white" />
         {rc(PLANO.cama, 3)}
         {rc(PLANO.almohada, 2, { fill: "white" })}
         {rc(PLANO.acopio, 0, { fill: "none", strokeDasharray: "2 2" })}
