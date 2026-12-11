@@ -57,7 +57,7 @@ function ModuleCard({ id, kpi }: { id: string; kpi: ModuleKPI }) {
     instruments: "/instruments",
     waste: "/residuos/registro",
     equipment: "/equipment",
-    quality_control: "/quality-control/petct/compliance",
+    quality_control: "/quality-control",
     transport: "/transport",
     contamination: "/contamination",
   };
@@ -249,7 +249,7 @@ const REPORT_TYPES = [
     format: "PDF",
     regulation: "DS 133/1984 · NCh 2764",
     exportType: undefined,
-    pageHref: "/quality-control/petct/report",
+    pageHref: "/quality-control/historial",
   },
   {
     id: "qc_activimetro",
@@ -267,7 +267,7 @@ const REPORT_TYPES = [
     format: "PDF",
     regulation: "DS 133/1984 · IAEA TECDOC-602",
     exportType: undefined,
-    pageHref: "/quality-control/gammacamara/report",
+    pageHref: "/quality-control/historial",
   },
   {
     id: "qc_spect",
@@ -276,7 +276,7 @@ const REPORT_TYPES = [
     format: "PDF",
     regulation: "DS 133/1984 · IAEA TECDOC-602",
     exportType: undefined,
-    pageHref: "/quality-control/spect/report",
+    pageHref: "/quality-control/historial",
   },
 ];
 

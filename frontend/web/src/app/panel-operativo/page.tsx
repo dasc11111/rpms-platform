@@ -362,7 +362,7 @@ export default async function Dashboard() {
       severity: qcPetctVencidas > 3 ? "critical" : "high",
       title: `${qcPetctVencidas} prueba${qcPetctVencidas > 1 ? "s" : ""} de QC PET/CT vencida${qcPetctVencidas > 1 ? "s" : ""}`,
       description: "Controles de calidad PET/CT fuera de frecuencia establecida.",
-      href: "/quality-control/petct/compliance",
+      href: "/quality-control",
     });
   }
 
@@ -382,7 +382,7 @@ export default async function Dashboard() {
       severity: qcGammacamaraVencidas > 3 ? "critical" : "high",
       title: `${qcGammacamaraVencidas} prueba${qcGammacamaraVencidas > 1 ? "s" : ""} de QC Gammacámara vencida${qcGammacamaraVencidas > 1 ? "s" : ""}`,
       description: "Pruebas de uniformidad, resolución o sensibilidad fuera de frecuencia IAEA TECDOC-602.",
-      href: "/quality-control/gammacamara",
+      href: "/quality-control",
     });
   }
 
@@ -392,7 +392,7 @@ export default async function Dashboard() {
       severity: qcSpectVencidas > 3 ? "critical" : "high",
       title: `${qcSpectVencidas} prueba${qcSpectVencidas > 1 ? "s" : ""} de QC SPECT vencida${qcSpectVencidas > 1 ? "s" : ""}`,
       description: "Centro de rotación o uniformidad tomográfica SPECT fuera de frecuencia IAEA TECDOC-602.",
-      href: "/quality-control/spect",
+      href: "/quality-control",
     });
   }
 
@@ -460,7 +460,7 @@ export default async function Dashboard() {
       id: "qc-petct-action",
       title: `Realizar ${qcPetctVencidas} control${qcPetctVencidas > 1 ? "es" : ""} de calidad PET/CT vencido${qcPetctVencidas > 1 ? "s" : ""}`,
       action: "Revisar pruebas PET, CT e interacción con el Físico Médico responsable.",
-      href: "/quality-control/petct/compliance",
+      href: "/quality-control",
     });
   }
 
@@ -478,7 +478,7 @@ export default async function Dashboard() {
       id: "qc-gammacamara-action",
       title: `Realizar ${qcGammacamaraVencidas} control${qcGammacamaraVencidas > 1 ? "es" : ""} de calidad de gammacámara vencido${qcGammacamaraVencidas > 1 ? "s" : ""}`,
       action: "Registrar pruebas de uniformidad, resolución y sensibilidad según IAEA TECDOC-602.",
-      href: "/quality-control/gammacamara",
+      href: "/quality-control",
     });
   }
 
@@ -487,7 +487,7 @@ export default async function Dashboard() {
       id: "qc-spect-action",
       title: `Realizar ${qcSpectVencidas} control${qcSpectVencidas > 1 ? "es" : ""} de calidad SPECT vencido${qcSpectVencidas > 1 ? "s" : ""}`,
       action: "Verificar centro de rotación y uniformidad tomográfica con el Físico Médico.",
-      href: "/quality-control/spect",
+      href: "/quality-control",
     });
   }
 
@@ -515,10 +515,10 @@ export default async function Dashboard() {
         <KPICard label="Req. normativos pendientes" value={compliancePendiente} href="/compliance" icon={FileWarning} tone={compliancePendiente > 0 ? "warning" : undefined} />
         <KPICard label="Calibraciones vencidas" value={instrumentosCalibVencida} href="/instruments" icon={ClipboardCheck} tone={instrumentosCalibVencida > 0 ? "warning" : undefined} />
         <KPICard label="Incidentes abiertos" value={incidentesAbiertos} href="/incidents" icon={AlertTriangle} tone={incidentesAbiertos > 0 ? "danger" : undefined} />
-        <KPICard label="QC PET/CT vencidas" value={qcPetctVencidas} href="/quality-control/petct/compliance" icon={Activity} tone={qcPetctVencidas > 0 ? "danger" : undefined} hint="pruebas sin realizar" />
+        <KPICard label="QC PET/CT vencidas" value={qcPetctVencidas} href="/quality-control" icon={Activity} tone={qcPetctVencidas > 0 ? "danger" : undefined} hint="pruebas sin realizar" />
         <KPICard label="QC Activímetro vencidas" value={qcActivimetroVencidas} href="/quality-control/activimetro" icon={Activity} tone={qcActivimetroVencidas > 0 ? "warning" : undefined} hint="pruebas sin realizar" />
-        <KPICard label="QC Gammacámara vencidas" value={qcGammacamaraVencidas} href="/quality-control/gammacamara" icon={Activity} tone={qcGammacamaraVencidas > 0 ? "danger" : undefined} hint="pruebas sin realizar" />
-        <KPICard label="QC SPECT vencidas" value={qcSpectVencidas} href="/quality-control/spect" icon={Activity} tone={qcSpectVencidas > 0 ? "warning" : undefined} hint="pruebas sin realizar" />
+        <KPICard label="QC Gammacámara vencidas" value={qcGammacamaraVencidas} href="/quality-control" icon={Activity} tone={qcGammacamaraVencidas > 0 ? "danger" : undefined} hint="pruebas sin realizar" />
+        <KPICard label="QC SPECT vencidas" value={qcSpectVencidas} href="/quality-control" icon={Activity} tone={qcSpectVencidas > 0 ? "warning" : undefined} hint="pruebas sin realizar" />
         <KPICard label="Exámenes PET/CT hoy" value={petctExamenesHoy} href="/petct" icon={ScanLine} hint="realizados hoy" />
         <KPICard label="Pacientes PET/CT activos" value={petctPacientesActivos} href="/petct" icon={ScanLine} tone={petctPacientesActivos > 0 ? "warning" : undefined} hint="en espera o en examen" />
         <KPICard label="Alertas QC Linac" value={linacQcAlerts} href="/linac" icon={Zap} tone={linacQcAlerts > 0 ? "danger" : undefined} hint="controles vencidos o fallidos" />
