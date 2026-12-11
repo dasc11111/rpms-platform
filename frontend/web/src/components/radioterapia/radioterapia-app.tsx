@@ -214,7 +214,7 @@ function DashboardTab({ dashboard }: any) {
   );
 }
 
-function InfoTab({ facility, actorEmail, onCreated }: any) {
+export function InfoTab({ facility, actorEmail, onCreated }: any) {
   const [form, setForm] = useState<any>({ name: "", address: "", responsibleQa: "", description: "" });
   const [saving, setSaving] = useState(false);
   const inputCls = "w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground";
@@ -268,7 +268,7 @@ function InfoTab({ facility, actorEmail, onCreated }: any) {
     </div>
   );
 }
-function BunkersTab({ facilityId, actorEmail }: any) {
+export function BunkersTab({ facilityId, actorEmail }: any) {
   const [bunkers, setBunkers] = useState<any[]>([]);
   const [bunkerId, setBunkerId] = useState<number | null>(null);
   const [shielding, setShielding] = useState<any[]>([]);
@@ -401,7 +401,7 @@ function BunkersTab({ facilityId, actorEmail }: any) {
   );
 }
 
-function SafetyTab({ facilityId, actorEmail }: any) {
+export function SafetyTab({ facilityId, actorEmail }: any) {
   const [bunkers, setBunkers] = useState<any[]>([]);
   const [bunkerId, setBunkerId] = useState<number | null>(null);
   const [devices, setDevices] = useState<any[]>([]);
@@ -567,7 +567,7 @@ function SafetyTab({ facilityId, actorEmail }: any) {
     </div>
   );
 }
-function SurveysTab({ facilityId, actorEmail }: any) {
+export function SurveysTab({ facilityId, actorEmail }: any) {
   const [bunkers, setBunkers] = useState<any[]>([]);
   const [bunkerId, setBunkerId] = useState<number | null>(null);
   const [surveys, setSurveys] = useState<any[]>([]);
@@ -826,7 +826,7 @@ function AuditsTab({ facilityId, actorEmail }: any) {
     </div>
   );
 }
-function TrainingTab({ facilityId, actorEmail }: any) {
+export function TrainingTab({ facilityId, actorEmail }: any) {
   const [trainings, setTrainings] = useState<any[]>([]);
   const [competencies, setCompetencies] = useState<any[]>([]);
   const [trainingForm, setTrainingForm] = useState<any>({ status: "vigente" });
@@ -958,7 +958,7 @@ function TrainingTab({ facilityId, actorEmail }: any) {
   );
 }
 
-function HistoryTab() {
+export function HistoryTab() {
   const [history, setHistory] = useState<any[]>([]);
   useEffect(() => {
     fetch("/api/radioterapia/history").then((r) => r.json()).then((data) => {

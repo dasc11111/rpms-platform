@@ -2,10 +2,9 @@ import { NextResponse, NextRequest } from "next/server";
 import { put } from "@vercel/blob";
 import { sql } from "@/lib/db";
 import { ensureLinacTables, logLinacAudit } from "@/lib/linac";
+import { evaluarPrueba, evaluarFila } from "@/lib/rt-qc";
 import {
 ensureQcExtendedTables,
-computeDeviationPct,
-computeSemaphore,
 findCurrentBaseline,
 generateQcAlert,
 logQcAudit,
@@ -34,7 +33,14 @@ AND (${semaphore}::text IS NULL OR semaphore = ${semaphore}::text)
 ORDER BY test_date DESC, id DESC
 LIMIT 1000;
 `;
-return NextResponse.json({ ok: true, tests: rows });
+// Re‑evalúa cada fila con la regla física correcta (relativa / absoluta /
+// funcional): filas antiguas guardaron "cumple" y semáforo verde aunque
+// estuvieran fuera de tolerancia (p. ej. láser 3,5 mm con tolerancia 2 mm).
+const tests = rows.map((r) => {
+  const ev = evaluarFila(r);
+  return { ...r, semaphore: ev.semaforo === "sin_dato" ? r.semaphore : ev.semaforo, evaluation: ev };
+});
+return NextResponse.json({ ok: true, tests });
 }
 
 export async function POST(request: Request) {
@@ -51,7 +57,7 @@ const expectedValue = (form.get("expectedValue") as string) || null;
 const obtainedValue = (form.get("obtainedValue") as string) || null;
 const tolerance = (form.get("tolerance") as string) || null;
 const unit = (form.get("unit") as string) || null;
-const status = (form.get("status") as string) || "cumple";
+const statusFuncional = (form.get("status") as string) || "cumple";
 const observations = (form.get("observations") as string) || null;
 const responsible = (form.get("responsible") as string) || null;
 const procedureText = (form.get("procedure") as string) || null;
@@ -76,10 +82,13 @@ fileName = file.name;
 mimeType = file.type || null;
 }
 
-const baseline = await findCurrentBaseline(linacId, measurementType, modality, energy);
+const baseline = await findCurrentBaseline(linacId, measurementType ?? "", modality, energy);
 const effectiveExpected = expectedValue || (baseline && baseline.referenceValue != null ? String(baseline.referenceValue) : null);
-const deviationPct = computeDeviationPct(effectiveExpected, obtainedValue);
-const semaphore = computeSemaphore(status, deviationPct, tolerance);
+const ev = evaluarPrueba({ esperado: effectiveExpected, obtenido: obtainedValue, tolerancia: tolerance, unidad: unit, estadoFuncional: statusFuncional });
+const deviationPct = ev.modo === "relativa" ? ev.desviacionPct : ev.desviacion;
+const semaphore = ev.semaforo === "sin_dato" ? "verde" : ev.semaforo;
+// El estado ya no lo elige el usuario: se deriva de la evaluación.
+const status = ev.cumple === false ? "no_cumple" : "cumple";
 const baselineVersion = baseline ? baseline.version : null;
 const baselineId = baseline ? baseline.id : null;
 const baselineValue = baseline && baseline.referenceValue != null ? String(baseline.referenceValue) : null;
@@ -102,14 +111,14 @@ RETURNING id;
 const testId = rows[0]!.id;
 
 if (semaphore !== "verde") {
-const msg = `Prueba "${testName}" (${periodicity}) fuera de tolerancia: desviacion ${deviationPct ?? "N/A"}% - semaforo ${semaphore}.`;
+const msg = `Prueba "${testName}" (${periodicity}): ${ev.texto}`;
 await generateQcAlert(linacId, testId, periodicity, testName, semaphore, msg);
 }
 
 await logLinacAudit("create_linac_qc_test", responsible, { linacId, periodicity, testName, status, semaphore, deviationPct });
 await logQcAudit("create_linac_qc_test", responsible, { linacId, periodicity, testName, status, semaphore, deviationPct, baselineId });
 
-return NextResponse.json({ ok: true, id: testId, semaphore, deviationPct, baseline });
+return NextResponse.json({ ok: true, id: testId, semaphore, deviationPct, baseline, evaluation: ev });
 }
 
 
@@ -119,13 +128,30 @@ export async function PATCH(request: NextRequest) {
   const body = await request.json();
   const id = Number(body.id);
   if (!id) return NextResponse.json({ ok: false, error: "id es obligatorio." }, { status: 400 });
+  // Antes escribía columnas inexistentes (measured_value, notes). Ahora usa
+  // obtained_value / observations y recalcula desviación y semáforo.
+  const { rows: prev } = await sql`SELECT * FROM linac_qc_tests WHERE id = ${id}`;
+  if (!prev[0]) return NextResponse.json({ ok: false, error: "Registro CQ no encontrado." }, { status: 404 });
+  const p0 = prev[0];
+  const obtenido = body.obtainedValue ?? body.measuredValue ?? p0.obtained_value;
+  const ev = evaluarPrueba({
+    esperado: body.expectedValue ?? p0.expected_value ?? p0.baseline_value, obtenido,
+    tolerancia: body.tolerance ?? p0.tolerance, unidad: body.unit ?? p0.unit, estadoFuncional: body.status ?? p0.status,
+  });
+  const dev = ev.modo === "relativa" ? ev.desviacionPct : ev.desviacion;
   const { rows } = await sql`
     UPDATE linac_qc_tests SET
       test_date = COALESCE(${body.testDate ?? null}::date, test_date),
-      measured_value = COALESCE(${body.measuredValue ?? null}::numeric, measured_value),
-      notes = COALESCE(${body.notes ?? null}, notes),
-      status = COALESCE(${body.status ?? null}, status),
-      responsible = COALESCE(${body.responsible ?? null}, responsible)
+      expected_value = COALESCE(${body.expectedValue ?? null}, expected_value),
+      obtained_value = ${obtenido == null ? null : String(obtenido)},
+      tolerance = COALESCE(${body.tolerance ?? null}, tolerance),
+      unit = COALESCE(${body.unit ?? null}, unit),
+      observations = COALESCE(${body.observations ?? body.notes ?? null}, observations),
+      status = ${ev.cumple === false ? "no_cumple" : "cumple"},
+      deviation_pct = ${dev},
+      semaphore = ${ev.semaforo === "sin_dato" ? "verde" : ev.semaforo},
+      responsible = COALESCE(${body.responsible ?? null}, responsible),
+      updated_at = now()
     WHERE id = ${id} RETURNING *
   `;
   if (!rows[0]) return NextResponse.json({ ok: false, error: "Registro CQ no encontrado." }, { status: 404 });

@@ -59,6 +59,13 @@ const nextConfig = {
       ],
       // EPP: el inventario general (tabla antigua ppe_items) se unificó en /ppe-radiation.
       [{ source: "/ppe", destination: "/ppe-radiation/inventario", permanent: false }],
+      // Radioterapia (dic. 2026): un solo panel y una sola lista de incidentes.
+      // Tablas y APIs anteriores (linac_incidents, linac_records…) se conservan.
+      [
+        { source: "/linac/dashboard", destination: "/radioterapia", permanent: false },
+        { source: "/linac/incidents", destination: "/radioterapia/incidentes", permanent: false },
+        { source: "/linac/records", destination: "/linac/uso-clinico", permanent: false },
+      ],
     );
   },
   async headers() {

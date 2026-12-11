@@ -598,7 +598,7 @@ return (
   );
 }
 
-function InfoTab({ unit, actorEmail, onSaved, onCreated }: any) {
+export function InfoTab({ unit, actorEmail, onSaved, onCreated }: any) {
 const [form, setForm] = useState<any>({});
 const [saving, setSaving] = useState(false);
 const [isNew, setIsNew] = useState(!unit);
@@ -701,7 +701,7 @@ className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-foregr
 );
 }
 
-function AuthTab({ unitId, actorEmail }: any) {
+export function AuthTab({ unitId, actorEmail }: any) {
 const [list, setList] = useState<any[]>([]);
 const [docType, setDocType] = useState(AUTH_TYPES[0]!.value);
 const [documentNumber, setDocumentNumber] = useState("");
@@ -796,7 +796,7 @@ className="mt-2 flex items-center gap-1 rounded bg-accent px-3 py-1.5 text-xs fo
 );
 }
 
-function ClinicalTab({ unitId, actorEmail }: any) {
+export function ClinicalTab({ unitId, actorEmail }: any) {
 const [list, setList] = useState<any[]>([]);
 const [form, setForm] = useState<any>({});
 const [saving, setSaving] = useState(false);
@@ -1162,7 +1162,7 @@ return (
 );
 }
 
-function DocumentsTab({ unitId, actorEmail }: any) {
+export function DocumentsTab({ unitId, actorEmail }: any) {
 const [list, setList] = useState<any[]>([]);
 const [q, setQ] = useState("");
 const [title, setTitle] = useState("");
@@ -1233,7 +1233,7 @@ return (
 );
 }
 
-function HistoryTab() {
+export function HistoryTab() {
 const [history, setHistory] = useState<any[]>([]);
 useEffect(() => {
 fetch("/api/linac/history").then((r) => r.json()).then((data) => {
