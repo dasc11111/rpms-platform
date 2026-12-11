@@ -174,7 +174,7 @@ export function PaginaLinac({ titulo, guia, children }: {
   return (
     <SeccionRt titulo={titulo} guia={guia} derecha={<SelectorLinac ctx={ctx} />}>
       {ctx.cargando ? <Esqueleto /> : ctx.id ? children({ unitId: ctx.id, unit: ctx.unidad, actorEmail: user?.email || null, recargar: ctx.recargar }) : (
-        <EstadoVacio titulo="Aún no hay un acelerador registrado" texto="Registre primero el equipo (marca, modelo, serie y sala). Todas las pruebas, mantenciones y documentos quedan asociados a él." accion={{ href: "/linac", label: "Registrar acelerador" }} />
+        <EstadoVacio titulo="Aún no hay un acelerador registrado" texto="El hospital aún no tiene acelerador propio. Cuando se instale, regístrelo aquí (marca, modelo, serie y sala): todas las pruebas, mantenciones y documentos quedan asociados a él. Mientras tanto, la ruta de habilitación está en el Panel." accion={{ href: "/linac", label: "Registrar acelerador" }} />
       )}
     </SeccionRt>
   );
@@ -190,7 +190,7 @@ export function PaginaInstalacion({ titulo, guia, children }: {
   return (
     <SeccionRt titulo={titulo} guia={guia} derecha={<SelectorInstalacion ctx={ctx} />}>
       {ctx.cargando ? <Esqueleto /> : ctx.id ? children({ facilityId: ctx.id, facility: ctx.instalacion, actorEmail: user?.email || null }) : (
-        <EstadoVacio titulo="Aún no hay una instalación de radioterapia registrada" texto="La instalación agrupa búnkeres, dispositivos de seguridad, incidentes, auditorías y capacitación. Regístrela en la ficha técnica." accion={{ href: "/linac", label: "Ir a la ficha técnica" }} />
+        <EstadoVacio titulo="Aún no hay una instalación de radioterapia registrada" texto="El hospital aún no tiene servicio de radioterapia. Cuando se habilite, registre la instalación en la ficha técnica: agrupa búnkeres, dispositivos de seguridad, incidentes, auditorías y capacitación." accion={{ href: "/linac", label: "Ir a la ficha técnica" }} />
       )}
     </SeccionRt>
   );

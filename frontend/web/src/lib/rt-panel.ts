@@ -25,6 +25,7 @@ export interface PanelRT {
   hoy: string;
   linac: { id: number; nombre: string; estado: string; sala: string | null; energias: string | null } | null;
   unidades: number;
+  instalaciones: number;
   cc: {
     plan: EstadoPlan[];
     vencidas: number; nunca: number; alDia: number; total: number;
@@ -65,8 +66,9 @@ export async function panelRadioterapia(): Promise<PanelRT> {
     id: Number(u.id), nombre: [u.brand, u.model].filter(Boolean).join(" ") || "Acelerador", estado: String(u.operational_status ?? "activo"),
     sala: u.room ?? null, energias: [u.photon_energies, u.electron_energies].filter(Boolean).join(" · ") || null,
   } : null;
-  if (!linac) alertas.push({ nivel: "info", area: "Equipo", texto: "No hay acelerador registrado: regístrelo para habilitar el control de calidad.", href: "/linac" });
-  else if (linac.estado !== "activo") alertas.push({ nivel: "critica", area: "Equipo", texto: `El acelerador está "${linac.estado.replace(/_/g, " ")}": confirme que no se programen tratamientos.`, href: "/linac" });
+  const instalaciones = n((await intento(async () => (await sql`SELECT COUNT(*)::int AS c FROM rt_facilities WHERE status IS DISTINCT FROM 'eliminado'`).rows[0]?.c)));
+  if (!linac && instalaciones > 0) alertas.push({ nivel: "info", area: "Equipo", texto: "No hay acelerador registrado: regístrelo para habilitar el control de calidad.", href: "/linac" });
+  else if (linac && linac.estado !== "activo") alertas.push({ nivel: "critica", area: "Equipo", texto: `El acelerador está "${linac.estado.replace(/_/g, " ")}": confirme que no se programen tratamientos.`, href: "/linac" });
 
   // 1 ── Control de calidad
   const cc = linac ? await intento(async () => {
@@ -234,5 +236,5 @@ export async function panelRadioterapia(): Promise<PanelRT> {
   const orden = { critica: 0, media: 1, info: 2 } as const;
   alertas.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
 
-  return { hoy, linac, unidades: unidades.length, cc, autorizaciones, mantencion, seguridad, levantamientos, eventos, capacitacion, personal, instrumentos, blindaje, simulacro, alertas };
+  return { hoy, linac, unidades: unidades.length, instalaciones, cc, autorizaciones, mantencion, seguridad, levantamientos, eventos, capacitacion, personal, instrumentos, blindaje, simulacro, alertas };
 }

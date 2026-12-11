@@ -10,6 +10,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import type { PanelRT, AlertaRT } from "@/lib/rt-panel";
 import { FRECUENCIAS } from "@/lib/rt-qc";
 import { Esqueleto } from "./rt-contexto";
+import { HOSPITAL_RT } from "@/lib/rt-hospital";
 
 type Veredicto = "ok" | "atencion" | "critico" | "sin_datos";
 const VER: Record<Veredicto, { label: string; cls: string; icon: typeof CheckCircle2 }> = {
@@ -56,6 +57,7 @@ export function PanelRadioterapia() {
   const v2 = veredicto(p.alertas, ["Regulatorio", "Capacitación"], !!p.autorizaciones?.length);
   const v3 = veredicto(p.alertas, ["Seguridad", "Protección radiológica", "Dosimetría"], !!p.seguridad?.dispositivos || !!p.levantamientos?.ultimo);
   const v4 = veredicto(p.alertas, ["Eventos", "CAPA", "Riesgos", "Emergencias"], !!p.eventos);
+  const sinServicio = p.unidades === 0 && p.instalaciones === 0;
   const autVig = (p.autorizaciones ?? []).filter((a) => a.dias === null || a.dias >= 0).length;
 
   return (
@@ -64,7 +66,9 @@ export function PanelRadioterapia() {
         <div>
           <h1 className="text-xl font-semibold text-foreground">Panel de Radioterapia</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Estado del acelerador, del programa de garantía de calidad y de la protección radiológica del servicio, en una sola vista.
+            {sinServicio
+              ? `${HOSPITAL_RT.nombre}: el hospital aún no tiene un servicio de radioterapia propio. Esta vista muestra qué preparar para cuando se habilite.`
+              : "Estado del acelerador, del programa de garantía de calidad y de la protección radiológica del servicio, en una sola vista."}{" "}
             Datos al {fecha(p.hoy)}; se calculan a partir de los registros del módulo y de Trabajadores, Dosimetría, Instrumentos, Blindaje y Emergencias.
           </p>
         </div>
@@ -84,6 +88,7 @@ export function PanelRadioterapia() {
         </div>
       </div>
 
+      {sinServicio ? <Preparacion p={p} /> : (<>
       {/* Qué hacer ahora */}
       <section className="rounded-lg border border-border bg-surface">
         <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -191,6 +196,8 @@ export function PanelRadioterapia() {
         </section>
       </div>
 
+      </>)}
+
       {/* Interconexión */}
       <section>
         <h2 className="text-sm font-semibold text-foreground">Datos de otros módulos del sistema</h2>
@@ -207,6 +214,7 @@ export function PanelRadioterapia() {
         </div>
       </section>
 
+      {!sinServicio && (<>
       {/* Ciclo de vida */}
       <section className="rounded-lg border border-border bg-surface p-4">
         <h2 className="text-sm font-semibold text-foreground">Ciclo de vida del acelerador</h2>
@@ -237,6 +245,7 @@ export function PanelRadioterapia() {
           </p>
         ) : null}
       </section>
+      </>)}
     </div>
   );
 }
@@ -284,5 +293,53 @@ function Enlace({ icon: Icon, titulo, valor, detalle, href }: { icon: typeof Use
       <p className="mt-1 text-lg font-semibold text-foreground">{valor}</p>
       <p className="text-xs text-muted-foreground">{detalle}</p>
     </Link>
+  );
+}
+
+function Preparacion({ p }: { p: PanelRT }) {
+  const pasos: { t: string; d: string; h: string; hecho: boolean; ref: string }[] = [
+    { t: "Diseño de blindaje del búnker", d: "Calcular barreras primarias, secundarias, laberinto y puerta con la carga de trabajo prevista.", h: "/blindaje", hecho: (p.blindaje?.disenos ?? 0) > 0, ref: "NCRP 151 · IAEA SRS 47" },
+    { t: "Autorización de construcción y operación", d: "Instalación de 1ª categoría: la otorga la CCHEN. Registre la resolución en Equipos › CCHEN.", h: "/equipment", hecho: false, ref: "DS 133/1984 · DS 3/1985" },
+    { t: "Registrar la instalación y el acelerador", d: "Ficha de la instalación (búnkeres, responsable de PR) y del equipo (marca, modelo, serie, energías).", h: "/linac", hecho: p.instalaciones > 0 || p.unidades > 0, ref: "IAEA SSG‑46" },
+    { t: "Personal ocupacionalmente expuesto", d: "Asignar el servicio Radioterapia a cada trabajador en Trabajadores: su dosimetría y capacitación aparecen solas aquí.", h: "/radioterapia/personal", hecho: (p.personal?.poe ?? 0) > 0, ref: "DS 3/1985 · GSR Part 3" },
+    { t: "Aceptación, comisionamiento y línea base", d: "Pruebas del contrato, datos de haz para el TPS y valores de referencia aprobados.", h: "/linac/acceptance", hecho: false, ref: "AAPM TG‑106 · MPPG 8.b" },
+    { t: "Programa de control de calidad", d: "Plan TG‑142 ya cargado (diario, semanal, mensual, anual) con tolerancias y evaluación automática.", h: "/linac/qc", hecho: false, ref: "AAPM TG‑142 · TG‑198" },
+  ];
+  return (
+    <>
+      <section className="rounded-lg border border-info/30 bg-info/5 p-4">
+        <div className="flex items-start gap-3">
+          <Info className="mt-0.5 h-5 w-5 shrink-0 text-info" />
+          <div className="text-sm text-foreground">
+            <p className="font-medium">{HOSPITAL_RT.nombre} · {HOSPITAL_RT.direccion}</p>
+            <p className="mt-1 text-muted-foreground">{HOSPITAL_RT.situacion}</p>
+            <p className="mt-1 text-muted-foreground">No hay registros de radioterapia en el sistema: no se muestran indicadores para no presentar datos que no existen. Siga los pasos de abajo cuando el proyecto avance; cada paso se marca solo a partir de lo que registre.</p>
+          </div>
+        </div>
+      </section>
+      <section className="rounded-lg border border-border bg-surface">
+        <div className="border-b border-border px-4 py-2.5">
+          <h2 className="text-sm font-semibold text-foreground">Ruta para habilitar el servicio</h2>
+          <p className="text-xs text-muted-foreground">Orden recomendado. El blindaje y la autorización van antes de instalar el equipo.</p>
+        </div>
+        <ol className="divide-y divide-border">
+          {pasos.map((x, i) => (
+            <li key={i}>
+              <Link href={x.h} className="flex items-start gap-3 px-4 py-3 hover:bg-muted/50">
+                <span className={"flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold " + (x.hecho ? "bg-success text-white" : "bg-muted text-foreground")}>
+                  {x.hecho ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+                </span>
+                <span className="flex-1">
+                  <span className="block text-sm font-medium text-foreground">{x.t}</span>
+                  <span className="block text-xs text-muted-foreground">{x.d}</span>
+                </span>
+                <span className="hidden shrink-0 text-xs text-muted-foreground md:block">{x.ref}</span>
+                <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </>
   );
 }
