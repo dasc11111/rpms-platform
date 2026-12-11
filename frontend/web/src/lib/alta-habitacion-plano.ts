@@ -30,9 +30,10 @@ export const PLANO = {
   // Baño en la esquina superior derecha; puerta en su muro izquierdo, bisagra abajo.
   bano: { x: 99, y: 0, w: 71, h: 89 } as Rect,
   puertaBano: { x: 99, y1: 45, y2: 85 },
-  lavamanos: { x: 103, y: 4, w: 22, h: 26 } as Rect,
+  // WC contra el muro superior (estanque arriba); lavamanos contra el muro derecho.
+  wc: { x: 105, y: 3, w: 18, h: 28 } as Rect,
   ducha: { x: 133, y: 3, w: 34, h: 35 } as Rect,
-  wc: { x: 151, y: 55, w: 15, h: 27 } as Rect,
+  lavamanos: { x: 146, y: 54, w: 21, h: 26 } as Rect,
   // Cama junto al muro derecho, con la cabecera contra él.
   cama: { x: 70, y: 124, w: 97, h: 42 } as Rect,
   almohada: { x: 153, y: 128, w: 11, h: 34 } as Rect,
@@ -47,9 +48,9 @@ export const PLANO_ROTULOS: { t: string; x: number; y: number; tam?: number; cen
   { t: "Sala 8,69 m²", x: 74, y: 113 },
   { t: "Baño", x: 141, y: 45, tam: 5.4 },
   { t: "2,41 m²", x: 141, y: 51, tam: 5.4 },
-  { t: "Lo", x: 114, y: 36, tam: 5, centro: true },
+  { t: "WC", x: 114, y: 37, tam: 5, centro: true },
   { t: "Ducha", x: 150, y: 20, tam: 5, centro: true },
-  { t: "WC", x: 158.5, y: 88, tam: 5, centro: true },
+  { t: "Lo", x: 156.5, y: 86, tam: 5, centro: true },
   { t: "Cama", x: 108, y: 147, centro: true },
   { t: "Ventanilla", x: 4, y: 31, tam: 5 },
   { t: "de traspaso", x: 4, y: 37, tam: 5 },
@@ -61,8 +62,8 @@ export const PLANO_ROTULOS: { t: string; x: number; y: number; tam?: number; cen
 export const PLANO_PUNTOS: Record<string, { x: number; y: number }> = {
   piso_bano_sala: { x: 40, y: 140 },
   manillas_puertas: { x: 52, y: 50 },
-  interior_lavamanos: { x: 114, y: 17 },
-  interior_contorno_wc: { x: 158.5, y: 68 },
+  interior_lavamanos: { x: 156.5, y: 67 },
+  interior_contorno_wc: { x: 114, y: 19 },
   bolsa_ropa_cama: { x: 19, y: 70 },
   bolsas_basura_comun_sala: { x: 19, y: 92 },
   bolsa_basura_bano: { x: 124, y: 62 },

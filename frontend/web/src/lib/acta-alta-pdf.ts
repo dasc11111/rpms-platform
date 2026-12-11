@@ -342,9 +342,9 @@ export async function generarActaAltaPdf(record: Record<string, any>, inst: Inst
   caja(ducha, FONDO, GRIS);
   color([255, 255, 255], "fill");
   doc.circle(X(ducha.x + ducha.w / 2), Y(ducha.y + ducha.h - 8), S(2.2), "FD");
-  caja({ x: wc.x + wc.w - 4, y: wc.y + 4, w: 4, h: wc.h - 8 }, FONDO, GRIS);
+  caja({ x: wc.x + 3, y: wc.y, w: wc.w - 6, h: 5 }, FONDO, GRIS);
   color([255, 255, 255], "fill");
-  doc.ellipse(X(wc.x + (wc.w - 4) / 2), Y(wc.y + wc.h / 2), S((wc.w - 4) / 2), S(wc.h / 2), "FD");
+  doc.ellipse(X(wc.x + wc.w / 2), Y(wc.y + 5 + (wc.h - 5) / 2), S(wc.w / 2), S((wc.h - 5) / 2), "FD");
   caja(PLANO.cama, FONDO, GRIS, 0.6, 3);
   caja(PLANO.almohada, [255, 255, 255], GRIS, 0.5, 2);
   doc.setLineDashPattern([2, 2], 0);
