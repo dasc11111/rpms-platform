@@ -50,6 +50,13 @@ const nextConfig = {
         "dashboard", "alerts", "compliance", "trend", "report", "baseline", "constancy", "purity",
         "radionuclide-accuracy", "equipment", "inspection", "audit", "evidence", "service-events",
       ].map((v) => ({ source: `/quality-control/activimetro/${v}`, destination: "/quality-control/activimetro", permanent: false })),
+      // Control de calidad (dic. 2026): gammacámara, SPECT y PET/CT (27 pantallas
+      // sin datos) se reemplazaron por el programa único TECDOC‑602.
+      // Tablas qc_gammacamara_*, qc_spect_*, qc_petct_* y sus APIs se conservan.
+      ["gammacamara", "spect", "petct"].flatMap((m) => [
+        { source: `/quality-control/${m}`, destination: "/quality-control", permanent: false },
+        { source: `/quality-control/${m}/:path*`, destination: "/quality-control/historial", permanent: false },
+      ]),
       // Terapia I‑131: se eliminó el aislamiento; estadísticas y exportación
       // quedaron dentro del Panel y de Registros.
       [

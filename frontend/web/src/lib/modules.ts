@@ -209,17 +209,18 @@ export const MODULES: AppModule[] = [
     slug: "control-calidad",
     title: "Control de Calidad",
     short: "Control de Calidad",
-    description: "Garantía de calidad de equipos de medicina nuclear con líneas base, tolerancias y tendencias. El CC del acelerador está en Radioterapia.",
+    description: "Programa OIEA TECDOC‑602 para activímetro, contadores, sonda de captación, gammacámara, SPECT y PET/CT: controles diarios, líneas base, tolerancias, tendencias y POE. El CC del acelerador está en Radioterapia.",
     icon: CheckSquare,
     home: "/quality-control",
     sections: [
       {
         title: "Medicina nuclear",
         links: [
-          { href: "/quality-control", label: "Panel de control de calidad" },
-          { href: "/quality-control/gammacamara", label: "Gammacámara" },
-          { href: "/quality-control/spect", label: "SPECT" },
-          { href: "/quality-control/petct", label: "PET/CT" },
+          { href: "/quality-control", label: "Panel de control de calidad", hint: "Qué toca hoy y si cada equipo está apto" },
+          { href: "/quality-control/registrar", label: "Registrar control", hint: "Guiado, con evaluación en vivo" },
+          { href: "/quality-control/historial", label: "Historial y tendencias" },
+          { href: "/quality-control/equipos", label: "Equipos y líneas base" },
+          { href: "/quality-control/programa", label: "Programa y procedimientos", hint: "TECDOC‑602 con esquemas y POE en PDF" },
         ],
       },
     ],
