@@ -242,7 +242,7 @@ export const MODULES: AppModule[] = [
           { href: "/linac/acceptance", label: "Puesta en servicio", hint: "Aceptación, comisionamiento, datos de haz y línea base" },
           { href: "/linac/qc", label: "Control de calidad LINAC", hint: "Plan TG‑142, registro, tendencias, alertas e instrumentos" },
           { href: "/linac/maintenance", label: "Mantenimiento LINAC" },
-          { href: "/radioterapia/blindaje", label: "Protección radiológica", hint: "Búnker, levantamientos, seguridad, vigilancia y personal" },
+          { href: "/radioterapia/proteccion", label: "Protección radiológica", hint: "Programa CCHEN NS‑04.0, verificación de seguridad, levantamiento radiométrico, blindaje y personal" },
           { href: "/radioterapia/incidentes", label: "Eventos y riesgos", hint: "Incidentes, matriz de riesgos y CAPA" },
           { href: "/radioterapia/auditorias", label: "Auditorías de radioterapia" },
           { href: "/radioterapia/capacitacion", label: "Capacitación de radioterapia" },

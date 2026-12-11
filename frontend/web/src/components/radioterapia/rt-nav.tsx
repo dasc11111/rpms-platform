@@ -48,12 +48,12 @@ export const RT_TABS: Tab[] = [
   },
   { href: "/linac/maintenance", label: "Mantenimiento" },
   {
-    href: "/radioterapia/blindaje", label: "Protección radiológica",
+    href: "/radioterapia/proteccion", label: "Protección radiológica",
     sub: [
+      { href: "/radioterapia/proteccion", label: "Programa y cumplimiento" },
+      { href: "/radioterapia/proteccion/verificacion", label: "Verificación de seguridad" },
+      { href: "/radioterapia/proteccion/levantamiento", label: "Levantamiento radiométrico" },
       { href: "/radioterapia/blindaje", label: "Búnker y blindaje" },
-      { href: "/radioterapia/levantamientos", label: "Levantamientos radiométricos" },
-      { href: "/radioterapia/seguridad", label: "Dispositivos de seguridad" },
-      { href: "/linac/radiation", label: "Vigilancia radiológica" },
       { href: "/radioterapia/personal", label: "Personal y dosimetría" },
     ],
   },

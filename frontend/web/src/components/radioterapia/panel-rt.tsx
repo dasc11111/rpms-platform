@@ -131,7 +131,7 @@ export function PanelRadioterapia() {
             ["Próximo vencimiento", proximoVenc(p)],
             ["Capacitaciones vencidas", p.capacitacion ? String(p.capacitacion.vencidas) : "—"],
           ]} />
-        <Pregunta icon={ShieldCheck} titulo="¿Protección radiológica controlada?" v={v3} href="/radioterapia/seguridad" accion="Ver seguridad"
+        <Pregunta icon={ShieldCheck} titulo="¿Protección radiológica controlada?" v={v3} href="/radioterapia/proteccion" accion="Ver protección radiológica"
           datos={[
             ["Dispositivos no conformes", p.seguridad ? `${p.seguridad.noConformes} de ${p.seguridad.dispositivos}` : "—"],
             ["Último levantamiento", fecha(p.levantamientos?.ultimo)],
