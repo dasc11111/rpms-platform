@@ -103,7 +103,7 @@ export const MODULE_LABELS: Record<string, string> = {
   "/linac/trends": "Tendencias LINAC",
   "/linac/documents": "Documentos LINAC",
   "/linac/authorizations": "Autorizaciones LINAC",
-  "/linac/radiation": "Protección Radiológica LINAC",
+  "/radioterapia/proteccion": "Protección Radiológica en Radioterapia",
   "/linac/alerts": "Alertas LINAC",
   "/linac/records": "Registros LINAC",
   "/linac/commissioning": "Comisionamiento LINAC",

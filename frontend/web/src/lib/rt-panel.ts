@@ -18,6 +18,8 @@
 import { sql } from "@/lib/db";
 import { estadoDelPlan, evaluarFila, hoyChile, type EstadoPlan } from "@/lib/rt-qc";
 import { WORKER_QUARTER_CTE } from "@/lib/dosimetry-doses";
+import { asegurarTablasPR } from "@/lib/rt-pr-db";
+import { verificacionVigente } from "@/lib/rt-pr";
 
 export interface AlertaRT { nivel: "critica" | "media" | "info"; area: string; texto: string; href: string }
 
@@ -35,7 +37,7 @@ export interface PanelRT {
   } | null;
   autorizaciones: { tipo: string; numero: string | null; vence: string | null; dias: number | null }[] | null;
   mantencion: { ultima: string | null; proxima: string | null; correctivas12: number; detencionH12: number } | null;
-  seguridad: { dispositivos: number; noConformes: number; sinVerificar30: number; ultimaVerif: string | null } | null;
+  seguridad: { dispositivos: number; noConformes: number; sinVerificar30: number; ultimaVerif: string | null; apto: boolean | null } | null;
   levantamientos: { ultimo: string | null; maxUsvH: number | null; n12: number } | null;
   eventos: { incidentesAbiertos: number; incidentes12: number; cuasi12: number; riesgosAltos: number; capaAbiertas: number; capaVencidas: number; auditoriasAbiertas: number } | null;
   capacitacion: { vigentes: number; porVencer60: number; vencidas: number } | null;
@@ -137,30 +139,34 @@ export async function panelRadioterapia(): Promise<PanelRT> {
     return { ultima: d(rows[0]?.ultima), proxima: d(rows[0]?.proxima), correctivas12: n(rows[0]?.corr), detencionH12: n(rows[0]?.det) };
   }) : null;
 
-  // 3 ── Protección radiológica
+  // 3 ── Protección radiológica (programa CCHEN NS‑04.0: lib/rt-pr-db.ts)
+  await intento(asegurarTablasPR);
   const seguridad = await intento(async () => {
-    const { rows } = await sql`SELECT d.id, d.status, MAX(c.check_date)::text AS ultima,
-        (array_agg(c.result ORDER BY c.check_date DESC))[1] AS ultimo
-      FROM rt_safety_devices d LEFT JOIN rt_safety_device_checks c ON c.device_id = d.id GROUP BY d.id, d.status`;
-    const hace30 = new Date(Date.parse(hoy) - 30 * 86400000).toISOString().slice(0, 10);
+    const { rows } = await sql`SELECT v.fecha::text AS fecha, v.apto, v.no_conformes::int AS nc, COUNT(i.item_id)::int AS items
+      FROM rt_pr_verificaciones v LEFT JOIN rt_pr_verificacion_items i ON i.verificacion_id = v.id
+      GROUP BY v.id ORDER BY v.fecha DESC, v.id DESC LIMIT 1`;
+    const r = rows[0];
+    const { rows: dia } = await sql`SELECT MAX(fecha)::text AS f FROM rt_pr_verificaciones`;
     return {
-      dispositivos: rows.length,
-      noConformes: rows.filter((r) => (r.ultimo && r.ultimo !== "conforme") || (r.status && r.status !== "conforme" && r.status !== "activo")).length,
-      sinVerificar30: rows.filter((r) => !r.ultima || String(r.ultima) < hace30).length,
-      ultimaVerif: rows.map((r) => d(r.ultima)).filter(Boolean).sort().pop() ?? null,
+      dispositivos: r ? n(r.items) : 0,
+      noConformes: r ? n(r.nc) : 0,
+      sinVerificar30: linac && !verificacionVigente("diaria", d(dia[0]?.f), hoy) ? 1 : 0,
+      ultimaVerif: d(r?.fecha),
+      apto: r ? Boolean(r.apto) : null,
     };
   });
-  if (seguridad?.noConformes) alertas.push({ nivel: "critica", area: "Seguridad", texto: `${seguridad.noConformes} dispositivo(s) de seguridad no conforme(s).`, href: "/radioterapia/seguridad" });
-  if (seguridad?.sinVerificar30) alertas.push({ nivel: "media", area: "Seguridad", texto: `${seguridad.sinVerificar30} dispositivo(s) sin verificación registrada en 30 días.`, href: "/radioterapia/seguridad" });
+  if (seguridad?.apto === false) alertas.push({ nivel: "critica", area: "Seguridad", texto: `Barreras de seguridad: equipo NO apto para tratar (verificación del ${seguridad.ultimaVerif}).`, href: "/radioterapia/proteccion/verificacion" });
+  else if (seguridad?.noConformes) alertas.push({ nivel: "media", area: "Seguridad", texto: `${seguridad.noConformes} ítem(s) de seguridad no conforme(s) en la última verificación.`, href: "/radioterapia/proteccion/verificacion" });
+  if (seguridad?.sinVerificar30) alertas.push({ nivel: "media", area: "Seguridad", texto: "Sin verificación diaria de barreras de seguridad vigente.", href: "/radioterapia/proteccion/verificacion" });
 
   const levantamientos = await intento(async () => {
-    const { rows } = await sql`SELECT MAX(survey_date)::text AS ultimo,
-        MAX(CASE WHEN lower(unit) LIKE 'µsv/h' OR lower(unit) LIKE 'usv/h' OR lower(unit) LIKE 'μsv/h' THEN measured_value END)::float AS mx,
-        COUNT(*) FILTER (WHERE survey_date >= CURRENT_DATE - INTERVAL '12 months')::int AS n12 FROM rt_radiation_surveys`;
+    const { rows } = await sql`SELECT MAX(l.fecha)::text AS ultimo, MAX(p.tasa_usv_h)::float AS mx,
+        COUNT(DISTINCT l.id) FILTER (WHERE l.fecha >= CURRENT_DATE - INTERVAL '12 months')::int AS n12
+      FROM rt_pr_levantamientos l LEFT JOIN rt_pr_puntos p ON p.levantamiento_id = l.id`;
     return { ultimo: d(rows[0]?.ultimo), maxUsvH: rows[0]?.mx == null ? null : Number(rows[0].mx), n12: n(rows[0]?.n12) };
   });
-  if (levantamientos && (!levantamientos.ultimo || diasHasta(levantamientos.ultimo, hoy)! < -365)) {
-    alertas.push({ nivel: "media", area: "Protección radiológica", texto: "Sin levantamiento radiométrico del búnker en los últimos 12 meses.", href: "/radioterapia/levantamientos" });
+  if (linac && levantamientos && (!levantamientos.ultimo || diasHasta(levantamientos.ultimo, hoy)! < -365)) {
+    alertas.push({ nivel: "media", area: "Protección radiológica", texto: "Sin levantamiento radiométrico del búnker en los últimos 12 meses.", href: "/radioterapia/proteccion/levantamiento" });
   }
 
   // 4 ── Eventos, riesgos, CAPA y auditorías

@@ -63,6 +63,9 @@ const nextConfig = {
       // Tablas y APIs anteriores (linac_incidents, linac_records…) se conservan.
       [
         { source: "/linac/dashboard", destination: "/radioterapia", permanent: false },
+        { source: "/radioterapia/seguridad", destination: "/radioterapia/proteccion/verificacion", permanent: false },
+        { source: "/radioterapia/levantamientos", destination: "/radioterapia/proteccion/levantamiento", permanent: false },
+        { source: "/linac/radiation", destination: "/radioterapia/proteccion", permanent: false },
         { source: "/linac/incidents", destination: "/radioterapia/incidentes", permanent: false },
         { source: "/linac/records", destination: "/linac/uso-clinico", permanent: false },
       ],
