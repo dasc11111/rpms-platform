@@ -147,7 +147,7 @@ function SectionModal({ s, onClose, onSave }: { s:Partial<Section>|null; onClose
             </label>
             <label className="col-span-2 flex flex-col gap-1 text-xs">Ref. CCHEN
               <input value={form.cchen_ref??""} onChange={e=>set("cchen_ref",e.target.value)}
-                className="rounded border border-border bg-muted/20 px-2 py-1.5 text-sm" placeholder="CCHEN-INS-2019-0847-P17"/>
+                className="rounded border border-border bg-muted/20 px-2 py-1.5 text-sm" placeholder="N° de autorización CCHEN"/>
             </label>
             <label className="col-span-2 flex items-center gap-2 text-xs cursor-pointer">
               <input type="checkbox" checked={!!form.cchen_approved} onChange={e=>set("cchen_approved",e.target.checked)} className="h-4 w-4"/>
@@ -219,7 +219,7 @@ export default function RadiationProgramPage() {
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold flex items-center gap-2"><BookOpen className="h-5 w-5 text-accent"/>Programa de Protección Radiológica</h1>
-          <p className="text-sm text-muted-foreground">CCHEN NS-06.0 — Documento maestro del programa y estado de secciones · Licencia CCHEN-INS-2019-0847</p>
+          <p className="text-sm text-muted-foreground">CCHEN NS-06.0 — Documento maestro del programa y estado de secciones</p>
         </div>
         <button onClick={()=>setModal(null)} className="flex items-center gap-1.5 rounded-md bg-accent text-accent-foreground px-3 py-2 text-sm hover:opacity-90">
           <Plus className="h-4 w-4"/>Nueva sección

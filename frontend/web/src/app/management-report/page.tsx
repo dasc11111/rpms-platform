@@ -125,7 +125,7 @@ export default function ManagementReportPage() {
 
       {/* Normativa banner */}
       <div className="rounded-lg bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800">
-        <span className="font-semibold">Marco normativo:</span> DS 3/1985 MINSAL · NS-06.0 CCHEN · Ley 20.936 (Seguridad Nuclear)
+        <span className="font-semibold">Marco normativo:</span> DS 3/1985 MINSAL · NS-06.0 CCHEN · Ley 18.302 (Seguridad Nuclear)
         · ICRP 103 (Límite 20 mSv/año) · D.S. N°594/99 MINSAL (Riesgos Ocupacionales)
       </div>
 

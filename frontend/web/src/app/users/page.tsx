@@ -145,7 +145,7 @@ export default async function UsersPage() {
       <div>
         <h1 className="text-2xl font-bold">Usuarios y Control de Acceso</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Gestión de roles del sistema — NS-06.0 §4, DS 133/1984 Art. 15 · RBAC por función
+          Gestión de roles del sistema — NS-06.0 §2.3.1.1 b, DS 133/1984 Art. 15 · RBAC por función
         </p>
       </div>
 
@@ -178,14 +178,14 @@ export default async function UsersPage() {
           icon={Crown as ComponentType<{ className?: string }>}
           href="/users"
           tone={oprCount === 0 ? "danger" : "info"}
-          hint="NS-06.0 §4"
+          hint="NS-06.0 §2.3.1.1 b"
         />
       </div>
 
       {/* Alerta sin OPR */}
       {oprCount === 0 && (
         <div className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
-          <strong>⚠ Sin OPR designado:</strong> NS-06.0 §4 exige al menos un Oficial de Protección Radiológica autorizado por CCHEN. Asigne un usuario con rol OPR.
+          <strong>⚠ Sin OPR designado:</strong> NS-06.0 §2.3.1.1 b exige un Oficial de Protección Radiológica con autorización especial de CCHEN. Asigne un usuario con rol OPR.
         </div>
       )}
 
@@ -296,7 +296,7 @@ export default async function UsersPage() {
       {/* Referencia regulatoria */}
       <div className="rounded-xl border border-border bg-muted/20 p-4 text-xs text-muted-foreground">
         <strong className="text-foreground">Marco regulatorio:</strong>{" "}
-        NS-06.0 CCHEN §4 — Requisito de OPR autorizado · DS 133/1984 Art. 15 — Responsabilidad del titular de la instalación ·
+        NS-06.0 CCHEN §2.3.1.1 b y §2.3.1.2 — OPR autorizado y designado · DS 133/1984 Art. 15 — Responsabilidad del titular de la instalación ·
         DS 3/1985 MINSAL — Protección radiológica del personal · ISO 27001 — Control de acceso a información sensible
       </div>
     </div>

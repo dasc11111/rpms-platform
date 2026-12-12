@@ -279,6 +279,15 @@ export const MODULES: AppModule[] = [
         ],
       },
       {
+        title: "Seguridad del laboratorio (CCHEN NS‑06.0)",
+        links: [
+          { href: "/nuclear-medicine/ns06", label: "Cumplimiento NS‑06.0", hint: "Matriz de requisitos, brechas, evidencia PDF y dosis vs límites de diseño" },
+          { href: "/nuclear-medicine/ns06/instalacion", label: "Instalación y verificación", hint: "Plano del laboratorio, verificación diaria/mensual/anual y levantamiento a 30 cm" },
+          { href: "/nuclear-medicine/ns06/recepcion", label: "Recepción de bultos e inventario", hint: "Actividad, integridad, frotis, categoría SSR‑6 e inventario con decaimiento" },
+          { href: "/nuclear-medicine/ns06/egreso", label: "Egreso de pacientes con I‑131", hint: "Dosis a cuidador y público (5/1 mSv), constancia e instrucciones" },
+        ],
+      },
+      {
         title: "Control de calidad",
         links: [
           { href: "/quality-control/activimetro", label: "Control de calidad del activímetro", hint: "TECDOC‑602 · Anexo QA 08" },

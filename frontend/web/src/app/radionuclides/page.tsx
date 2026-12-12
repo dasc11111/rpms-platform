@@ -4,7 +4,7 @@
 // §92 — Catálogo de Radionúclidos y Parámetros de Protección Radiológica
 // Parámetros de vida media, criterios de liberación de pacientes y límites
 // operacionales para cada radionúclido habilitado en el sistema RPMS-HHHA.
-// Normativa: DS 3/1985 · NS-06.0 §5 · IAEA Safety Reports No. 63
+// Normativa: DS 3/1985 · NS-06.0 §2.3.2 d · IAEA Safety Reports No. 63
 // ICRP Publication 94 · DS396 (Radiation Protection and Safety in Medical Uses)
 
 import { useState, useEffect, useCallback } from "react";
@@ -581,7 +581,7 @@ export default function RadionuclidesPage() {
           Marco Normativo — Criterios de Liberación de Pacientes Tratados con RFN
         </p>
         <p>• <strong>DS 3/1985 Art. 36:</strong> Condiciones para alta hospitalaria de pacientes tratados con radiofármacos — tasa de dosis ≤ 25 µSv/h a 1 metro.</p>
-        <p>• <strong>NS-06.0 §5:</strong> Restricciones de dosis y criterios de liberación de personas que reciben radiofármacos terapéuticos.</p>
+        <p>• <strong>NS-06.0 §2.3.2 d iii–v:</strong> Restricciones de dosis (5 mSv cuidadores, 1 mSv público) y criterios de liberación de personas que reciben radiofármacos terapéuticos.</p>
         <p>• <strong>IAEA Safety Reports No. 63 (SRS-63):</strong> Release of Patients after Radionuclide Therapy — criterios de actividad residual y tasa de dosis por radionúclido.</p>
         <p>• <strong>ICRP Publication 94:</strong> Release of Patients after Unseal Source Radiotherapy — fundamentos dosimétricos y justificación de criterios.</p>
         <p>• <strong>IAEA DS396:</strong> Radiation Protection and Safety in Medical Uses of Ionizing Radiation — requisitos de protección en Medicina Nuclear terapéutica.</p>
