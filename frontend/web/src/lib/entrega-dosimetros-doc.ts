@@ -64,9 +64,25 @@ type Doc = any;
 const servicioMayus = (s: string) => s.toLocaleUpperCase("es-CL");
 
 export async function generarEntregaPdf(d: DatosEntrega): Promise<ArrayBuffer> {
+  return generarEntregasPdf([d]);
+}
+
+/**
+ * Un solo PDF con la planilla de cada servicio: cada servicio parte en hoja
+ * nueva y lleva su propio encabezado (nombre del servicio) y notas al pie.
+ */
+export async function generarEntregasPdf(lista: DatosEntrega[]): Promise<ArrayBuffer> {
   const { jsPDF } = await import("jspdf");
   await import("jspdf-autotable");
   const doc: Doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  lista.forEach((d, i) => {
+    if (i > 0) doc.addPage();
+    dibujarPlanilla(doc, d);
+  });
+  return doc.output("arraybuffer");
+}
+
+function dibujarPlanilla(doc: Doc, d: DatosEntrega) {
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   // Márgenes de la planilla: 0,25" a los lados, 0,75" arriba y abajo (encabezado/pie a 0,3").
@@ -128,15 +144,34 @@ export async function generarEntregaPdf(d: DatosEntrega): Promise<ArrayBuffer> {
     },
     didDrawPage: () => encabezadoYPie(),
   });
-
-  return doc.output("arraybuffer");
 }
 
 /** Excel con el mismo formato de la planilla (hoja "PRE LISTA"). */
 export async function generarEntregaXlsx(d: DatosEntrega): Promise<Buffer> {
+  return generarEntregasXlsx([d]);
+}
+
+/** Nombre de hoja de Excel válido (máx. 31, sin []:*?/\\) y sin repetir. */
+export function nombreHoja(servicio: string, usados: Set<string>): string {
+  const base = servicioMayus(servicio).replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 31) || "PRE LISTA";
+  let n = base;
+  for (let i = 2; usados.has(n.toLowerCase()); i++) n = `${base.slice(0, 31 - String(i).length - 1)} ${i}`;
+  usados.add(n.toLowerCase());
+  return n;
+}
+
+/** Excel: una hoja por servicio (con una sola entrega, la hoja se llama "PRE LISTA" como la planilla). */
+export async function generarEntregasXlsx(lista: DatosEntrega[]): Promise<Buffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("PRE LISTA", {
+  const usados = new Set<string>();
+  for (const d of lista) agregarHoja(wb, d, lista.length === 1 ? "PRE LISTA" : nombreHoja(d.servicio, usados));
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function agregarHoja(wb: any, d: DatosEntrega, nombre: string) {
+  const ws = wb.addWorksheet(nombre, {
     pageSetup: {
       orientation: "landscape", paperSize: 9, scale: 77, fitToPage: false,
       margins: { left: 0.25, right: 0.25, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 },
@@ -174,7 +209,7 @@ export async function generarEntregaXlsx(d: DatosEntrega): Promise<Buffer> {
   const r2 = ws.getRow(2);
   r2.height = 45;
   r2.values = ["DEPARTAMENTO", ...COLUMNAS_PLANILLA];
-  r2.eachCell({ includeEmpty: true }, (cell, n) => {
+  r2.eachCell({ includeEmpty: true }, (cell: Doc, n: number) => {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFC000" } };
     cell.font = { name: "Calibri", size: 11, bold: n === 2 || n >= 6 };
     cell.alignment = { horizontal: n === 2 ? "left" : "center", vertical: "middle", wrapText: true };
@@ -194,6 +229,4 @@ export async function generarEntregaXlsx(d: DatosEntrega): Promise<Buffer> {
       cell.border = todos;
     }
   });
-
-  return Buffer.from(await wb.xlsx.writeBuffer());
 }

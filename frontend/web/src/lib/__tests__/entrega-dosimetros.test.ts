@@ -3,7 +3,7 @@ import items from "./fixtures/lista-envio-items.json";
 import { servicioClinico } from "@/lib/dosimeter-returns-shared";
 import { CLINICAL_SERVICES } from "@/lib/clinical-services";
 import {
-  archivoEntrega, lineasDesdeItems, servicioDeLista, limpiarFilas, nombrePlanilla, parsearListaEnvio, parsearTextoPlano, tituloEntrega,
+  archivoEntrega, lineasDesdeItems, lineasPorPagina, parsearPaginas, servicioDeLista, limpiarFilas, nombrePlanilla, parsearListaEnvio, parsearTextoPlano, tituloEntrega,
   type ItemTexto,
 } from "@/lib/entrega-dosimetros";
 
@@ -87,5 +87,19 @@ describe("servicio del encabezado", () => {
     expect(servicioDeLista("PABELLON CMA", lista, servicioClinico)).toBe("Pabellón CMA");
     expect(servicioDeLista("ELECTROFISIOLOGIA", lista, servicioClinico)).toBe("Electrofisiología");
     expect(servicioDeLista("ONCOLOGIA", lista, servicioClinico)).toBeNull();
+  });
+});
+
+describe("PDF con varias hojas y servicios", () => {
+  it("asigna las personas al servicio de su hoja y continúa en las hojas sin encabezado", async () => {
+    const multi = (await import("./fixtures/lista-envio-multi-items.json")).default as ItemTexto[];
+    const l = parsearPaginas(lineasPorPagina(multi));
+    expect(l.quarter).toBe(4);
+    expect(l.grupos!.map((g) => [g.servicio, g.paginas, g.filas.map((f) => f.dosimetro)])).toEqual([
+      ["MEDICINA NUCLEAR", [1, 2], ["XA04400483L", "XA04400400Z", "XA043910683"]],
+      ["ANGIOGRAFIA", [3, 4], ["XA04400194O", "XA043914057", "XA02072048F"]],
+    ]);
+    expect(l.grupos![1]!.cliente).toBe("HOSP. DR. HERNAN HENRIQUEZ ARAVENA");
+    expect(l.avisos).toEqual([]);
   });
 });

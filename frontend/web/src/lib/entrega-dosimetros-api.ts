@@ -1,7 +1,7 @@
 /** Validación común de las rutas de entrega de dosímetros. */
 import { NextResponse } from "next/server";
 import { limpiarFilas, archivoEntrega } from "@/lib/entrega-dosimetros";
-import { generarEntregaPdf, generarEntregaXlsx, type DatosEntrega } from "@/lib/entrega-dosimetros-doc";
+import { generarEntregasPdf, generarEntregasXlsx, type DatosEntrega } from "@/lib/entrega-dosimetros-doc";
 import { getInstitutionInfo } from "@/lib/institution-settings";
 import type { Trimestre } from "@/lib/trimestres";
 
@@ -22,11 +22,29 @@ export function datosDesdeCuerpo(b: Record<string, unknown>): DatosEntrega | str
   };
 }
 
-export async function responderDocumento(d: DatosEntrega, formato: string, descargar: boolean) {
-  d.institucion ??= (await getInstitutionInfo()).name;
-  const base = archivoEntrega(d.servicio, d.quarter, d.year);
+/** Cuerpo con varias entregas ({ entregas: [...] }, una por servicio) o una sola. */
+export function listaDesdeCuerpo(b: Record<string, unknown>): DatosEntrega[] | string {
+  const crudas = Array.isArray(b.entregas) ? (b.entregas as Record<string, unknown>[]).slice(0, 30) : [b];
+  if (!crudas.length) return "No hay servicios para el documento.";
+  const lista: DatosEntrega[] = [];
+  for (const c of crudas) {
+    const d = datosDesdeCuerpo(c ?? {});
+    if (typeof d === "string") return crudas.length > 1 && c?.servicio ? `${String(c.servicio)}: ${d}` : d;
+    lista.push(d);
+  }
+  return lista;
+}
+
+export async function responderDocumento(dd: DatosEntrega | DatosEntrega[], formato: string, descargar: boolean) {
+  const lista = Array.isArray(dd) ? dd : [dd];
+  const inst = (await getInstitutionInfo()).name;
+  for (const d of lista) d.institucion ??= inst;
+  const d = lista[0]!;
+  const base = lista.length === 1
+    ? archivoEntrega(d.servicio, d.quarter, d.year)
+    : `entrega-dosimetros-T${d.quarter}-${d.year}-${lista.length}-servicios`;
   if (formato === "xlsx") {
-    const buf = await generarEntregaXlsx(d);
+    const buf = await generarEntregasXlsx(lista);
     return new NextResponse(new Uint8Array(buf), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -34,7 +52,7 @@ export async function responderDocumento(d: DatosEntrega, formato: string, desca
       },
     });
   }
-  const pdf = await generarEntregaPdf(d);
+  const pdf = await generarEntregasPdf(lista);
   return new NextResponse(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",

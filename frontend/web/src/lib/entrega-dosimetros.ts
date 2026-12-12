@@ -36,6 +36,15 @@ export interface FilaEntrega {
   dosimetro: string;
 }
 
+/** Personas de un servicio (una o más hojas del PDF con el mismo CLIENTE). */
+export interface GrupoServicio {
+  servicio: string | null;
+  cliente: string | null;
+  codigoCliente: string | null;
+  paginas: number[];
+  filas: FilaEntrega[];
+}
+
 export interface ListaEnvio {
   servicio: string | null;
   cliente: string | null;
@@ -46,6 +55,8 @@ export interface ListaEnvio {
   filas: FilaEntrega[];
   /** Advertencias de lectura (RUT con DV inválido, filas duplicadas...). */
   avisos: string[];
+  /** Un grupo por servicio cuando el PDF trae varias hojas/servicios. */
+  grupos?: GrupoServicio[];
 }
 
 export const TIPOS_DOSIMETRO: Record<string, string> = {
@@ -62,6 +73,11 @@ export function etiquetaTipo(tipo: string): string {
  * agrupa por altura (y) y ordena de izquierda a derecha.
  */
 export function lineasDesdeItems(items: ItemTexto[], tolerancia = 3): string[] {
+  return lineasPorPagina(items, tolerancia).flat();
+}
+
+/** Igual que lineasDesdeItems, pero separado por hoja del PDF. */
+export function lineasPorPagina(items: ItemTexto[], tolerancia = 3): string[][] {
   const porPagina = new Map<number, ItemTexto[]>();
   for (const it of items) {
     if (!it.str || !it.str.trim()) continue;
@@ -69,8 +85,9 @@ export function lineasDesdeItems(items: ItemTexto[], tolerancia = 3): string[] {
     l.push(it);
     porPagina.set(it.page, l);
   }
-  const lineas: string[] = [];
+  const paginas: string[][] = [];
   for (const page of [...porPagina.keys()].sort((a, b) => a - b)) {
+    const lineas: string[] = [];
     const orden = porPagina.get(page)!.sort((a, b) => b.y - a.y || a.x - b.x);
     let fila: ItemTexto[] = [];
     let yRef = Number.NaN;
@@ -85,8 +102,9 @@ export function lineasDesdeItems(items: ItemTexto[], tolerancia = 3): string[] {
       fila.push(it);
     }
     cerrar();
+    paginas.push(lineas);
   }
-  return lineas;
+  return paginas;
 }
 
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -124,9 +142,25 @@ export function parsearListaEnvio(lineas: string[]): ListaEnvio {
   let cliente: string | null = null;
   let codigoCliente: string | null = null;
 
+  let enCliente = false;
   for (let i = 0; i < lineas.length; i++) {
     const l = lineas[i]!;
     const plano = sinTildes(l).toUpperCase();
+
+    // Bloque "CODIGO | CLIENTE": la primera fila es el servicio ("0908 MEDICINA NUCLEAR"),
+    // la segunda el establecimiento ("0908 HOSP. DR. ...").
+    if (/PARTICIPANTE/.test(plano)) enCliente = false;
+    else if (/\bCLIENTE\b/.test(plano) && !filas.length) { enCliente = true; continue; }
+    else if (enCliente && !RE_FILA_UNA.test(l)) {
+      const m = l.match(/^(\d{3,5})?\s*(.*?)\s*$/)!;
+      const texto = (m[2] ?? "").replace(/\s+/g, " ").trim();
+      if (texto && /[A-ZÁÉÍÓÚÜÑ]{3}/i.test(texto) && !/^C[OÓ]DIGO$/i.test(texto)) {
+        if (/\b(HOSP|HOSPITAL|CLINICA|CLÍNICA|CESFAM|CENTRO)\b/i.test(texto)) cliente ??= texto;
+        else servicio ??= texto;
+        if (m[1]) codigoCliente ??= m[1];
+      }
+      continue;
+    }
 
     if (quarter == null) {
       const m = plano.match(RE_PERIODO);
@@ -252,4 +286,60 @@ export function limpiarFilas(raw: unknown): FilaEntrega[] {
     })
     .filter((f) => f.nombre || f.dosimetro)
     .slice(0, 500);
+}
+
+const claveServicio = (s: string | null) => (s ? sinTildes(s).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim() : "");
+
+/**
+ * Lee el PDF hoja por hoja: cada hoja trae su bloque CLIENTE con el servicio
+ * ("0908 MEDICINA NUCLEAR") y sus personas. Las personas se asignan al
+ * servicio de su hoja; una hoja sin bloque CLIENTE continúa el servicio de la
+ * anterior. Hojas del mismo servicio se juntan en un solo grupo.
+ */
+export function parsearPaginas(paginas: string[][]): ListaEnvio {
+  const grupos: GrupoServicio[] = [];
+  const avisos: string[] = [];
+  const vistos = new Set<string>();
+  let year: number | null = null;
+  let quarter: Trimestre | null = null;
+  let mes: number | null = null;
+  let actual: GrupoServicio | null = null;
+
+  paginas.forEach((lineas, i) => {
+    const p = parsearListaEnvio(lineas);
+    year ??= p.year;
+    quarter ??= p.quarter;
+    mes ??= p.mes;
+    for (const a of p.avisos) if (!/^No se encontr/.test(a) && !avisos.includes(a)) avisos.push(a);
+    if (!p.filas.length && !p.servicio) return;
+    if (p.servicio || !actual) {
+      const k = claveServicio(p.servicio);
+      actual = grupos.find((g) => claveServicio(g.servicio) === k) ?? null;
+      if (!actual) {
+        actual = { servicio: p.servicio, cliente: p.cliente, codigoCliente: p.codigoCliente, paginas: [], filas: [] };
+        grupos.push(actual);
+      }
+    }
+    const g = actual as GrupoServicio;
+    if (!g.paginas.includes(i + 1)) g.paginas.push(i + 1);
+    for (const f of p.filas) {
+      if (vistos.has(f.dosimetro)) {
+        avisos.push(`El dosímetro ${f.dosimetro} aparece más de una vez; se dejó una sola fila.`);
+        continue;
+      }
+      vistos.add(f.dosimetro);
+      g.filas.push(f);
+    }
+  });
+
+  const conFilas = grupos.filter((g) => g.filas.length);
+  const filas = conFilas.flatMap((g) => g.filas);
+  if (!filas.length) avisos.push("No se encontraron filas de participantes (código, nombre, RUN, tipo y dosímetro XA).");
+  if (quarter == null) avisos.push("No se encontró el trimestre (ej.: «T4 - 2026»); selecciónelo a mano.");
+  if (conFilas.some((g) => !g.servicio)) avisos.push("Una o más hojas no traen el servicio en el encabezado; selecciónelo a mano.");
+  const primero = conFilas[0];
+  return {
+    servicio: primero?.servicio ?? null, cliente: primero?.cliente ?? null, codigoCliente: primero?.codigoCliente ?? null,
+    year, quarter, mes, filas, avisos, grupos: conFilas,
+  };
 }

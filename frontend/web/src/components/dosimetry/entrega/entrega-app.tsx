@@ -17,7 +17,7 @@ import { BotonPrimario, BotonSecundario, inputCls } from "@/components/residuos/
 import { VisorPdf } from "@/components/ui/visor-pdf";
 import { CLINICAL_SERVICES } from "@/lib/clinical-services";
 import {
-  etiquetaTipo, lineasDesdeItems, tituloEntrega, servicioDeLista, parsearListaEnvio, parsearTextoPlano, archivoEntrega,
+  etiquetaTipo, lineasPorPagina, tituloEntrega, servicioDeLista, parsearPaginas, parsearTextoPlano, archivoEntrega,
   type FilaEntrega, type ItemTexto, type ListaEnvio,
 } from "@/lib/entrega-dosimetros";
 import { servicioClinico, trimestreActual } from "@/lib/dosimeter-returns-shared";
@@ -35,6 +35,20 @@ interface EntregaResumen {
 }
 
 const filaVacia = (): FilaEntrega => ({ codigo: "", nombre: "", run: "", dv: "", tipo: "I1", dosimetro: "" });
+
+/** Una planilla por servicio: el PDF puede traer varias hojas, cada una con su servicio (CLIENTE). */
+interface Hoja {
+  servicio: string;
+  /** Nombre tal como viene en el encabezado del PDF ("MEDICINA NUCLEAR"). */
+  servicioPdf: string | null;
+  paginas: number[];
+  cliente: string | null;
+  codigoCliente: string | null;
+  filas: FilaEntrega[];
+  guardadoId: number | null;
+}
+const hojaVacia = (): Hoja => ({ servicio: "", servicioPdf: null, paginas: [], cliente: null, codigoCliente: null, filas: [filaVacia()], guardadoId: null });
+const textoPaginas = (p: number[]) => !p.length ? "" : p.length === 1 ? `hoja ${p[0]}` : `hojas ${p[0]}–${p[p.length - 1]}`;
 
 /** Lee el PDF con pdf.js conservando la posición de cada texto (todas las páginas). */
 async function leerItemsPdf(file: File): Promise<{ items: ItemTexto[]; paginas: number }> {
@@ -138,21 +152,26 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
   const [progreso, setProgreso] = React.useState("");
   const [archivo, setArchivo] = React.useState<string | null>(null);
   const [lectura, setLectura] = React.useState<ListaEnvio | null>(null);
-  const [servicio, setServicio] = React.useState("");
   const [quarter, setQuarter] = React.useState<Trimestre | null>(hoy.quarter as Trimestre);
   const [year, setYear] = React.useState<number>(hoy.year);
   const [mes, setMes] = React.useState<number | null>(null);
-  const [cliente, setCliente] = React.useState<string | null>(null);
-  const [codigoCliente, setCodigoCliente] = React.useState<string | null>(null);
-  const [filas, setFilas] = React.useState<FilaEntrega[]>([]);
+  const [hojas, setHojas] = React.useState<Hoja[]>([]);
+  const [activa, setActiva] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
   const [aviso, setAviso] = React.useState<string | null>(null);
   const [previa, setPrevia] = React.useState<ArrayBuffer | null>(null);
-  const [servicioPdf, setServicioPdf] = React.useState<string | null>(null);
-  const [ocupado, setOcupado] = React.useState<null | "previa" | "pdf" | "xlsx" | "guardar">(null);
-  const [guardadoId, setGuardadoId] = React.useState<number | null>(editarId);
+  const [ocupado, setOcupado] = React.useState<null | "previa" | "pdf" | "xlsx" | "guardar" | "todas-previa" | "todas-pdf" | "todas-xlsx" | "todas-guardar">(null);
   const [arrastre, setArrastre] = React.useState(false);
   const input = React.useRef<HTMLInputElement>(null);
+
+  // La hoja (servicio) que se está revisando
+  const hoja: Hoja = hojas[activa] ?? hojas[0] ?? hojaVacia();
+  const { servicio, filas, servicioPdf, cliente, guardadoId } = hoja;
+  const actualizar = (cambios: Partial<Hoja>, i = activa) =>
+    setHojas((hs) => hs.map((h, j) => (j === i ? { ...h, ...cambios } : h)));
+  const setServicio = (v: string) => actualizar({ servicio: v });
+  const setFilas = (u: FilaEntrega[] | ((f: FilaEntrega[]) => FilaEntrega[])) =>
+    setHojas((hs) => hs.map((h, j) => (j === activa ? { ...h, filas: typeof u === "function" ? u(h.filas) : u } : h)));
 
   // Editar una entrega guardada
   React.useEffect(() => {
@@ -162,50 +181,70 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
         const j = await (await fetch(`/api/dosimetry/entregas?id=${editarId}`, { cache: "no-store" })).json();
         const e = j.entrega;
         if (!e) throw new Error(j.error ?? "No se encontró la entrega.");
-        setServicio(e.servicio); setQuarter(e.quarter); setYear(e.year); setMes(e.mes); setCliente(e.cliente);
-        setCodigoCliente(e.codigo_cliente); setArchivo(e.archivo_origen); setFilas(Array.isArray(e.filas) ? e.filas : []);
+        setQuarter(e.quarter); setYear(e.year); setMes(e.mes); setArchivo(e.archivo_origen);
+        setHojas([{
+          servicio: e.servicio, servicioPdf: null, paginas: [], cliente: e.cliente, codigoCliente: e.codigo_cliente,
+          filas: Array.isArray(e.filas) ? e.filas : [], guardadoId: editarId,
+        }]);
+        setActiva(0);
         setEstado("listo");
       } catch (err) { setError((err as Error).message); setEstado("inicio"); }
     })();
   }, [editarId]);
+
+  /** Servicio del sistema para el nombre leído en el PDF; si no existe, se crea con ese nombre. */
+  async function resolverServicio(nombrePdf: string, conocidos: string[]): Promise<string> {
+    const elegido = servicioDeLista(nombrePdf, conocidos, servicioClinico);
+    if (elegido) return elegido;
+    const nombre = servicioClinico(nombrePdf) ?? nombrePdf;
+    try {
+      const r = await fetch("/api/dosimetry/servicios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre }) });
+      const j = await r.json();
+      if (r.ok) { onServicioCreado(j.servicios); conocidos.push(j.nombre); return j.nombre as string; }
+    } catch { /* se usa el nombre igual */ }
+    return nombre;
+  }
 
   async function leer(file: File) {
     if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") { setError("El archivo debe ser un PDF (lista de envío del laboratorio)."); return; }
     setError(null); setAviso(null); setEstado("leyendo"); setProgreso("Leyendo el PDF…"); setArchivo(file.name); setPrevia(null);
     try {
       const { items } = await leerItemsPdf(file);
-      let l = parsearListaEnvio(lineasDesdeItems(items));
+      // Cada hoja del PDF trae su servicio (bloque CLIENTE): las personas se asignan al servicio de su hoja.
+      let l: ListaEnvio = parsearPaginas(lineasPorPagina(items));
       if (!l.filas.length) {
-        // Escaneo sin capa de texto: OCR local
+        // Escaneo sin capa de texto: OCR local (un solo servicio)
         const t = await extractPdfTextInBrowser(file, setProgreso);
         if (t.text) l = parsearTextoPlano(t.text);
         if (!l.filas.length && t.message) l.avisos.unshift(t.message);
       }
       setLectura(l);
-      setFilas(l.filas.length ? l.filas : [filaVacia()]);
       if (l.quarter) setQuarter(l.quarter);
       if (l.year) setYear(l.year);
-      setMes(l.mes); setCliente(l.cliente); setCodigoCliente(l.codigoCliente);
-      // Servicio: siempre el del encabezado del PDF (CLIENTE), para no equivocarse.
-      setServicioPdf(l.servicio);
-      if (l.servicio) {
-        const nombres = [...new Set([...CLINICAL_SERVICES, ...servicios.map((s) => s.nombre)])];
-        let elegido = servicioDeLista(l.servicio, nombres, servicioClinico);
-        if (!elegido) {
-          // Servicio que aún no existe en el sistema: se crea con el nombre del PDF.
-          const nombre = servicioClinico(l.servicio) ?? l.servicio;
-          try {
-            const r = await fetch("/api/dosimetry/servicios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre }) });
-            const j = await r.json();
-            if (r.ok) { elegido = j.nombre; onServicioCreado(j.servicios); }
-          } catch { /* se usa el nombre igual */ }
-          elegido ??= nombre;
+      setMes(l.mes);
+
+      const grupos = l.grupos?.length
+        ? l.grupos
+        : [{ servicio: l.servicio, cliente: l.cliente, codigoCliente: l.codigoCliente, paginas: [] as number[], filas: l.filas }];
+      setProgreso("Asignando cada hoja a su servicio…");
+      const conocidos = [...new Set([...CLINICAL_SERVICES, ...servicios.map((s) => s.nombre)])];
+      const nuevas: Hoja[] = [];
+      for (const g of grupos) {
+        const elegido = g.servicio ? await resolverServicio(g.servicio, conocidos) : "";
+        // Dos nombres del PDF que son el mismo servicio del sistema: una sola planilla.
+        const igual = elegido ? nuevas.find((h) => h.servicio === elegido) : undefined;
+        if (igual) {
+          igual.filas.push(...g.filas);
+          igual.paginas = [...new Set([...igual.paginas, ...g.paginas])].sort((a, b) => a - b);
+          continue;
         }
-        setServicio(elegido);
-      } else {
-        setServicio("");
+        nuevas.push({
+          servicio: elegido, servicioPdf: g.servicio, paginas: [...g.paginas], cliente: g.cliente, codigoCliente: g.codigoCliente,
+          filas: g.filas.length ? [...g.filas] : [filaVacia()], guardadoId: null,
+        });
       }
-      setGuardadoId(null);
+      setHojas(nuevas.length ? nuevas : [hojaVacia()]);
+      setActiva(0);
       setEstado("listo");
     } catch (e) {
       setError(`No se pudo leer el PDF: ${(e as Error).message}`);
@@ -214,58 +253,89 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
   }
 
   function empezarSinPdf() {
-    setServicioPdf(null);
-    setLectura(null); setArchivo(null); setFilas([filaVacia()]); setEstado("listo"); setError(null);
+    setLectura(null); setArchivo(null); setHojas([hojaVacia()]); setActiva(0); setEstado("listo"); setError(null);
   }
 
   const cambiar = (i: number, k: keyof FilaEntrega, v: string) =>
     setFilas((fs) => fs.map((f, j) => (j === i ? { ...f, [k]: v } : f)));
 
-  const cuerpo = () => ({ servicio, year, quarter, mes, cliente, codigo_cliente: codigoCliente, archivo_origen: archivo, filas });
+  const cuerpo = (h: Hoja = hoja) => ({
+    servicio: h.servicio, year, quarter, mes, cliente: h.cliente, codigo_cliente: h.codigoCliente, archivo_origen: archivo, filas: h.filas,
+  });
 
-  function validar(): string | null {
-    if (!servicio.trim()) return "Seleccione el servicio para el documento.";
-    if (!quarter) return "Seleccione el trimestre.";
-    if (!year || year < 2000 || year > 2100) return "Indique el año.";
-    if (!filas.some((f) => f.nombre.trim() || f.dosimetro.trim())) return "La lista no tiene personas ni dosímetros.";
+  function validarHoja(h: Hoja): string | null {
+    const donde = hojas.length > 1 && h.servicioPdf ? ` (${h.servicioPdf}${h.paginas.length ? `, ${textoPaginas(h.paginas)}` : ""})` : "";
+    if (!h.servicio.trim()) return `Seleccione el servicio para el documento${donde}.`;
+    if (!h.filas.some((f) => f.nombre.trim() || f.dosimetro.trim())) return `La lista no tiene personas ni dosímetros${donde}.`;
     return null;
   }
 
-  async function documento(formato: "pdf" | "xlsx", modo: "previa" | "descargar") {
-    const v = validar();
+  function validar(todas = false): string | null {
+    if (!quarter) return "Seleccione el trimestre.";
+    if (!year || year < 2000 || year > 2100) return "Indique el año.";
+    for (const h of todas ? hojas : [hoja]) {
+      const v = validarHoja(h);
+      if (v) return v;
+    }
+    return null;
+  }
+
+  async function documento(formato: "pdf" | "xlsx", modo: "previa" | "descargar", todas = false) {
+    const v = validar(todas);
     if (v) { setError(v); return; }
-    setError(null); setOcupado(modo === "previa" ? "previa" : formato);
+    const clave = `${todas ? "todas-" : ""}${modo === "previa" ? "previa" : formato}` as typeof ocupado;
+    setError(null); setOcupado(clave);
     try {
+      const body = todas ? { entregas: hojas.map((h) => cuerpo(h)) } : cuerpo();
       const res = await fetch(`/api/dosimetry/entregas/documento?formato=${formato}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo()),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "No se pudo generar el documento.");
       if (modo === "previa") {
         setPrevia(await res.arrayBuffer());
         requestAnimationFrame(() => document.getElementById("entrega-previa")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       } else {
-        await descargarBlob(res, `${archivoEntrega(servicio, quarter!, year)}.${formato}`);
+        const nombre = todas && hojas.length > 1 ? `entrega-dosimetros-T${quarter}-${year}-${hojas.length}-servicios` : archivoEntrega(servicio, quarter!, year);
+        await descargarBlob(res, `${nombre}.${formato}`);
       }
     } catch (e) { setError((e as Error).message); } finally { setOcupado(null); }
   }
 
-  async function guardar() {
-    const v = validar();
+  async function guardarHoja(h: Hoja): Promise<number> {
+    const url = h.guardadoId ? `/api/dosimetry/entregas?id=${h.guardadoId}` : "/api/dosimetry/entregas";
+    const res = await fetch(url, { method: h.guardadoId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo(h)) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${h.servicio}: ${j.error ?? "No se pudo guardar."}`);
+    return j.id as number;
+  }
+
+  async function guardar(todas = false) {
+    const v = validar(todas);
     if (v) { setError(v); return; }
-    setError(null); setOcupado("guardar");
+    setError(null); setOcupado(todas ? "todas-guardar" : "guardar");
+    const indices = todas ? hojas.map((_, i) => i) : [activa];
+    const hechas: string[] = [];
     try {
-      const url = guardadoId ? `/api/dosimetry/entregas?id=${guardadoId}` : "/api/dosimetry/entregas";
-      const res = await fetch(url, { method: guardadoId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo()) });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error ?? "No se pudo guardar.");
-      setGuardadoId(j.id);
-      setAviso(`Entrega N° ${j.id} guardada: ${servicio}, T${quarter}-${year}.`);
+      for (const i of indices) {
+        const h = hojas[i]!;
+        const id = await guardarHoja(h);
+        actualizar({ guardadoId: id }, i);
+        hechas.push(`N° ${id} ${h.servicio}`);
+      }
+      setAviso(hechas.length === 1
+        ? `Entrega ${hechas[0]} guardada, T${quarter}-${year}.`
+        : `${hechas.length} entregas guardadas, T${quarter}-${year}: ${hechas.join(" · ")}.`);
       onGuardada();
-    } catch (e) { setError((e as Error).message); } finally { setOcupado(null); }
+    } catch (e) {
+      setError(hechas.length ? `Se guardaron ${hechas.join(", ")}, pero falló: ${(e as Error).message}` : (e as Error).message);
+      if (hechas.length) onGuardada();
+    } finally { setOcupado(null); }
   }
 
   const personas = new Set(filas.filter((f) => f.run).map((f) => f.run)).size;
   const dosimetros = filas.filter((f) => f.dosimetro).length;
+  const varias = hojas.length > 1;
+  const totalDosimetros = hojas.reduce((n, h) => n + h.filas.filter((f) => f.dosimetro).length, 0);
 
   if (estado !== "listo") {
     return (
@@ -314,8 +384,10 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{archivo ?? (editarId ? `Entrega N° ${editarId}` : "Lista ingresada a mano")}</p>
           <p className="text-xs text-muted-foreground">
-            {dosimetros} dosímetro{dosimetros === 1 ? "" : "s"} · {personas} persona{personas === 1 ? "" : "s"}
-            {lectura?.servicio ? ` · servicio en el PDF: ${lectura.servicio}` : ""}
+            {varias
+              ? `${hojas.length} servicios · ${totalDosimetros} dosímetros en total`
+              : `${dosimetros} dosímetro${dosimetros === 1 ? "" : "s"} · ${personas} persona${personas === 1 ? "" : "s"}`}
+            {!varias && servicioPdf ? ` · servicio en el PDF: ${servicioPdf}` : ""}
             {cliente ? ` · ${cliente}` : ""}
           </p>
         </div>
@@ -332,10 +404,50 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
         </Mensaje>
       ) : null}
 
+      {/* Servicios encontrados: una planilla por servicio */}
+      {varias ? (
+        <section className="rounded-lg border border-border bg-surface">
+          <header className="border-b border-border px-5 py-3.5">
+            <h2 className="text-[15px] font-semibold">Servicios encontrados en el PDF</h2>
+            <p className="text-xs text-muted-foreground">
+              Cada hoja trae su servicio junto al código de cliente; las personas quedaron en el servicio de su hoja. Se arma una planilla por servicio. Elija uno para revisarlo.
+            </p>
+          </header>
+          <div role="tablist" aria-label="Servicios" className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {hojas.map((h, i) => {
+              const n = h.filas.filter((f) => f.dosimetro).length;
+              const p = new Set(h.filas.filter((f) => f.run).map((f) => f.run)).size;
+              const sel = i === activa;
+              return (
+                <button
+                  key={i} type="button" role="tab" aria-selected={sel}
+                  onClick={() => { setActiva(i); setPrevia(null); }}
+                  className={clsx(
+                    "flex items-start gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors",
+                    sel ? "border-accent bg-accent/5 ring-1 ring-accent" : "border-border hover:bg-muted/50",
+                  )}
+                >
+                  <span className={clsx("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold", sel ? "bg-accent text-white" : "bg-muted text-muted-foreground")}>{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{h.servicio || "Servicio sin asignar"}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {h.servicioPdf ? `PDF: ${h.servicioPdf}` : "El PDF no trae el servicio"}{h.paginas.length ? ` · ${textoPaginas(h.paginas)}` : ""}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">{n} dosímetro{n === 1 ? "" : "s"} · {p} persona{p === 1 ? "" : "s"}</span>
+                  </span>
+                  {h.guardadoId ? <span className="shrink-0 rounded bg-success-subtle px-1.5 py-0.5 text-[11px] font-medium text-success">N° {h.guardadoId}</span>
+                    : !h.servicio ? <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-label="Falta el servicio" /> : null}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {/* Encabezado del documento */}
       <section className="rounded-lg border border-border bg-surface">
         <header className="border-b border-border px-5 py-3.5">
-          <h2 className="text-[15px] font-semibold">Encabezado del documento</h2>
+          <h2 className="text-[15px] font-semibold">Encabezado del documento{varias ? ` · servicio ${activa + 1} de ${hojas.length}` : ""}</h2>
           <p className="text-xs text-muted-foreground">El servicio, el trimestre y el año aparecen en el título y en la cabecera de cada hoja.</p>
         </header>
         <div className="grid gap-5 p-5 md:grid-cols-[minmax(0,1.2fr)_auto_7rem]">
@@ -364,7 +476,7 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
       <section className="rounded-lg border border-border bg-surface">
         <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-5 py-3.5">
           <div>
-            <h2 className="text-[15px] font-semibold">Personas y dosímetros</h2>
+            <h2 className="text-[15px] font-semibold">Personas y dosímetros{varias && servicio ? ` · ${servicio}` : ""}</h2>
             <p className="text-xs text-muted-foreground">Una fila por dosímetro. La fecha de entrega, las firmas y la devolución quedan en blanco en el documento.</p>
           </div>
           <BotonSecundario onClick={() => setFilas((f) => [...f, filaVacia()])}><Plus className="h-4 w-4" />Agregar fila</BotonSecundario>
@@ -421,7 +533,26 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
             {aviso} <button className="font-semibold underline" onClick={onVerGuardadas}>Ver entregas guardadas</button>
           </Mensaje>
         ) : null}
+        {varias ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-sm font-semibold">Los {hojas.length} servicios:</span>
+            <BotonPrimario onClick={() => documento("pdf", "previa", true)} disabled={ocupado != null}>
+              {ocupado === "todas-previa" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}Vista previa de todos
+            </BotonPrimario>
+            <BotonSecundario onClick={() => documento("pdf", "descargar", true)} disabled={ocupado != null}>
+              {ocupado === "todas-pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}PDF de todos
+            </BotonSecundario>
+            <BotonSecundario onClick={() => documento("xlsx", "descargar", true)} disabled={ocupado != null}>
+              {ocupado === "todas-xlsx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}Excel de todos (una hoja por servicio)
+            </BotonSecundario>
+            <span className="flex-1" />
+            <BotonSecundario onClick={() => guardar(true)} disabled={ocupado != null} className="border-accent text-accent">
+              {ocupado === "todas-guardar" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Guardar las {hojas.length} entregas
+            </BotonSecundario>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
+          {varias ? <span className="mr-1 max-w-[14rem] truncate text-sm text-muted-foreground">Solo {servicio || "este servicio"}:</span> : null}
           <BotonPrimario onClick={() => documento("pdf", "previa")} disabled={ocupado != null}>
             {ocupado === "previa" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}Ver vista previa
           </BotonPrimario>
@@ -432,7 +563,7 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
             {ocupado === "xlsx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}Descargar Excel
           </BotonSecundario>
           <span className="flex-1" />
-          <BotonSecundario onClick={guardar} disabled={ocupado != null} className="border-accent text-accent">
+          <BotonSecundario onClick={() => guardar()} disabled={ocupado != null} className="border-accent text-accent">
             {ocupado === "guardar" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{guardadoId ? `Guardar cambios (N° ${guardadoId})` : "Guardar entrega"}
           </BotonSecundario>
         </div>
