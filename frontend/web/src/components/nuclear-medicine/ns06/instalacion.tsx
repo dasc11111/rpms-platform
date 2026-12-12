@@ -13,6 +13,7 @@ import { actaVerificacionPdf } from "@/lib/mn-ns06-pdf";
 import { FUERA_DEL_PLANO, salasDe } from "@/lib/mn-ns06-plano";
 import { Aviso, BarraFraccion, BotonPdf, Campo, Citas, MODULO_PDF, ZonaChip, api, btnPrim, btnSec, fcl, inputCls, leer, num, tarjeta } from "./comun";
 import { PlanoInstalacion } from "./plano-instalacion";
+import { PlanoHabitacion } from "@/components/room-release/plano-habitacion";
 import { medicionesPorDependencia, useEstadoNs06 } from "./programa";
 
 type Res = Record<string, { estado: EstadoItem; nota?: string }>;
@@ -63,6 +64,7 @@ export function InstalacionNs06() {
   const estadosPlano = estadoDependencias({ ...(d?.verificacion.items ?? {}), ...Object.fromEntries(Object.entries(res).map(([k, v]) => [k, v.estado])) });
   const medPlano = medicionesPorDependencia(medsValidas.length ? medsValidas : d?.verificacion.mediciones ?? []);
   const grupos = DEPENDENCIAS.map((x) => ({ dep: x, items: items.filter((i) => i.dependencia === x.id) })).filter((g) => g.items.length && (!dep || g.dep.id === dep));
+  const esHabitacion = dep === "hospitalizacion";
   const marcar = (id: string, estado: EstadoItem) => setRes((r) => ({ ...r, [id]: { ...r[id], estado } }));
   const todoConforme = () => setRes((r) => { const n = { ...r }; for (const i of items) if (!n[i.id] && (!dep || i.dependencia === dep)) n[i.id] = { estado: "conforme" }; return n; });
 
@@ -82,10 +84,19 @@ export function InstalacionNs06() {
       <div className="grid gap-5 xl:grid-cols-[1.25fr_1fr]">
         <section className={tarjeta + " p-4"}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-foreground">Plano del laboratorio de alta radiotoxicidad</h2>
-            {dep ? <button className="text-xs text-accent hover:underline" onClick={() => setDep(null)}>Ver todos los recintos</button> : <span className="text-xs text-muted-foreground">Toque un recinto para ver sus exigencias</span>}
+            <h2 className="text-base font-semibold text-foreground">{esHabitacion ? "Plano de la habitación de hospitalización I‑131" : "Plano del laboratorio de alta radiotoxicidad"}</h2>
+            {esHabitacion ? <button className={btnSec} onClick={() => setDep(null)}>Volver al plano del laboratorio</button>
+              : dep ? <button className="text-xs text-accent hover:underline" onClick={() => setDep(null)}>Ver todos los recintos</button> : <span className="text-xs text-muted-foreground">Toque un recinto para ver sus exigencias</span>}
           </div>
-          <div className="mt-2"><PlanoInstalacion estados={estadosPlano} mediciones={medPlano} seleccion={dep} onSelect={setDep} /></div>
+          {esHabitacion ? (
+            <figure className="mt-2">
+              <PlanoHabitacion puntos={[]} zonaControlada etiqueta="Plano de la habitación de hospitalización I‑131" className="mx-auto max-h-[560px] w-full" />
+              <figcaption className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border-2" style={{ borderColor: "rgb(200 30 30)" }} />Zona controlada (según plano)</span>
+                <span>Sala 3,40 × 3,57 m (8,69 m²) · baño 2,41 m² con lavamanos, ducha y WC · ventanilla de traspaso · señal de radiación en el acceso</span>
+              </figcaption>
+            </figure>
+          ) : <div className="mt-2"><PlanoInstalacion estados={estadosPlano} mediciones={medPlano} seleccion={dep} onSelect={setDep} /></div>}
         </section>
         <section className={tarjeta + " space-y-3 p-4"}>
           {dep ? (() => {
@@ -99,9 +110,16 @@ export function InstalacionNs06() {
                     {salasDe(dep).map((s) => (
                       <li key={s.id} className="rounded-md border border-border px-3 py-2">
                         <span className="font-medium text-foreground">En el plano: {s.nombre}{s.m2 ? ` (${s.m2.toLocaleString("es-CL")} m²)` : ""}</span>
-                        <span className="block text-xs text-muted-foreground">{s.controlada ? "Zona controlada." : "Fuera de la zona controlada."} {s.confirmado ? "Identificado por su rótulo." : "Vínculo propuesto: confírmelo en la verificación anual."} {s.nota ?? ""}</span>
+                        <span className="block text-xs text-muted-foreground">{s.controlada ? "Zona controlada." : "Fuera de la zona controlada."} {s.confirmado ? (s.nota ? "" : "Identificado por su rótulo.") : "Vínculo propuesto: confírmelo en la verificación anual."} {s.nota ?? ""}</span>
                       </li>
                     ))}
+                  </ul>
+                ) : esHabitacion ? (
+                  <ul className="space-y-1 text-sm">
+                    <li className="rounded-md border border-border px-3 py-2">
+                      <span className="font-medium text-foreground">En el plano: Habitación de aislamiento (8,69 m²)</span>
+                      <span className="block text-xs text-muted-foreground">Zona controlada. Baño propio de 2,41 m², ventanilla de traspaso y señal de zona de radiación ionizante en la puerta. El mismo plano se usa en el acta de alta de habitación I‑131.</span>
+                    </li>
                   </ul>
                 ) : <Aviso tono="warn">{FUERA_DEL_PLANO[dep] ?? "No se identifica en el plano del servicio."}</Aviso>}
                 <p className="text-xs text-muted-foreground">Exigido por NS‑06.0 §2.1.1 {x.letra}). Los ítems de este recinto quedan filtrados abajo.</p>

@@ -22,11 +22,11 @@ export const MARCO_PLANO = { x: 20, y: 85, w: 1080, h: 1310 } as const;
 export const SALAS_HHHA: SalaPlano[] = [
   { id: "bano_m", nombre: "Baño M", m2: 7.55, x1: 40, y1: 110, x2: 165, y2: 410, controlada: false },
   { id: "hall", nombre: "Hall y espera de público", m2: null, x1: 165, y1: 270, x2: 715, y2: 500, controlada: false },
-  { id: "bano_h", nombre: "Baño H", m2: 7.55, x1: 735, y1: 125, x2: 915, y2: 390, controlada: true, dep: "bano_pacientes", confirmado: false, nota: "Dentro de zona controlada: se propone como baño de pacientes inyectados." },
-  { id: "bodega_ctrl", nombre: "Bodega", m2: 7.55, x1: 915, y1: 125, x2: 1050, y2: 390, controlada: true, dep: "desechos", confirmado: false, nota: "Bodega en zona controlada: se propone como bodega de desechos radiactivos." },
+  { id: "bano_h", nombre: "Baño H", m2: 7.55, x1: 735, y1: 125, x2: 915, y2: 390, controlada: true, dep: "bano_pacientes", confirmado: true, nota: "Baño de pacientes inyectados (confirmado por el OPR, dic. 2026)." },
+  { id: "bodega_ctrl", nombre: "Bodega", m2: 7.55, x1: 915, y1: 125, x2: 1050, y2: 390, controlada: true, dep: "desechos", confirmado: true, nota: "Bodega de desechos radiactivos (confirmado por el OPR, dic. 2026)." },
   { id: "sala_1404", nombre: "Sala", m2: 14.04, x1: 145, y1: 510, x2: 390, y2: 715, controlada: false },
   { id: "entrevista", nombre: "Sala de entrevista", m2: 5.79, x1: 145, y1: 715, x2: 285, y2: 855, controlada: false },
-  { id: "secretaria", nombre: "Secretaría", m2: null, x1: 285, y1: 715, x2: 390, y2: 855, controlada: false, dep: "recepcion", confirmado: false },
+  { id: "secretaria", nombre: "Secretaría", m2: null, x1: 285, y1: 715, x2: 390, y2: 855, controlada: false, dep: "recepcion", confirmado: true, nota: "Recepción de pacientes (confirmado por el OPR, dic. 2026)." },
   { id: "pasillo", nombre: "Pasillo Medicina Nuclear", m2: null, x1: 390, y1: 510, x2: 490, y2: 1035, controlada: false },
   { id: "espera_iny", nombre: "Pacientes inyectados en espera de examen", m2: 18.34, x1: 505, y1: 527, x2: 765, y2: 762, lx: 635, ly: 632, controlada: true, dep: "espera", confirmado: true },
   { id: "ducha", nombre: "Ducha", m2: 2.16, x1: 590, y1: 680, x2: 672, y2: 762, controlada: true, interior: true },
@@ -35,7 +35,7 @@ export const SALAS_HHHA: SalaPlano[] = [
   { id: "bano_lab1", nombre: "Baño", m2: 2.4, x1: 495, y1: 765, x2: 590, y2: 850, controlada: true, interior: true },
   { id: "bano_lab2", nombre: "Baño", m2: 2.24, x1: 495, y1: 850, x2: 590, y2: 945, controlada: true, interior: true },
   { id: "jefe", nombre: "Oficina jefe de servicio", m2: 12.08, x1: 145, y1: 890, x2: 390, y2: 1035, controlada: false },
-  { id: "procedimiento", nombre: "Sala de procedimiento", m2: 7.21, x1: 145, y1: 1035, x2: 390, y2: 1145, controlada: false, dep: "administracion", confirmado: false, nota: "Se propone como sala de administración; NS‑06.0 §2.1.1 c la pide contigua al laboratorio o con traslado blindado." },
+  { id: "procedimiento", nombre: "Sala de procedimiento", m2: 7.21, x1: 145, y1: 1035, x2: 390, y2: 1145, controlada: false, dep: "administracion", confirmado: true, nota: "Sala de administración (confirmado por el OPR, dic. 2026); NS‑06.0 §2.1.1 c la pide contigua al laboratorio o con traslado blindado." },
   { id: "estar", nombre: "Sala de estar del personal", m2: 15.21, x1: 145, y1: 1145, x2: 390, y2: 1350, controlada: false },
   { id: "aseo", nombre: "Recinto de aseo", m2: 6.44, x1: 390, y1: 1150, x2: 500, y2: 1350, controlada: false, dep: "aseo", confirmado: true },
   { id: "gamma", nombre: "Gammacámara", m2: 25.52, x1: 500, y1: 1035, x2: 760, y2: 1350, controlada: false, dep: "imagenes", confirmado: true },
@@ -66,6 +66,6 @@ export function salasDe(dep: string): SalaPlano[] {
 /** Dependencias de §2.1.1 que no se identifican en el plano del laboratorio. */
 export const FUERA_DEL_PLANO: Record<string, string> = {
   paso: "No se ve demarcada en el plano. Debe estar a la salida de la zona controlada, con monitor, lavamanos y receptáculo (§2.1.2.2).",
-  hospitalizacion: "La habitación de aislamiento I‑131 está en otra planta (ver Alta de habitación I‑131).",
+  hospitalizacion: "La habitación de aislamiento I‑131 está en otra planta: al seleccionarla se muestra su propio plano.",
   aire: "El sistema de extracción no figura en el plano de arquitectura; respaldarlo con el plano de clima y el informe del mantenedor.",
 };
