@@ -109,6 +109,7 @@ export const MODULES: AppModule[] = [
           { href: "/dosimeters", label: "Dosímetros" },
           { href: "/dosimeters/alerts", label: "Alertas de dosímetros" },
           { href: "/dosimeters/stats", label: "Estadísticas de dosímetros" },
+          { href: "/dosimetry/entrega", label: "Entrega de dosímetros" },
           { href: "/dosimetry/returns", label: "Devolución de dosímetros (panel)" },
           { href: "/dosimetry/returns/registro", label: "Lista de devolución" },
           { href: "/dosimetry/returns/no-usados", label: "Dosímetros no usados" },
