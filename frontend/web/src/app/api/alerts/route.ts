@@ -57,6 +57,7 @@ export async function GET() {
       WHERE active = TRUE AND COALESCE(status, '') <> 'retired'
         AND authorization_expiry IS NOT NULL
         AND authorization_expiry <= CURRENT_DATE + INTERVAL '90 days'
+        AND NOT (COALESCE((to_jsonb(equipment)->>'auto_renewal')::boolean, false) AND authorization_expiry < CURRENT_DATE)
       ORDER BY authorization_expiry ASC
       LIMIT 15
     `;
@@ -75,6 +76,31 @@ export async function GET() {
       });
     }
   } catch { /* columnas aún no creadas */ }
+
+  // 1c. Autorizaciones de operación CCHEN de instalaciones de MN / RT (90 días)
+  try {
+    const { rows: instRows } = await sql`
+      SELECT id, authorization_number, installation_type, practice, expiry_date::text AS expiry
+      FROM cchen_installations
+      WHERE active = TRUE AND status = 'active' AND expiry_date IS NOT NULL
+        AND expiry_date <= CURRENT_DATE + INTERVAL '90 days'
+      ORDER BY expiry_date ASC
+      LIMIT 10
+    `;
+    for (const i of instRows as { id: number; authorization_number: string; installation_type: string | null; practice: string | null; expiry: string }[]) {
+      const isExpired = i.expiry < new Date().toISOString().slice(0, 10);
+      const pr = i.practice === "rt" ? "Radioterapia" : i.practice === "mn" ? "Medicina Nuclear" : "Instalación";
+      alerts.push({
+        id: `cchen-inst-${i.id}`,
+        type: isExpired ? "danger" : "warning",
+        module: "Instalaciones CCHEN",
+        title: isExpired ? `Autorización CCHEN vencida: ${pr} N° ${i.authorization_number}` : `Autorización CCHEN por vencer: ${pr} N° ${i.authorization_number}`,
+        detail: `${i.installation_type ?? pr} · Vence: ${i.expiry} · Solicitar renovación con 40 días hábiles de anticipación`,
+        regulation: "Ley 18.302 · DS 133/1984 — CCHEN",
+        action: "/equipment?tab=cchen",
+      });
+    }
+  } catch { /* tabla aún no creada */ }
 
   // 2. CC MN fallidos en los últimos 7 días
   try {
