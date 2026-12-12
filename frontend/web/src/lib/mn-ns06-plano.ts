@@ -66,6 +66,6 @@ export function salasDe(dep: string): SalaPlano[] {
 /** Dependencias de §2.1.1 que no se identifican en el plano del laboratorio. */
 export const FUERA_DEL_PLANO: Record<string, string> = {
   paso: "No se ve demarcada en el plano. Debe estar a la salida de la zona controlada, con monitor, lavamanos y receptáculo (§2.1.2.2).",
-  hospitalizacion: "La habitación de aislamiento I‑131 está en otra planta (ver Alta de habitación I‑131).",
+  hospitalizacion: "La habitación de aislamiento I‑131 está en otra planta: al seleccionarla se muestra su propio plano.",
   aire: "El sistema de extracción no figura en el plano de arquitectura; respaldarlo con el plano de clima y el informe del mantenedor.",
 };

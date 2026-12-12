@@ -15,9 +15,12 @@ const FONDO = "rgb(243 246 247)";
  * Al hacer clic en un punto se llama a onSelect para llevar el foco a su lectura.
  */
 export function PlanoHabitacion({
-  puntos, activo, onSelect, className,
+  puntos, activo, onSelect, className, zonaControlada, etiqueta,
 }: {
   puntos: PuntoPlano[];
+  /** Dibuja el contorno rojo de la zona controlada, como en el plano de arquitectura. */
+  zonaControlada?: boolean;
+  etiqueta?: string;
   activo?: string | null;
   onSelect?: (key: string) => void;
   className?: string;
@@ -37,7 +40,7 @@ export function PlanoHabitacion({
       viewBox={`${-M.izq} ${-M.sup} ${W + M.izq + M.der} ${H + M.sup + M.inf}`}
       className={className}
       role="img"
-      aria-label="Plano de la sala de aislamiento con los puntos de medición"
+      aria-label={etiqueta ?? "Plano de la sala de aislamiento con los puntos de medición"}
     >
       <rect x={0} y={0} width={W} height={H} fill="white" />
       {/* muros */}
@@ -104,6 +107,7 @@ export function PlanoHabitacion({
           <text key={r.t + r.x} x={r.x} y={r.y} fontSize={r.tam ?? 6} textAnchor={r.centro ? "middle" : undefined}>{r.t}</text>
         ))}
       </g>
+      {zonaControlada ? <rect x={3} y={3} width={W - 6} height={H - 6} fill="none" stroke="rgb(200 30 30)" strokeWidth={1.6} /> : null}
       {puntos.map((p) => {
         const pos = PLANO_PUNTOS[p.key];
         if (!pos) return null;
