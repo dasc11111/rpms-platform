@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  frotisDesdeCps, promedioLecturas, FROTIS_MAX_BQCM2,
   evaluarEgresoI131, factorDistancia, tasaA1m, periodoEfectivoHoras, I131, evaluarRecepcion, decaer, normalizarNuclido,
   grupoRadiotoxicidad, aplicaNs06, limiteSuperficial, evaluarDosisTrabajador, evaluarMedicion30, evaluarVerificacion, itemsPara,
   estadoDependencias, verificacionVigente, porcentajeCumplimiento, REQUISITOS, ITEMS_VERIFICACION, DEPENDENCIAS,
@@ -153,5 +154,26 @@ describe("matriz de requisitos", () => {
   it("porcentaje ignora no aplica y sin evaluar", () => {
     expect(porcentajeCumplimiento(["cumple", "parcial", "no_cumple", "no_aplica", "sin_evaluar"])).toBe(50);
     expect(porcentajeCumplimiento(["sin_evaluar"])).toBeNull();
+  });
+});
+
+describe("frotis en CPS → Bq/cm²", () => {
+  it("usa el criterio RPMS (15 %, 15 cm²)", () => {
+    const r = frotisDesdeCps({ cps: 12, fondoCps: 3 })!;
+    expect(r.netoCps).toBe(9);
+    expect(r.bqCm2).toBeCloseTo((9 * (100 / 15)) / 15, 6);
+  });
+  it("neto nunca negativo y respeta ε y área propios", () => {
+    expect(frotisDesdeCps({ cps: 2, fondoCps: 5 })!.bqCm2).toBe(0);
+    expect(frotisDesdeCps({ cps: 30, fondoCps: 0, eficienciaPct: 25, areaCm2: 20 })!.bqCm2).toBeCloseTo(6, 6);
+    expect(frotisDesdeCps({ cps: null })).toBeNull();
+  });
+  it("el límite de 4 Bq/cm² equivale a 9 CPS netos con 15 %/15 cm²", () => {
+    expect(frotisDesdeCps({ cps: 9 })!.bqCm2).toBeCloseTo(FROTIS_MAX_BQCM2, 6);
+  });
+  it("promedia varias lecturas", () => {
+    expect(promedioLecturas("8 9 7,5")).toEqual({ media: 8.166666666666666, n: 3 });
+    expect(promedioLecturas("")).toBeNull();
+    expect(promedioLecturas("a")).toBeNull();
   });
 });

@@ -130,8 +130,8 @@ export async function constanciaEgresoPdf(x: DatosEgresoPdf): Promise<Blob> {
     head: [["Paciente y tratamiento", "", "Medición al alta", ""]],
     body: [
       ["Paciente", t(x.pacienteNombre), "Fecha y hora", t(fhcl(x.fecha))],
-      ["RUN / ficha", t(`${x.pacienteRun || "—"} / ${x.fichaClinica || "—"}`), "Tasa medida", `${n(x.tasaMedidaUsvH, 2)} uSv/h a ${n(x.distanciaM, 2)} m`],
-      ["Indicación", t(INDICACION[x.indicacion ?? ""] ?? "—"), "Equivalente a 1 m", `${n(r.tasa1mUsvH, 2)} uSv/h`],
+      ["RUN / ficha", t(`${x.pacienteRun || "—"} / ${x.fichaClinica || "—"}`), "Tasa medida", `${n(x.tasaMedidaUsvH, 2)} µSv/h a ${n(x.distanciaM, 2)} m`],
+      ["Indicación", t(INDICACION[x.indicacion ?? ""] ?? "—"), "Equivalente a 1 m", `${n(r.tasa1mUsvH, 2)} µSv/h`],
       ["Administración", t(fhcl(x.fechaAdministracion)), "Instrumento", t(x.instrumento || "—")],
       ["Actividad administrada", `${n(x.actividadMci, 1)} mCi (${n(x.actividadMci * 37, 0)} MBq)`, "Actividad retenida", `${n(r.retenidaMBq, 0)} MBq (${n(r.retenidaMBq / 37, 1)} mCi)`],
       ["Período usado", t(`${n(r.periodoH / 24, 2)} d ${r.periodoFisico ? "(físico, conservador)" : "(efectivo medido)"}`), "Método retenida", r.metodoRetenida === "medicion_inicial" ? "A0 · D/D0 (medición inicial)" : "Tasa a 1 m (SRS 63 Tabla II-2)"],
@@ -197,6 +197,7 @@ export interface DatosRecepcionPdf {
   id?: number | null; fechaRecepcion: string; proveedor: string; guia?: string | null; nuclido: string; forma: string; radiofarmaco?: string | null;
   unidad: string; actividadDeclarada: number; fechaCalibracion?: string | null; actividadMedida?: number | null; fechaMedicion?: string | null;
   limiteAutorizado?: number | null; recibidoPor: string; medidoPor?: string | null; integridad: boolean; frotisBqCm2?: number | null;
+  frotisCps?: number | null; frotisFondoCps?: number | null; frotisEficienciaPct?: number | null; frotisAreaCm2?: number | null; frotisN?: number | null;
   contactoUsvH?: number | null; unMetroUsvH?: number | null; porVentanilla: boolean; fueraZonaControlada: boolean; ruta?: string | null; observaciones?: string | null;
   evaluacion: EvaluacionRecepcion;
 }
@@ -225,8 +226,10 @@ export async function actaRecepcionPdf(x: DatosRecepcionPdf): Promise<Blob> {
     body: [
       ["Integridad de contención y blindaje", x.integridad ? "Íntegro" : "Dañado", "§2.3.2 a-iv"],
       ["Contaminación removible externa", x.frotisBqCm2 != null ? `${n(x.frotisBqCm2, 2)} Bq/cm²` : "No medida", "<= 4 Bq/cm² (SSR-6 §508)"],
-      ["Tasa de dosis en contacto", x.contactoUsvH != null ? `${n(x.contactoUsvH, 2)} uSv/h` : "—", "Categoría por superficie"],
-      ["Tasa de dosis a 1 m / índice de transporte", x.unMetroUsvH != null ? `${n(x.unMetroUsvH, 3)} uSv/h · IT ${n(ev.it, 1)}` : "—", "IT = mSv/h a 1 m × 100"],
+      ...(x.frotisCps != null ? [["  Lectura del monitor (frotis)", `${n(x.frotisCps, 1)} CPS${x.frotisN && x.frotisN > 1 ? ` (media de ${x.frotisN})` : ""} · fondo ${n(x.frotisFondoCps ?? 0, 1)} CPS`,
+        `Bq/cm² = (CPS - fondo) / (ef. x área); ef. ${n(x.frotisEficienciaPct ?? 15, 0)} %, área ${n(x.frotisAreaCm2 ?? 15, 0)} cm² (ISO 7503-1)`]] : []),
+      ["Tasa de dosis en contacto", x.contactoUsvH != null ? `${n(x.contactoUsvH, 2)} µSv/h` : "—", "Categoría por superficie"],
+      ["Tasa de dosis a 1 m / índice de transporte", x.unMetroUsvH != null ? `${n(x.unMetroUsvH, 3)} µSv/h · IT ${n(ev.it, 1)}` : "—", "IT = mSv/h a 1 m × 100"],
       ["Categoría del bulto", ev.categoria ?? "—", "SSR-6 Tabla 10"],
       ["Recibido fuera de zona controlada", x.fueraZonaControlada ? "Sí" : "No", "§2.3.2 a-ii"],
       ["Ingreso por ventanilla bidireccional", x.porVentanilla ? "Sí" : "No", "§2.1.2.1 d"],
@@ -339,7 +342,7 @@ export async function actaVerificacionPdf(x: DatosVerificacionPdf): Promise<Blob
     doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...TINTA);
     doc.text(t("Levantamiento de tasa de dosis a 30 cm de las estructuras (§2.3.4 f-ii) frente a los límites de diseño (§1.3.6)"), M, y + 4); y += 10;
     doc.autoTable({ startY: y, margin: { left: M, right: M }, theme: "grid", styles: { fontSize: 7.8, cellPadding: 2.8, textColor: TINTA, lineColor: [215, 222, 226] }, headStyles: { textColor: 255, fillColor: ACENTO },
-      head: [["Recinto", "Punto", "Población", "H (uSv/h)", "Fondo", "Horas/sem", "T", "Dosis anual", "Límite diseño", "Resultado"]],
+      head: [["Recinto", "Punto", "Población", "H (µSv/h)", "Fondo", "Horas/sem", "T", "Dosis anual", "Límite diseño", "Resultado"]],
       body: x.mediciones.map((m) => {
         const e = evaluarMedicion30(m);
         return [t(DEPENDENCIAS.find((d) => d.id === m.dependencia)?.nombre ?? m.dependencia), t(m.punto), m.poblacion === "poe" ? "POE" : "Público", n(m.tasaUsvH, 3), n(m.fondoUsvH ?? 0, 3), n(m.horasSemana, 1), n(m.ocupacion, 3), `${n(e.anualMsv, 3)} mSv`, `${e.limiteMsv} mSv`, e.cumple ? "Cumple" : "Supera"];

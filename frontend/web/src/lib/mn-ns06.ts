@@ -441,6 +441,34 @@ export const TOLERANCIA_RECEPCION_PCT = 10;
 /** Contaminación removible máxima en la superficie externa del bulto, emisores beta/gamma (OIEA SSR‑6 §508). */
 export const FROTIS_MAX_BQCM2 = 4;
 
+/**
+ * Conversión de la lectura del monitor de contaminación (CPS) a actividad superficial,
+ * ISO 7503‑1: A_s = (R − R_B) / (ε · W). Valores por defecto iguales al resto de RPMS
+ * (vigilancia de contaminación, alta de habitación, residuos): ε = 15 %, W = 15 cm²,
+ * es decir Bq/cm² = (CPS − fondo) × (100/15) / 15.
+ */
+export const FROTIS_DEFECTO = { eficienciaPct: 15, areaCm2: 15 } as const;
+
+/** Promedia una o varias lecturas escritas en una celda ("8 9 7,5"; coma = decimal). */
+export function promedioLecturas(texto: string | number | null | undefined): { media: number; n: number } | null {
+  if (texto == null) return null;
+  if (typeof texto === "number") return Number.isFinite(texto) && texto >= 0 ? { media: texto, n: 1 } : null;
+  const v = texto.split(/[\s;/]+/).map((x) => x.trim().replace(",", ".")).filter(Boolean).map(Number);
+  if (!v.length || v.some((x) => !Number.isFinite(x) || x < 0)) return null;
+  return { media: v.reduce((a, b) => a + b, 0) / v.length, n: v.length };
+}
+
+export interface LecturaFrotis { cps: number | null; fondoCps?: number | null; eficienciaPct?: number | null; areaCm2?: number | null }
+export interface ResultadoFrotis { bqCm2: number; netoCps: number; eficienciaPct: number; areaCm2: number }
+
+export function frotisDesdeCps(l: LecturaFrotis): ResultadoFrotis | null {
+  if (l.cps == null || !Number.isFinite(l.cps) || l.cps < 0) return null;
+  const eficienciaPct = l.eficienciaPct && l.eficienciaPct > 0 && l.eficienciaPct <= 100 ? l.eficienciaPct : FROTIS_DEFECTO.eficienciaPct;
+  const areaCm2 = l.areaCm2 && l.areaCm2 > 0 ? l.areaCm2 : FROTIS_DEFECTO.areaCm2;
+  const netoCps = Math.max(0, l.cps - (l.fondoCps && l.fondoCps > 0 ? l.fondoCps : 0));
+  return { bqCm2: netoCps / ((eficienciaPct / 100) * areaCm2), netoCps, eficienciaPct, areaCm2 };
+}
+
 export interface EntradaRecepcion {
   nuclido: string; actividadDeclarada: number; fechaCalibracion: string | null; actividadMedida: number | null; fechaMedicion: string | null;
   limiteAutorizado?: number | null; integridad: boolean; frotisBqCm2?: number | null; contactoUsvH?: number | null; unMetroUsvH?: number | null;

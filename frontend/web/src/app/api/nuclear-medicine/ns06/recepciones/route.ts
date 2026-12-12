@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   if (typeof b.integridad !== "boolean") return err("Indique si el bulto llegó íntegro.", 400);
   const medida = num(b.actividadMedida);
   const fechaMedicion = medida != null ? fechaHora(b.fechaMedicion) ?? fechaRecepcion : null;
-  for (const [k, v] of Object.entries({ medida, frotis: num(b.frotisBqCm2), contacto: num(b.contactoUsvH), metro: num(b.unMetroUsvH) }))
+  for (const [k, v] of Object.entries({ medida, frotis: num(b.frotisBqCm2), "frotis CPS": num(b.frotisCps), "fondo CPS": num(b.frotisFondoCps), eficiencia: num(b.frotisEficienciaPct), "área": num(b.frotisAreaCm2), contacto: num(b.contactoUsvH), metro: num(b.unMetroUsvH) }))
     if (v != null && !(Number.isFinite(v) && v >= 0)) return err(`Valor inválido en ${k}.`, 400);
   try {
     const r = await guardarRecepcion({
@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       fechaCalibracion: fechaHora(b.fechaCalibracion), actividadMedida: medida, fechaMedicion, limiteAutorizado: num(b.limiteAutorizado),
       recibidoPor: String(b.recibidoPor).trim(), medidoPor: String(b.medidoPor ?? "").trim() || null, integridad: b.integridad,
       frotisBqCm2: num(b.frotisBqCm2), contactoUsvH: num(b.contactoUsvH), unMetroUsvH: num(b.unMetroUsvH), porVentanilla: !!b.porVentanilla,
+      frotisCps: num(b.frotisCps), frotisFondoCps: num(b.frotisFondoCps), frotisEficienciaPct: num(b.frotisEficienciaPct), frotisAreaCm2: num(b.frotisAreaCm2),
       fueraZonaControlada: b.fueraZonaControlada !== false, ruta: String(b.ruta ?? "").trim() || null, observaciones: String(b.observaciones ?? "").trim() || null,
       actor: b.actorEmail || null,
     });

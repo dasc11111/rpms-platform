@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Loader2, PackageCheck, PackageX } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { PdfConVistaPrevia } from "@/components/qc-tecdoc/pdf-vista-previa";
-import { FROTIS_MAX_BQCM2, T_MEDIO_DIAS, TOLERANCIA_RECEPCION_PCT, decaer, evaluarRecepcion, grupoRadiotoxicidad, normalizarNuclido, type EvaluacionRecepcion } from "@/lib/mn-ns06";
+import { FROTIS_DEFECTO, FROTIS_MAX_BQCM2, frotisDesdeCps, promedioLecturas, T_MEDIO_DIAS, TOLERANCIA_RECEPCION_PCT, decaer, evaluarRecepcion, grupoRadiotoxicidad, normalizarNuclido, type EvaluacionRecepcion } from "@/lib/mn-ns06";
 import type { ItemInventario } from "@/lib/mn-ns06-db";
 import { actaRecepcionPdf, type DatosRecepcionPdf } from "@/lib/mn-ns06-pdf";
 import { Aviso, BotonPdf, Campo, MODULO_PDF, ahoraLocal, api, btnPrim, btnSec, fhcl, inputCls, leer, localAIso, num, tarjeta } from "./comun";
@@ -21,7 +21,7 @@ interface Sug { proveedores: string[]; limites: { nuclido: string; limite: numbe
 const vacio = () => ({
   fechaRecepcion: ahoraLocal(), proveedor: "", guia: "", nuclido: "Mo-99", forma: "generador", radiofarmaco: "", unidad: "mCi" as "mCi" | "MBq",
   actividadDeclarada: "", fechaCalibracion: "", actividadMedida: "", fechaMedicion: ahoraLocal(), limiteAutorizado: "", recibidoPor: "", medidoPor: "",
-  integridad: true, frotis: "", contacto: "", metro: "", porVentanilla: false, fueraZonaControlada: true, ruta: "", observaciones: "",
+  integridad: true, frotisCps: "", fondoCps: "", eficiencia: String(FROTIS_DEFECTO.eficienciaPct), area: String(FROTIS_DEFECTO.areaCm2), contacto: "", metro: "", porVentanilla: false, fueraZonaControlada: true, ruta: "", observaciones: "",
 });
 
 /** Etiqueta de bulto SSR‑6: rombo blanco o amarillo con franjas según categoría. */
@@ -71,10 +71,13 @@ export function RecepcionNs06() {
 
   const set = (p: Partial<ReturnType<typeof vacio>>) => setF((x) => ({ ...x, ...p }));
   const nuc = normalizarNuclido(f.nuclido);
+  const lect = promedioLecturas(f.frotisCps);
+  const fondo = promedioLecturas(f.fondoCps);
+  const frotis = frotisDesdeCps({ cps: lect?.media ?? null, fondoCps: fondo?.media ?? 0, eficienciaPct: leer(f.eficiencia), areaCm2: leer(f.area) });
   const datos = {
     nuclido: nuc, actividadDeclarada: leer(f.actividadDeclarada) ?? 0, fechaCalibracion: f.fechaCalibracion ? localAIso(f.fechaCalibracion) : null,
     actividadMedida: leer(f.actividadMedida), fechaMedicion: f.actividadMedida ? localAIso(f.fechaMedicion) : null, limiteAutorizado: leer(f.limiteAutorizado),
-    integridad: f.integridad, frotisBqCm2: leer(f.frotis), contactoUsvH: leer(f.contacto), unMetroUsvH: leer(f.metro),
+    integridad: f.integridad, frotisBqCm2: frotis ? frotis.bqCm2 : null, contactoUsvH: leer(f.contacto), unMetroUsvH: leer(f.metro),
   };
   const ev = evaluarRecepcion(datos);
   const listo = !!(f.proveedor.trim() && datos.actividadDeclarada > 0 && f.recibidoPor.trim());
@@ -84,6 +87,7 @@ export function RecepcionNs06() {
     radiofarmaco: f.radiofarmaco, unidad: f.unidad, actividadDeclarada: datos.actividadDeclarada, fechaCalibracion: datos.fechaCalibracion, actividadMedida: datos.actividadMedida,
     fechaMedicion: datos.fechaMedicion, limiteAutorizado: datos.limiteAutorizado, recibidoPor: f.recibidoPor, medidoPor: f.medidoPor, integridad: f.integridad,
     frotisBqCm2: datos.frotisBqCm2, contactoUsvH: datos.contactoUsvH, unMetroUsvH: datos.unMetroUsvH, porVentanilla: f.porVentanilla, fueraZonaControlada: f.fueraZonaControlada,
+    frotisCps: lect?.media ?? null, frotisN: lect?.n ?? null, frotisFondoCps: frotis ? fondo?.media ?? 0 : null, frotisEficienciaPct: frotis?.eficienciaPct ?? null, frotisAreaCm2: frotis?.areaCm2 ?? null,
     ruta: f.ruta, observaciones: f.observaciones, evaluacion: ev,
   });
 
@@ -91,7 +95,8 @@ export function RecepcionNs06() {
     setBusy(true); setMsg(null);
     const j = await api<{ id: number; evaluacion: EvaluacionRecepcion }>("/api/nuclear-medicine/ns06/recepciones", { method: "POST", body: JSON.stringify({
       ...f, fechaRecepcion: localAIso(f.fechaRecepcion), fechaCalibracion: datos.fechaCalibracion, fechaMedicion: datos.fechaMedicion, nuclido: nuc,
-      frotisBqCm2: f.frotis, contactoUsvH: f.contacto, unMetroUsvH: f.metro, actorEmail: user?.email ?? null }) });
+      frotisBqCm2: datos.frotisBqCm2, frotisCps: lect?.media ?? null, frotisFondoCps: lect ? fondo?.media ?? 0 : null, frotisEficienciaPct: leer(f.eficiencia), frotisAreaCm2: leer(f.area),
+      contactoUsvH: f.contacto, unMetroUsvH: f.metro, actorEmail: user?.email ?? null }) });
     setBusy(false);
     if (!j.ok) { setMsg({ ok: false, t: j.error ?? "No se pudo guardar." }); return; }
     setGuardada({ ...pdfDatos(j.id), id: j.id });
@@ -147,12 +152,33 @@ export function RecepcionNs06() {
                   <button type="button" onClick={() => set({ integridad: false })} className={"flex-1 rounded-md border px-2 py-1.5 text-sm " + (!f.integridad ? "border-danger bg-danger/10 text-danger" : "border-border text-muted-foreground")}>Dañado</button>
                 </div>
               </Campo>
-              <Campo label="Frotis externo (Bq/cm²)" ayuda={`Máximo ${FROTIS_MAX_BQCM2} Bq/cm² (SSR‑6 §508)`}><input value={f.frotis} onChange={(e) => set({ frotis: e.target.value })} inputMode="decimal" className={inputCls} /></Campo>
               <Campo label="Tasa en contacto (µSv/h)"><input value={f.contacto} onChange={(e) => set({ contacto: e.target.value })} inputMode="decimal" className={inputCls} /></Campo>
               <Campo label="Tasa a 1 m (µSv/h)" ayuda="Da el índice de transporte"><input value={f.metro} onChange={(e) => set({ metro: e.target.value })} inputMode="decimal" className={inputCls} /></Campo>
               <label className="flex items-center gap-2 pt-5 text-sm"><input type="checkbox" checked={f.fueraZonaControlada} onChange={(e) => set({ fueraZonaControlada: e.target.checked })} className="accent-[hsl(var(--accent))]" />Recibido fuera de zona controlada</label>
               <label className="flex items-center gap-2 pt-5 text-sm"><input type="checkbox" checked={f.porVentanilla} onChange={(e) => set({ porVentanilla: e.target.checked })} className="accent-[hsl(var(--accent))]" />Ingresó por ventanilla bidireccional</label>
               <Campo label="Vía de traslado al laboratorio" className="sm:col-span-3"><input value={f.ruta} onChange={(e) => set({ ruta: e.target.value })} className={inputCls} placeholder="Ej.: acceso de servicio → pasillo Medicina Nuclear → almacén de material radiactivo" /></Campo>
+              <div className="rounded-lg border border-border bg-surface p-3 sm:col-span-3">
+                <p className="mb-2 text-sm font-medium text-foreground">Frotis de la superficie externa: ingrese CPS, el sistema calcula Bq/cm²</p>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <Campo label="Frotis (CPS)" ayuda="Varias lecturas: 8 9 7,5"><input value={f.frotisCps} onChange={(e) => set({ frotisCps: e.target.value })} inputMode="decimal" className={inputCls} placeholder="CPS" /></Campo>
+                  <Campo label="Fondo (CPS)" ayuda="Lejos del bulto"><input value={f.fondoCps} onChange={(e) => set({ fondoCps: e.target.value })} inputMode="decimal" className={inputCls} placeholder="0" /></Campo>
+                  <Campo label="Eficiencia (%)" ayuda="Según calibración"><input value={f.eficiencia} onChange={(e) => set({ eficiencia: e.target.value })} inputMode="decimal" className={inputCls} /></Campo>
+                  <Campo label="Área sonda (cm²)"><input value={f.area} onChange={(e) => set({ area: e.target.value })} inputMode="decimal" className={inputCls} /></Campo>
+                  <div className="flex flex-col justify-end">
+                    <span className="text-xs text-muted-foreground">Resultado</span>
+                    <span className={"whitespace-nowrap text-lg font-semibold tabular-nums " + (frotis == null ? "text-muted-foreground" : frotis.bqCm2 > FROTIS_MAX_BQCM2 ? "text-danger" : "text-success")}>
+                      {frotis == null ? "—" : `${num(frotis.bqCm2, 2)} Bq/cm²`}
+                    </span>
+                    <span className="text-xs text-muted-foreground">Máximo {FROTIS_MAX_BQCM2} Bq/cm² (SSR‑6 §508)</span>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Bq/cm² = (CPS − fondo) ÷ (eficiencia × área), ISO 7503‑1, el mismo criterio que vigilancia de contaminación y alta de habitación.
+                  {frotis && <> Aquí: ({num(lect!.media, 2)}{lect!.n > 1 ? ` media de ${lect!.n}` : ""} − {num(fondo?.media ?? 0, 2)}) ÷ ({num(frotis.eficienciaPct / 100, 2)} × {num(frotis.areaCm2, 0)}) = <b className="text-foreground">{num(frotis.bqCm2, 2)} Bq/cm²</b>.
+                    {" "}Límite equivalente: {num((FROTIS_MAX_BQCM2 * frotis.eficienciaPct / 100) * frotis.areaCm2 + (fondo?.media ?? 0), 1)} CPS brutos.</>}
+                  {f.frotisCps.trim() && !lect && <span className="text-danger"> La lectura en CPS no es un número válido.</span>}
+                </p>
+              </div>
             </fieldset>
 
             <fieldset className="grid gap-3 sm:grid-cols-3">
@@ -182,7 +208,7 @@ export function RecepcionNs06() {
               <dd className={"text-right tabular-nums " + (ev.dentroTolerancia === false ? "font-semibold text-danger" : "")}>{ev.desviacionPct != null ? `${num(ev.desviacionPct, 1)} %` : "—"}</dd>
               <dt className="text-muted-foreground">Índice de transporte</dt><dd className="text-right tabular-nums">{ev.it != null ? num(ev.it, 1) : "—"}</dd>
               <dt className="text-muted-foreground">Categoría</dt><dd className="text-right">{ev.categoria ?? "—"}</dd>
-              <dt className="text-muted-foreground">Contaminación externa</dt><dd className={"text-right " + (ev.frotisOk === false ? "font-semibold text-danger" : "")}>{ev.frotisOk == null ? "—" : ev.frotisOk ? "Dentro" : "Sobre el límite"}</dd>
+              <dt className="text-muted-foreground">Contaminación externa</dt><dd className={"text-right " + (ev.frotisOk === false ? "font-semibold text-danger" : "")}>{ev.frotisOk == null ? "—" : `${num(frotis?.bqCm2 ?? 0, 2)} Bq/cm² · ${ev.frotisOk ? "dentro" : "sobre el límite"}`}</dd>
               <dt className="text-muted-foreground">Máximo autorizado</dt><dd className={"text-right " + (ev.superaLimite ? "font-semibold text-danger" : "")}>{datos.limiteAutorizado ? (ev.superaLimite ? "Superado" : "Dentro") : "Sin dato"}</dd>
             </dl>
             {ev.observaciones.length ? <ul className="mt-3 list-disc space-y-1 pl-4 text-sm text-danger">{ev.observaciones.map((o) => <li key={o}>{o}</li>)}</ul> : null}
@@ -258,6 +284,8 @@ export function RecepcionNs06() {
                     radiofarmaco: r.radiofarmaco as string, unidad: String(r.unidad), actividadDeclarada: Number(r.actividad_declarada), fechaCalibracion: r.fecha_calibracion as string,
                     actividadMedida: r.actividad_medida != null ? Number(r.actividad_medida) : null, fechaMedicion: r.fecha_medicion as string, limiteAutorizado: r.limite_autorizado != null ? Number(r.limite_autorizado) : null,
                     recibidoPor: String(r.recibido_por), medidoPor: r.medido_por as string, integridad: !!r.integridad, frotisBqCm2: r.frotis_bq_cm2 != null ? Number(r.frotis_bq_cm2) : null,
+                    frotisCps: r.frotis_cps != null ? Number(r.frotis_cps) : null, frotisFondoCps: r.frotis_fondo_cps != null ? Number(r.frotis_fondo_cps) : null,
+                    frotisEficienciaPct: r.frotis_eficiencia_pct != null ? Number(r.frotis_eficiencia_pct) : null, frotisAreaCm2: r.frotis_area_cm2 != null ? Number(r.frotis_area_cm2) : null,
                     contactoUsvH: r.contacto_usv_h != null ? Number(r.contacto_usv_h) : null, unMetroUsvH: r.un_metro_usv_h != null ? Number(r.un_metro_usv_h) : null,
                     porVentanilla: !!r.por_ventanilla, fueraZonaControlada: !!r.fuera_zona_controlada, ruta: r.ruta as string, observaciones: r.observaciones as string,
                     evaluacion: null as unknown as EvaluacionRecepcion,

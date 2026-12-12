@@ -11,6 +11,7 @@ import {
   REQUISITOS, ITEMS_VERIFICACION, type EstadoRequisito, type Requisito, type Frecuencia, type EstadoItem, type Medicion30,
   type DosisTrabajador, evaluarVerificacion, evaluarMedicion30, evaluarDosisTrabajador, verificacionVigente, diasEntre, sumarMeses,
   porcentajeCumplimiento, hoyChile, evaluarRecepcion, decaer, normalizarNuclido, evaluarEgresoI131, aplicaNs06, LIMITES_DISENO, LIMITES_PRIMARIOS,
+  frotisDesdeCps,
 } from "@/lib/mn-ns06";
 
 let listo: Promise<void> | null = null;
@@ -78,6 +79,11 @@ export function asegurarTablasNs06(): Promise<void> {
     )`;
     await sql`CREATE INDEX IF NOT EXISTS mn_ns06_rec_fecha_idx ON mn_ns06_recepciones (fecha_recepcion DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS mn_ns06_rec_estado_idx ON mn_ns06_recepciones (estado)`;
+    // Lectura cruda del frotis (monitor en CPS); frotis_bq_cm2 se calcula con ISO 7503‑1.
+    await sql`ALTER TABLE mn_ns06_recepciones ADD COLUMN IF NOT EXISTS frotis_cps NUMERIC(12,3)`;
+    await sql`ALTER TABLE mn_ns06_recepciones ADD COLUMN IF NOT EXISTS frotis_fondo_cps NUMERIC(12,3)`;
+    await sql`ALTER TABLE mn_ns06_recepciones ADD COLUMN IF NOT EXISTS frotis_eficiencia_pct NUMERIC(6,2)`;
+    await sql`ALTER TABLE mn_ns06_recepciones ADD COLUMN IF NOT EXISTS frotis_area_cm2 NUMERIC(8,2)`;
     await sql`CREATE TABLE IF NOT EXISTS mn_ns06_egresos (
       id SERIAL PRIMARY KEY,
       fecha TIMESTAMPTZ NOT NULL,
@@ -184,22 +190,27 @@ export interface RecepcionGuardar {
   fechaRecepcion: string; proveedor: string; guia?: string | null; nuclido: string; forma: string; radiofarmaco?: string | null; unidad: "mCi" | "MBq";
   actividadDeclarada: number; fechaCalibracion?: string | null; actividadMedida?: number | null; fechaMedicion?: string | null; limiteAutorizado?: number | null;
   recibidoPor: string; medidoPor?: string | null; integridad: boolean; frotisBqCm2?: number | null; contactoUsvH?: number | null; unMetroUsvH?: number | null;
+  frotisCps?: number | null; frotisFondoCps?: number | null; frotisEficienciaPct?: number | null; frotisAreaCm2?: number | null;
   porVentanilla: boolean; fueraZonaControlada: boolean; ruta?: string | null; observaciones?: string | null; actor?: string | null;
 }
 
 export async function guardarRecepcion(r: RecepcionGuardar) {
   await asegurarTablasNs06();
   const nuclido = normalizarNuclido(r.nuclido);
+  // Si llega la lectura en CPS, el servidor recalcula Bq/cm² (no confía en el valor del cliente).
+  const fr = frotisDesdeCps({ cps: r.frotisCps ?? null, fondoCps: r.frotisFondoCps, eficienciaPct: r.frotisEficienciaPct, areaCm2: r.frotisAreaCm2 });
+  if (fr) r = { ...r, frotisBqCm2: Math.round(fr.bqCm2 * 1000) / 1000, frotisEficienciaPct: fr.eficienciaPct, frotisAreaCm2: fr.areaCm2 };
   const ev = evaluarRecepcion({ nuclido, actividadDeclarada: r.actividadDeclarada, fechaCalibracion: r.fechaCalibracion ?? null, actividadMedida: r.actividadMedida ?? null,
     fechaMedicion: r.fechaMedicion ?? null, limiteAutorizado: r.limiteAutorizado ?? null, integridad: r.integridad, frotisBqCm2: r.frotisBqCm2 ?? null,
     contactoUsvH: r.contactoUsvH ?? null, unMetroUsvH: r.unMetroUsvH ?? null });
   const { rows } = await sql`INSERT INTO mn_ns06_recepciones (fecha_recepcion, proveedor, guia, nuclido, forma, radiofarmaco, unidad, actividad_declarada, fecha_calibracion,
       actividad_medida, fecha_medicion, limite_autorizado, recibido_por, medido_por, integridad, frotis_bq_cm2, contacto_usv_h, un_metro_usv_h, por_ventanilla,
-      fuera_zona_controlada, ruta, aceptable, estado, observaciones, created_by)
+      fuera_zona_controlada, ruta, aceptable, estado, observaciones, created_by, frotis_cps, frotis_fondo_cps, frotis_eficiencia_pct, frotis_area_cm2)
     VALUES (${r.fechaRecepcion}, ${r.proveedor}, ${r.guia ?? null}, ${nuclido}, ${r.forma}, ${r.radiofarmaco ?? null}, ${r.unidad}, ${r.actividadDeclarada}, ${r.fechaCalibracion ?? null},
       ${r.actividadMedida ?? null}, ${r.fechaMedicion ?? null}, ${r.limiteAutorizado ?? null}, ${r.recibidoPor}, ${r.medidoPor ?? null}, ${r.integridad}, ${r.frotisBqCm2 ?? null},
       ${r.contactoUsvH ?? null}, ${r.unMetroUsvH ?? null}, ${r.porVentanilla}, ${r.fueraZonaControlada}, ${r.ruta ?? null}, ${ev.aceptable},
-      ${ev.aceptable ? "en_uso" : "rechazado"}, ${r.observaciones ?? null}, ${r.actor ?? null}) RETURNING id`;
+      ${ev.aceptable ? "en_uso" : "rechazado"}, ${r.observaciones ?? null}, ${r.actor ?? null},
+      ${fr ? r.frotisCps ?? null : null}, ${fr ? r.frotisFondoCps ?? null : null}, ${fr ? r.frotisEficienciaPct ?? null : null}, ${fr ? r.frotisAreaCm2 ?? null : null}) RETURNING id`;
   return { id: Number(rows[0]!.id), evaluacion: ev };
 }
 
