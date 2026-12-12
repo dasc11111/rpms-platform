@@ -46,7 +46,7 @@ const num = (v: unknown, d = 1) => {
 };
 
 /** Imagen de public/ como data URL, con su formato real y su proporción ancho/alto. */
-function imagenDataUrl(rel: string): { data: string; fmt: "PNG" | "JPEG"; ratio: number } | null {
+export function imagenDataUrl(rel: string): { data: string; fmt: "PNG" | "JPEG"; ratio: number } | null {
   try {
     const buf = fs.readFileSync(path.join(process.cwd(), "public", rel));
     const jpeg = buf[0] === 0xff && buf[1] === 0xd8;
