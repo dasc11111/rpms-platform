@@ -433,7 +433,7 @@ export default function IndicatorsPage() {
             Indicadores de Desempeño PR
           </h1>
           <p className="text-xs text-muted-foreground">
-            KPIs del Programa de Protección Radiológica — NS-06.0 §8.4 · Hospital Dr. Hernán Henríquez Aravena
+            KPIs del Programa de Protección Radiológica — OIEA GSG-7 · Hospital Dr. Hernán Henríquez Aravena
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -730,7 +730,7 @@ export default function IndicatorsPage() {
       <div className="mt-6 rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground print:mt-4">
         <p className="font-semibold text-foreground mb-1">Base normativa</p>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
-          <span>NS-06.0 §8.4 — Indicadores de Desempeño PR</span>
+          <span>OIEA GSG-7 — Indicadores de Desempeño PR (NS-06.0 no define indicadores)</span>
           <span>DS 3/1985 Arts. 8, 10, 42 — Protección Radiológica</span>
           <span>IAEA GSG-7 — Radiation Protection Programme</span>
           <span>OIEA SSG-26 — Radiological Protection Programme</span>

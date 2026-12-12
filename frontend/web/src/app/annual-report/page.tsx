@@ -171,7 +171,7 @@ export default function AnnualReportPage() {
       <Section title="5. Comité de Protección Radiológica">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <KpiBlock label="Sesiones realizadas" value={s.committeeMeetings}
-            ok={s.committeeMeetings>=4} sub="Mínimo 4 anuales NS-06.0"/>
+            ok={s.committeeMeetings>=4} sub="Mínimo 4 anuales (criterio local)"/>
           <KpiBlock label="Acuerdos pendientes" value={s.openAgreements}
             warn={s.openAgreements>5} ok={s.openAgreements===0}/>
         </div>

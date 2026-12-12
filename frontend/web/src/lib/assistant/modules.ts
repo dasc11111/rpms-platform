@@ -54,6 +54,12 @@ export const MODULE_LABELS: Record<string, string> = {
   "/environmental-monitoring": "Monitoreo Ambiental",
   "/public-dose": "Dosis a Miembros del Público",
 
+  // ── Medicina Nuclear: CCHEN NS‑06.0 ───────────────────────
+  "/nuclear-medicine/ns06": "Cumplimiento NS‑06.0 (laboratorio de alta radiotoxicidad)",
+  "/nuclear-medicine/ns06/instalacion": "Instalación y verificación NS‑06.0",
+  "/nuclear-medicine/ns06/recepcion": "Recepción de bultos e inventario MN",
+  "/nuclear-medicine/ns06/egreso": "Egreso de pacientes con I‑131",
+
   // ── Liberación de Sala ────────────────────────────────────
   "/room-release": "Liberación de Sala",
   "/room-clearance": "Autorización de Sala",

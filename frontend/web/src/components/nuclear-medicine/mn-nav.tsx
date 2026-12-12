@@ -14,6 +14,15 @@ type Tab = { href: string; label: string; match?: string[]; sub?: { href: string
 export const MN_TABS: Tab[] = [
   { href: "/nuclear-medicine", label: "Panel" },
   {
+    href: "/nuclear-medicine/ns06", label: "Cumplimiento NS‑06.0",
+    sub: [
+      { href: "/nuclear-medicine/ns06", label: "Matriz de requisitos" },
+      { href: "/nuclear-medicine/ns06/instalacion", label: "Instalación y verificación" },
+      { href: "/nuclear-medicine/ns06/recepcion", label: "Recepción e inventario" },
+      { href: "/nuclear-medicine/ns06/egreso", label: "Egreso I‑131" },
+    ],
+  },
+  {
     href: "/i131", label: "Terapia I‑131",
     sub: [
       { href: "/i131", label: "Panel" },
