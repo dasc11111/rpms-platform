@@ -1,15 +1,19 @@
 /**
- * Documento de entrega de dosímetros (servidor): PDF y Excel con la misma
- * estructura de la planilla del hospital
- *   DOSIMETRIA T2-2023 MEDICINA NUCLEAR
- *   N° | NOMBRE | RUN | DV | FECHA DE ENTREGA | N° Dosímetro recibido | FIRMA |
- *   FECHA DE DEVOLUCIÓN | N° Dosímetro devuelto | FIRMA
- * Nombre, RUN, DV y N° de dosímetro recibido vienen de la lista de envío; el
- * resto queda en blanco para completar a mano en la entrega y la devolución.
+ * Documento de entrega de dosímetros (servidor): PDF y Excel iguales a la
+ * planilla del hospital "DOSIMETRO <SERVICIO> T4-2024.xlsx", hoja PRE LISTA:
+ *
+ *   Encabezado de página: <SERVICIO> (centrado, 20 pt)
+ *   Fila 1: DOSIMETRIA TRIMESTRE 4-2024 | RECIBE DOSIMETRO | DEVUELVE DOSIMETRO
+ *   Fila 2 (naranja FFC000): N° | NOMBRE | RUN | DV | FECHA DE ENTREGA DIA/MES/AÑO |
+ *     N° DOSIMETRO QUE RECIBE | FIRMA RECIBE DOSIMETRO NUEVO |
+ *     FECHA DE DEVOLUCION DIA/MES/AÑO | N° DOSIMETRO DEVUELTO | FIRMA DEVUELVE DOSIMETRO
+ *   Pie de página: *NOTA 1) … 4) …
+ *
+ * Nombre, RUN, DV y N° de dosímetro vienen de la lista de envío; el resto
+ * queda en blanco para completar a mano en la entrega y la devolución.
  */
-import { imagenDataUrl } from "@/lib/acta-alta-pdf";
-import { etiquetaTipo, tituloEntrega, type FilaEntrega } from "@/lib/entrega-dosimetros";
-import { TRIMESTRES, type Trimestre } from "@/lib/trimestres";
+import { tituloEntrega, type FilaEntrega } from "@/lib/entrega-dosimetros";
+import type { Trimestre } from "@/lib/trimestres";
 
 export interface DatosEntrega {
   servicio: string;
@@ -23,22 +27,41 @@ export interface DatosEntrega {
   id?: number | null;
 }
 
-type RGB = [number, number, number];
-const TINTA: RGB = [11, 43, 51];
-const ACENTO: RGB = [0, 116, 129];
-const GRIS: RGB = [96, 112, 120];
-const LINEA: RGB = [150, 165, 172];
-const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+export const GRUPO_RECIBE = "RECIBE DOSIMETRO";
+export const GRUPO_DEVUELVE = "DEVUELVE DOSIMETRO";
 
 export const COLUMNAS_PLANILLA = [
-  "N°", "NOMBRE", "RUN", "DV", "TIPO", "FECHA DE ENTREGA\nDÍA/MES/AÑO", "N° DOSÍMETRO RECIBIDO", "FIRMA",
-  "FECHA DE DEVOLUCIÓN\nDÍA/MES/AÑO", "N° DOSÍMETRO DEVUELTO", "FIRMA",
+  "N°",
+  "NOMBRE",
+  "RUN",
+  "DV",
+  "FECHA DE ENTREGA DIA/MES/AÑO",
+  "N° DOSIMETRO QUE RECIBE",
+  "FIRMA RECIBE DOSIMETRO NUEVO",
+  "FECHA DE DEVOLUCION DIA/MES/AÑO",
+  "N° DOSIMETRO DEVUELTO",
+  "FIRMA DEVUELVE DOSIMETRO",
 ];
+
+/** Anchos de columna de la planilla original (B a K, en caracteres de Excel). */
+export const ANCHOS_PLANILLA = [4.57, 36.43, 10.86, 4.14, 17.86, 18, 19, 18, 16.43, 16.57];
+
+export const NOTAS_PLANILLA = [
+  "*NOTA",
+  "1) Verificar que el dosímetro que usa cuenta con su nombre y Rut",
+  "2) El dosímetro es personal e intransferible (no se presta)",
+  "3) El dosímetro debe ser usado durante toda la jornada",
+  "4) Recuerde devolver todos los dosimetros que haya usado",
+];
+
+const NARANJA: [number, number, number] = [255, 192, 0];
+const NEGRO: [number, number, number] = [0, 0, 0];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = any;
+
+/** Servicio en mayúsculas para el encabezado de página: "Angiógrafo Imagenología" → "ANGIÓGRAFO IMAGENOLOGÍA". */
+const servicioMayus = (s: string) => s.toLocaleUpperCase("es-CL");
 
 export async function generarEntregaPdf(d: DatosEntrega): Promise<ArrayBuffer> {
   const { jsPDF } = await import("jspdf");
@@ -46,157 +69,131 @@ export async function generarEntregaPdf(d: DatosEntrega): Promise<ArrayBuffer> {
   const doc: Doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
-  const M = 32;
-  const t = TRIMESTRES[d.quarter];
-  const tFill = hex(t.fill);
-  const tOn = hex(t.onFill);
-  const tSoft = hex(t.soft);
-  const tInk = hex(t.ink);
-  const titulo = tituloEntrega(d.servicio, d.quarter, d.year);
-  const hospital = d.institucion && d.institucion !== "Establecimiento de Salud" ? d.institucion : "Hospital Dr. Hernán Henríquez Aravena";
-  const logoPr = imagenDataUrl("assets/logo-proteccion-radiologica.png");
+  // Márgenes de la planilla: 0,25" a los lados, 0,75" arriba y abajo (encabezado/pie a 0,3").
+  const ML = 18;
+  const MT = 54;
+  const MB = 70;
+  const ancho = W - ML * 2;
+  const total = ANCHOS_PLANILLA.reduce((a, b) => a + b, 0);
+  const anchos = ANCHOS_PLANILLA.map((w) => (w / total) * ancho);
 
-  const fuente = (size: number, estilo: "normal" | "bold" = "normal", c: RGB = TINTA) => {
-    doc.setFont("helvetica", estilo);
-    doc.setFontSize(size);
-    doc.setTextColor(c[0], c[1], c[2]);
+  const encabezadoYPie = () => {
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(16);
+    doc.text(servicioMayus(d.servicio), W / 2, 34, { align: "center" });
+    doc.setFontSize(8);
+    let y = H - MB + 16;
+    for (const n of NOTAS_PLANILLA) {
+      doc.text(n, ML, y);
+      y += 10;
+    }
   };
 
-  const encabezado = () => {
-    let x = M;
-    const y = M;
-    if (logoPr) {
-      const h = 30;
-      doc.addImage(logoPr.data, logoPr.fmt, x, y - 4, h * logoPr.ratio, h);
-      x += h * logoPr.ratio + 10;
-    }
-    fuente(10, "bold");
-    doc.text(hospital, x, y + 7);
-    fuente(8, "normal", GRIS);
-    doc.text("Unidad de Protección Radiológica · Programa de dosimetría personal", x, y + 18);
-
-    // Caja Servicio / Trimestre / Año (siempre visibles)
-    const cajas: { l: string; v: string; w: number; trimestre?: boolean }[] = [
-      { l: "SERVICIO", v: d.servicio, w: 190 },
-      { l: "TRIMESTRE", v: `${t.codigo} · ${t.meses}`, w: 92, trimestre: true },
-      { l: "AÑO", v: String(d.year), w: 56 },
-    ];
-    let cx = W - M - cajas.reduce((a, c) => a + c.w, 0);
-    for (const c of cajas) {
-      doc.setLineWidth(0.6);
-      doc.setDrawColor(LINEA[0], LINEA[1], LINEA[2]);
-      if (c.trimestre) {
-        doc.setFillColor(tFill[0], tFill[1], tFill[2]);
-        doc.rect(cx, y - 6, c.w, 34, "FD");
-      } else doc.rect(cx, y - 6, c.w, 34);
-      fuente(6.5, "normal", c.trimestre ? tOn : GRIS);
-      doc.text(c.l, cx + 6, y + 3);
-      fuente(c.v.length > 26 ? 8.5 : 10.5, "bold", c.trimestre ? tOn : TINTA);
-      doc.text(doc.splitTextToSize(c.v, c.w - 12)[0], cx + 6, y + 19);
-      cx += c.w;
-    }
-
-    doc.setDrawColor(ACENTO[0], ACENTO[1], ACENTO[2]);
-    doc.setLineWidth(1.4);
-    doc.line(M, y + 36, W - M, y + 36);
-
-    // Título con el formato de la planilla
-    fuente(13, "bold");
-    doc.text(titulo, W / 2, y + 56, { align: "center" });
-    fuente(8, "normal", GRIS);
-    const sub = [
-      "Registro de entrega y devolución de dosímetros personales",
-      d.mes ? `lista de envío de ${MESES[d.mes - 1]} ${d.year}` : null,
-      d.cliente ? d.cliente : null,
-    ].filter(Boolean).join(" · ");
-    doc.text(sub, W / 2, y + 68, { align: "center" });
-  };
-
-  const filas = d.filas.map((f, i) => [
-    String(i + 1), f.nombre, f.run, f.dv, f.tipo ? `${f.tipo}` : "", "", f.dosimetro, "", "", "", "",
-  ]);
-  // Filas en blanco para personas que se agreguen a mano (mínimo 3, hasta llenar la hoja).
-  const extra = Math.max(3, 14 - filas.length);
-  for (let i = 0; i < extra; i++) filas.push([String(d.filas.length + i + 1), "", "", "", "", "", "", "", "", "", ""]);
+  const cuerpo = d.filas.map((f, i) => [String(i + 1), f.nombre, f.run, f.dv, "", f.dosimetro, "", "", "", ""]);
 
   doc.autoTable({
-    startY: M + 78,
-    margin: { left: M, right: M, top: M + 78, bottom: 60 },
-    head: [COLUMNAS_PLANILLA],
-    body: filas,
+    startY: MT,
+    margin: { left: ML, right: ML, top: MT, bottom: MB },
+    head: [
+      [
+        { content: tituloEntrega(d.quarter, d.year), colSpan: 4, styles: { fontSize: 13, halign: "center" } },
+        { content: GRUPO_RECIBE, colSpan: 3, styles: { fontSize: 12, halign: "center" } },
+        { content: GRUPO_DEVUELVE, colSpan: 3, styles: { fontSize: 12, halign: "center" } },
+      ],
+      COLUMNAS_PLANILLA.map((c, i) => ({
+        content: c,
+        styles: { fillColor: NARANJA, halign: i === 0 ? "left" : "center", fontStyle: i >= 4 || i === 0 ? "bold" : "normal" },
+      })),
+    ],
+    body: cuerpo,
     theme: "grid",
-    styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 6, bottom: 6, left: 4, right: 4 }, lineColor: LINEA, lineWidth: 0.5, textColor: TINTA, valign: "middle", minCellHeight: 24 },
-    headStyles: { fillColor: tSoft, textColor: tInk, fontStyle: "bold", fontSize: 7, halign: "center", minCellHeight: 28 },
-    columnStyles: {
-      0: { cellWidth: 22, halign: "center", textColor: GRIS },
-      1: { cellWidth: 178, fontStyle: "bold" },
-      2: { cellWidth: 56, halign: "right" },
-      3: { cellWidth: 22, halign: "center" },
-      4: { cellWidth: 30, halign: "center", fontSize: 7, textColor: GRIS },
-      5: { cellWidth: 66 },
-      6: { cellWidth: 82, halign: "center", font: "courier", fontStyle: "bold" },
-      7: { cellWidth: 82 },
-      8: { cellWidth: 66 },
-      9: { cellWidth: 82 },
-      10: { cellWidth: "auto" },
+    showHead: "everyPage",
+    styles: {
+      font: "helvetica", fontSize: 8.5, textColor: NEGRO, lineColor: NEGRO, lineWidth: 0.5,
+      cellPadding: { top: 3, bottom: 3, left: 3, right: 3 }, valign: "middle", minCellHeight: 23, overflow: "linebreak",
     },
-    didDrawPage: () => encabezado(),
+    headStyles: { fillColor: [255, 255, 255], textColor: NEGRO, fontStyle: "bold", fontSize: 7.5, valign: "middle", minCellHeight: 18 },
+    columnStyles: Object.fromEntries(anchos.map((w, i) => [i, {
+      cellWidth: w,
+      halign: i === 0 || i === 1 ? "left" : "center",
+      fontStyle: i === 0 ? "bold" : "normal",
+      fontSize: i === 1 ? 9 : 8.5,
+    }])),
+    didParseCell: (data: Doc) => {
+      // Fila 2 del encabezado más alta (45 pt en la planilla)
+      if (data.section === "head" && data.row.index === 1) data.cell.styles.minCellHeight = 34;
+      // Bordes gruesos de los grupos de la fila 1
+      if (data.section === "head" && data.row.index === 0) data.cell.styles.lineWidth = 1.4;
+    },
+    didDrawPage: () => encabezadoYPie(),
   });
 
-  let y = doc.lastAutoTable.finalY + 14;
-  const tipos = [...new Set(d.filas.map((f) => f.tipo).filter(Boolean))];
-  const leyenda = tipos.length ? `Tipo: ${tipos.map((x) => `${x} = ${etiquetaTipo(x).toLowerCase()}`).join(" · ")}.  ` : "";
-  if (y > H - 80) { doc.addPage(); y = M + 90; }
-  fuente(7.5, "normal", GRIS);
-  doc.text(
-    `${leyenda}${d.filas.length} dosímetro${d.filas.length === 1 ? "" : "s"} de ${new Set(d.filas.map((f) => f.run)).size} persona${new Set(d.filas.map((f) => f.run)).size === 1 ? "" : "s"}. ` +
-      "Al recibir, la persona verifica que el N° del dosímetro coincida, anota la fecha y firma. Al devolver, se registra la fecha, el N° devuelto y la firma.",
-    M, y, { maxWidth: W - 2 * M },
-  );
-
-  // Pie: firmas de responsable y pie de página
-  y += 40;
-  if (y > H - 50) { doc.addPage(); y = M + 120; }
-  doc.setDrawColor(LINEA[0], LINEA[1], LINEA[2]);
-  doc.setLineWidth(0.6);
-  const fw = 200;
-  doc.line(M, y, M + fw, y);
-  doc.line(W - M - fw, y, W - M, y);
-  fuente(7.5, "normal", GRIS);
-  doc.text("Entrega: nombre y firma (OPR / encargado del servicio)", M, y + 10);
-  doc.text("Fecha de entrega al servicio", W - M - fw, y + 10);
-
-  const total = doc.internal.getNumberOfPages();
-  const generado = new Date().toLocaleString("es-CL", { timeZone: "America/Santiago", dateStyle: "short", timeStyle: "short" });
-  for (let i = 1; i <= total; i++) {
-    doc.setPage(i);
-    doc.setDrawColor(201, 211, 216);
-    doc.setLineWidth(0.5);
-    doc.line(M, H - 26, W - M, H - 26);
-    fuente(6.8, "normal", GRIS);
-    doc.text(`${titulo}${d.id ? `  ·  Entrega N° ${d.id}` : ""}  ·  Generado por RPMS el ${generado}`, M, H - 16);
-    doc.text(`Página ${i} de ${total}`, W - M, H - 16, { align: "right" });
-  }
   return doc.output("arraybuffer");
 }
 
-/** Excel con las columnas de la planilla original (hoja "PRE LISTA"). */
+/** Excel con el mismo formato de la planilla (hoja "PRE LISTA"). */
 export async function generarEntregaXlsx(d: DatosEntrega): Promise<Buffer> {
-  const XLSX = await import("xlsx");
-  const t = TRIMESTRES[d.quarter];
-  const aoa: (string | number)[][] = [
-    ["", tituloEntrega(d.servicio, d.quarter, d.year)],
-    ["", `Servicio: ${d.servicio}`, "", "", "", `Trimestre: ${t.codigo} (${t.mesesLargo.toLowerCase()})`, "", `Año: ${d.year}`],
-    ["DEPARTAMENTO", ...COLUMNAS_PLANILLA.map((c) => c.replace("\n", " "))],
-    ...d.filas.map((f, i) => [
-      `${d.institucion || "Hosp. Dr. Hernán Henríquez Aravena"} - ${d.servicio.toUpperCase()}`,
-      i + 1, f.nombre, Number(f.run) || f.run, f.dv, f.tipo, "", f.dosimetro, "", "", "", "",
-    ]),
-  ];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!merges"] = [{ s: { r: 0, c: 1 }, e: { r: 0, c: 11 } }];
-  ws["!cols"] = [4.6, 4.6, 36.4, 10.9, 4.1, 6, 17.9, 18, 19, 18, 15.4, 16.4].map((wch) => ({ wch }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "PRE LISTA");
-  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("PRE LISTA", {
+    pageSetup: {
+      orientation: "landscape", paperSize: 9, scale: 77, fitToPage: false,
+      margins: { left: 0.25, right: 0.25, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 },
+      printTitlesRow: "2:2",
+    },
+    headerFooter: {
+      oddHeader: `&C&20${servicioMayus(d.servicio).replace(/&/g, "&&")}`,
+      oddFooter: `&L&10${NOTAS_PLANILLA.join("\n")}`,
+    },
+  });
+
+  ws.columns = [{ width: 4.57, hidden: true }, ...ANCHOS_PLANILLA.map((w) => ({ width: w }))];
+  const fino = { style: "thin" as const, color: { argb: "FF000000" } };
+  const grueso = { style: "thick" as const, color: { argb: "FF000000" } };
+  const todos = { top: fino, left: fino, bottom: fino, right: fino };
+
+  // Fila 1: título y grupos
+  const r1 = ws.getRow(1);
+  r1.height = 19.5;
+  ws.mergeCells("B1:E1");
+  ws.mergeCells("F1:H1");
+  ws.mergeCells("I1:K1");
+  ws.getCell("B1").value = tituloEntrega(d.quarter, d.year);
+  ws.getCell("F1").value = GRUPO_RECIBE;
+  ws.getCell("I1").value = GRUPO_DEVUELVE;
+  for (const [c, sz] of [["B1", 18], ["F1", 16], ["I1", 16]] as const) {
+    ws.getCell(c).font = { name: "Calibri", size: sz, bold: true };
+    ws.getCell(c).alignment = { horizontal: "center", vertical: "middle" };
+  }
+  for (const col of ["B", "C", "D", "E", "F", "G", "H", "I", "J", "K"]) {
+    ws.getCell(`${col}1`).border = { top: grueso, bottom: grueso, left: grueso, right: grueso };
+  }
+
+  // Fila 2: encabezados naranjos
+  const r2 = ws.getRow(2);
+  r2.height = 45;
+  r2.values = ["DEPARTAMENTO", ...COLUMNAS_PLANILLA];
+  r2.eachCell({ includeEmpty: true }, (cell, n) => {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFC000" } };
+    cell.font = { name: "Calibri", size: 11, bold: n === 2 || n >= 6 };
+    cell.alignment = { horizontal: n === 2 ? "left" : "center", vertical: "middle", wrapText: true };
+    cell.border = todos;
+  });
+
+  // Filas de personas
+  const depto = `${d.institucion && d.institucion !== "Establecimiento de Salud" ? d.institucion : "Hosp. Dr. Hernán Henríquez Aravena"} - ${servicioMayus(d.servicio)}`;
+  d.filas.forEach((f, i) => {
+    const r = ws.getRow(3 + i);
+    r.height = 30;
+    r.values = [depto, i + 1, f.nombre, /^\d+$/.test(f.run) ? Number(f.run) : f.run, /^\d$/.test(f.dv) ? Number(f.dv) : f.dv, null, f.dosimetro, null, null, null, null];
+    for (let c = 1; c <= 11; c++) {
+      const cell = r.getCell(c);
+      cell.font = { name: "Calibri", size: c === 2 || c === 7 ? 11 : 12, bold: c === 2 };
+      cell.alignment = { horizontal: c <= 3 ? "left" : "center", vertical: "middle" };
+      cell.border = todos;
+    }
+  });
+
+  return Buffer.from(await wb.xlsx.writeBuffer());
 }

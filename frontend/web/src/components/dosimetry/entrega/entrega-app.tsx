@@ -14,9 +14,10 @@ import {
 } from "lucide-react";
 import { TrimestreBadge, TrimestreSelector } from "@/components/dosimetry/trimestre";
 import { BotonPrimario, BotonSecundario, inputCls } from "@/components/residuos/residuos-formularios";
-import { PdfFrame, PdfUrlPreviewModal } from "@/components/ui/pdf-docs";
+import { VisorPdf } from "@/components/ui/visor-pdf";
+import { CLINICAL_SERVICES } from "@/lib/clinical-services";
 import {
-  etiquetaTipo, lineasDesdeItems, parsearListaEnvio, parsearTextoPlano, archivoEntrega,
+  etiquetaTipo, lineasDesdeItems, tituloEntrega, servicioDeLista, parsearListaEnvio, parsearTextoPlano, archivoEntrega,
   type FilaEntrega, type ItemTexto, type ListaEnvio,
 } from "@/lib/entrega-dosimetros";
 import { servicioClinico, trimestreActual } from "@/lib/dosimeter-returns-shared";
@@ -146,7 +147,8 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
   const [filas, setFilas] = React.useState<FilaEntrega[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [aviso, setAviso] = React.useState<string | null>(null);
-  const [previa, setPrevia] = React.useState<string | null>(null);
+  const [previa, setPrevia] = React.useState<ArrayBuffer | null>(null);
+  const [servicioPdf, setServicioPdf] = React.useState<string | null>(null);
   const [ocupado, setOcupado] = React.useState<null | "previa" | "pdf" | "xlsx" | "guardar">(null);
   const [guardadoId, setGuardadoId] = React.useState<number | null>(editarId);
   const [arrastre, setArrastre] = React.useState(false);
@@ -167,8 +169,6 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
     })();
   }, [editarId]);
 
-  React.useEffect(() => () => { if (previa) URL.revokeObjectURL(previa); }, [previa]);
-
   async function leer(file: File) {
     if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") { setError("El archivo debe ser un PDF (lista de envío del laboratorio)."); return; }
     setError(null); setAviso(null); setEstado("leyendo"); setProgreso("Leyendo el PDF…"); setArchivo(file.name); setPrevia(null);
@@ -186,10 +186,24 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
       if (l.quarter) setQuarter(l.quarter);
       if (l.year) setYear(l.year);
       setMes(l.mes); setCliente(l.cliente); setCodigoCliente(l.codigoCliente);
+      // Servicio: siempre el del encabezado del PDF (CLIENTE), para no equivocarse.
+      setServicioPdf(l.servicio);
       if (l.servicio) {
-        const sugerido = servicioClinico(l.servicio) ?? l.servicio;
-        const enLista = servicios.find((s) => s.nombre.toLowerCase() === sugerido.toLowerCase());
-        setServicio(enLista?.nombre ?? sugerido);
+        const nombres = [...new Set([...CLINICAL_SERVICES, ...servicios.map((s) => s.nombre)])];
+        let elegido = servicioDeLista(l.servicio, nombres, servicioClinico);
+        if (!elegido) {
+          // Servicio que aún no existe en el sistema: se crea con el nombre del PDF.
+          const nombre = servicioClinico(l.servicio) ?? l.servicio;
+          try {
+            const r = await fetch("/api/dosimetry/servicios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre }) });
+            const j = await r.json();
+            if (r.ok) { elegido = j.nombre; onServicioCreado(j.servicios); }
+          } catch { /* se usa el nombre igual */ }
+          elegido ??= nombre;
+        }
+        setServicio(elegido);
+      } else {
+        setServicio("");
       }
       setGuardadoId(null);
       setEstado("listo");
@@ -200,6 +214,7 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
   }
 
   function empezarSinPdf() {
+    setServicioPdf(null);
     setLectura(null); setArchivo(null); setFilas([filaVacia()]); setEstado("listo"); setError(null);
   }
 
@@ -226,8 +241,7 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "No se pudo generar el documento.");
       if (modo === "previa") {
-        const u = URL.createObjectURL(await res.blob());
-        setPrevia(u);
+        setPrevia(await res.arrayBuffer());
         requestAnimationFrame(() => document.getElementById("entrega-previa")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       } else {
         await descargarBlob(res, `${archivoEntrega(servicio, quarter!, year)}.${formato}`);
@@ -325,7 +339,7 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
           <p className="text-xs text-muted-foreground">El servicio, el trimestre y el año aparecen en el título y en la cabecera de cada hoja.</p>
         </header>
         <div className="grid gap-5 p-5 md:grid-cols-[minmax(0,1.2fr)_auto_7rem]">
-          <SelectorServicio valor={servicio} servicios={servicios} onChange={setServicio} onCreado={onServicioCreado} />
+          <SelectorServicio valor={servicio} servicios={servicios} onChange={setServicio} onCreado={onServicioCreado} desdePdf={servicioPdf} />
           <div className="text-sm">
             <span className="mb-1 block font-medium">Trimestre</span>
             <TrimestreSelector value={quarter} onChange={(q) => q && setQuarter(q)} todos={false} compact year={year} />
@@ -337,8 +351,10 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
         </div>
         {servicio && quarter && year ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/40 px-5 py-2.5 text-sm">
-            <span className="text-muted-foreground">Título:</span>
-            <span className="font-semibold">DOSIMETRÍA T{quarter}-{year} {servicio.toLocaleUpperCase("es-CL")}</span>
+            <span className="text-muted-foreground">En cada hoja:</span>
+            <span className="font-semibold">{servicio.toLocaleUpperCase("es-CL")}</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-semibold">{tituloEntrega(quarter, year)}</span>
             <TrimestreBadge q={quarter} year={year} meses />
           </div>
         ) : null}
@@ -372,7 +388,7 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
                 return (
                   <tr key={i} className="align-middle">
                     <td className="px-3 py-1.5 text-center text-xs text-muted-foreground tabular-nums">{i + 1}</td>
-                    <td className="px-2 py-1.5"><input aria-label={`Nombre fila ${i + 1}`} className={clsx(inputCls, "font-medium uppercase")} value={f.nombre} onChange={(e) => cambiar(i, "nombre", e.target.value)} /></td>
+                    <td className="px-2 py-1.5"><input aria-label={`Nombre fila ${i + 1}`} className={clsx(inputCls, "font-medium")} value={f.nombre} onChange={(e) => cambiar(i, "nombre", e.target.value)} /></td>
                     <td className="px-2 py-1.5"><input aria-label={`RUN fila ${i + 1}`} inputMode="numeric" className={inputCls} value={f.run} onChange={(e) => cambiar(i, "run", e.target.value.replace(/[^0-9]/g, ""))} /></td>
                     <td className="px-2 py-1.5">
                       <input aria-label={`DV fila ${i + 1}`} aria-invalid={dvMal || undefined} maxLength={1} className={clsx(inputCls, "text-center uppercase", dvMal && "border-danger")} value={f.dv} onChange={(e) => cambiar(i, "dv", e.target.value.toUpperCase())} title={dvMal ? `El DV calculado es ${computeDv(f.run)}` : undefined} />
@@ -428,7 +444,7 @@ function NuevaEntrega({ editarId, servicios, onServicioCreado, onGuardada, onCan
             <h2 className="text-[15px] font-semibold">Vista previa</h2>
             <button onClick={() => setPrevia(null)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted"><X className="h-3.5 w-3.5" />Cerrar vista previa</button>
           </div>
-          <PdfFrame src={previa} title="Vista previa de la entrega" height="78vh" />
+          <VisorPdf datos={previa} titulo="Vista previa de la entrega" alto="80vh" />
         </section>
       ) : null}
     </div>
@@ -448,9 +464,13 @@ function Mensaje({ tipo, children }: { tipo: "error" | "aviso" | "ok"; children:
   );
 }
 
-function SelectorServicio({ valor, servicios, onChange, onCreado }: {
+function SelectorServicio({ valor, servicios, onChange, onCreado, desdePdf }: {
   valor: string; servicios: Servicio[]; onChange: (v: string) => void; onCreado: (l: Servicio[]) => void;
+  /** Servicio tal como viene en el encabezado del PDF (CLIENTE). */
+  desdePdf?: string | null;
 }) {
+  const [cambiar, setCambiar] = React.useState(false);
+  React.useEffect(() => { setCambiar(false); }, [desdePdf]);
   const [creando, setCreando] = React.useState(false);
   const [nombre, setNombre] = React.useState("");
   const [err, setErr] = React.useState<string | null>(null);
@@ -465,6 +485,20 @@ function SelectorServicio({ valor, servicios, onChange, onCreado }: {
       if (!r.ok) throw new Error(j.error ?? "No se pudo crear el servicio.");
       onCreado(j.servicios); onChange(j.nombre); setCreando(false); setNombre("");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+
+  if (desdePdf && valor && !cambiar) {
+    return (
+      <div className="text-sm">
+        <span className="mb-1 block font-medium">Servicio</span>
+        <div className="flex items-center gap-2 rounded-md border border-success/50 bg-success/10 px-3 py-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+          <span className="min-w-0 flex-1 truncate font-semibold">{valor}</span>
+          <button type="button" onClick={() => setCambiar(true)} className="text-xs font-medium text-muted-foreground underline hover:text-foreground">Cambiar</button>
+        </div>
+        <span className="mt-1 block text-xs text-muted-foreground">Leído del encabezado del PDF: «{desdePdf}».</span>
+      </div>
+    );
   }
 
   return (
@@ -597,14 +631,32 @@ function EntregasGuardadas({ recarga, servicios, onEditar }: { recarga: number; 
           </table>
         </div>
       )}
-      {ver ? (
-        <PdfUrlPreviewModal
-          title={`Entrega N° ${ver.id} · ${ver.servicio} · T${ver.quarter}-${ver.year}`}
-          src={`/api/dosimetry/entregas/${ver.id}/documento?formato=pdf`}
-          downloadHref={`/api/dosimetry/entregas/${ver.id}/documento?formato=pdf&dl=1`}
-          onClose={() => setVer(null)}
-        />
-      ) : null}
+      {ver ? <ModalVista entrega={ver} onClose={() => setVer(null)} /> : null}
     </section>
+  );
+}
+
+function ModalVista({ entrega, onClose }: { entrega: EntregaResumen; onClose: () => void }) {
+  React.useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  const titulo = `Entrega N° ${entrega.id} · ${entrega.servicio} · T${entrega.quarter}-${entrega.year}`;
+  const base = `/api/dosimetry/entregas/${entrega.id}/documento`;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <div role="dialog" aria-label={titulo} className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-background shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+          <span className="flex min-w-0 items-center gap-2 truncate text-sm font-medium"><FileText className="h-4 w-4 shrink-0 text-primary" />{titulo}</span>
+          <div className="flex items-center gap-1">
+            <a href={`${base}?formato=pdf&dl=1`} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"><Download className="h-3.5 w-3.5" />PDF</a>
+            <a href={`${base}?formato=xlsx`} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"><FileSpreadsheet className="h-3.5 w-3.5" />Excel</a>
+            <button onClick={onClose} className="rounded p-1.5 hover:bg-muted" aria-label="Cerrar"><X className="h-4 w-4" /></button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-hidden p-2"><VisorPdf url={`${base}?formato=pdf`} titulo={titulo} alto="100%" /></div>
+      </div>
+    </div>
   );
 }

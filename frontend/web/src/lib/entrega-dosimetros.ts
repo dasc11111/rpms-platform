@@ -91,13 +91,16 @@ export function lineasDesdeItems(items: ItemTexto[], tolerancia = 3): string[] {
 
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-/** "CISTERNA BASSO,Nathalie" → "CISTERNA BASSO NATHALIE" (formato de la planilla). */
+/**
+ * Nombre como en la lista de envío y la planilla: "APELLIDOS,Nombres".
+ * "PALMA  PALMA ,Loreto Andrea" → "PALMA PALMA,Loreto Andrea".
+ */
 export function nombrePlanilla(raw: string): string {
   return raw
-    .replace(/\s*,\s*/g, " ")
+    .replace(/[\t\u00a0]/g, " ")
+    .replace(/\s*,\s*/g, ",")
     .replace(/\s+/g, " ")
-    .trim()
-    .toLocaleUpperCase("es-CL");
+    .trim();
 }
 
 // Fila de participante: código (4-6 dígitos), nombre, RUN-DV, tipo, código XA.
@@ -173,7 +176,37 @@ export function parsearListaEnvio(lineas: string[]): ListaEnvio {
 
   if (!filas.length) avisos.push("No se encontraron filas de participantes (código, nombre, RUN, tipo y dosímetro XA).");
   if (quarter == null) avisos.push("No se encontró el trimestre (ej.: «T4 - 2026»); selecciónelo a mano.");
+  // Respaldo: "CODIGO CLIENTE 0908 MEDICINA NUCLEAR 0908 HOSP. ..." en el texto corrido
+  // (cuando el PDF parte las celdas en líneas distintas).
+  if (!servicio) {
+    const corrido = lineas.join(" ").replace(/\s+/g, " ");
+    const c = corrido.match(/CLIENTE\s+(\d{3,5})\s+(.+?)\s+\1\s+(.+?)\s+C[OÓ]DIGO\s+PARTICIPANTE/i);
+    if (c) {
+      codigoCliente ??= c[1]!;
+      const [a, b] = [c[2]!.trim(), c[3]!.trim()];
+      const esHosp = (t: string) => /\b(HOSP|HOSPITAL|CLINICA|CLÍNICA|CESFAM|CENTRO)\b/i.test(t);
+      servicio = esHosp(a) ? b : a;
+      cliente ??= esHosp(a) ? a : b;
+    }
+  }
+  if (!servicio) avisos.push("No se encontró el servicio en el encabezado del PDF; selecciónelo a mano.");
   return { servicio, cliente, codigoCliente, year, quarter, mes, filas, avisos };
+}
+
+/**
+ * Servicio de la lista de envío llevado a un servicio de la lista del sistema
+ * (sin tildes ni mayúsculas, y con los alias del laboratorio: ANGIOGRAFIA,
+ * DENTAL, CMA...). Devuelve null si no hay coincidencia.
+ */
+export function servicioDeLista(detectado: string | null, servicios: string[], alias: (s: string) => string | null): string | null {
+  if (!detectado) return null;
+  const clave = (s: string) => sinTildes(s).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  const candidatos = [detectado, alias(detectado) ?? ""].filter(Boolean).map(clave);
+  for (const c of candidatos) {
+    const hit = servicios.find((s) => clave(s) === c);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /** Lectura desde texto plano (OCR o PDF sin posiciones): todo en una línea. */
@@ -190,9 +223,9 @@ export function parsearTextoPlano(texto: string): ListaEnvio {
   return base;
 }
 
-/** "Medicina Nuclear", 4, 2026 → "DOSIMETRÍA T4-2026 MEDICINA NUCLEAR" (título de la planilla). */
-export function tituloEntrega(servicio: string, quarter: number, year: number): string {
-  return `DOSIMETRÍA T${quarter}-${year} ${servicio.toLocaleUpperCase("es-CL")}`.trim();
+/** 4, 2024 → "DOSIMETRIA TRIMESTRE 4-2024" (título de la planilla). */
+export function tituloEntrega(quarter: number, year: number): string {
+  return `DOSIMETRIA TRIMESTRE ${quarter}-${year}`;
 }
 
 /** Nombre de archivo seguro: "entrega-dosimetros-T4-2026-medicina-nuclear". */
