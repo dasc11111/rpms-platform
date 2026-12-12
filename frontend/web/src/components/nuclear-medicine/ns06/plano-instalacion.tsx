@@ -136,7 +136,9 @@ export function PlanoInstalacion({ estados = {}, mediciones = {}, seleccion, onS
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border-2" style={{ borderColor: CTRL.borde, background: CTRL.relleno }} />Zona controlada (según plano)</span>
           <span className="inline-flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[9px] font-bold text-white">b</span>Dependencia §2.1.1 identificada</span>
-          <span className="inline-flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded-full border border-dashed border-accent text-[9px] font-bold text-accent">a</span>Vínculo propuesto, confirmar</span>
+          {SALAS_HHHA.some((x) => x.dep && !x.confirmado) && (
+            <span className="inline-flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded-full border border-dashed border-accent text-[9px] font-bold text-accent">a</span>Vínculo propuesto, confirmar</span>
+          )}
           {(Object.keys(ESTADO_DEP_UI) as EstadoDep[]).map((e) => (
             <span key={e} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: ESTADO_DEP_UI[e].fill }} />{ESTADO_DEP_UI[e].label}</span>
           ))}

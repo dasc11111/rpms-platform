@@ -99,7 +99,7 @@ export function InstalacionNs06() {
                     {salasDe(dep).map((s) => (
                       <li key={s.id} className="rounded-md border border-border px-3 py-2">
                         <span className="font-medium text-foreground">En el plano: {s.nombre}{s.m2 ? ` (${s.m2.toLocaleString("es-CL")} m²)` : ""}</span>
-                        <span className="block text-xs text-muted-foreground">{s.controlada ? "Zona controlada." : "Fuera de la zona controlada."} {s.confirmado ? "Identificado por su rótulo." : "Vínculo propuesto: confírmelo en la verificación anual."} {s.nota ?? ""}</span>
+                        <span className="block text-xs text-muted-foreground">{s.controlada ? "Zona controlada." : "Fuera de la zona controlada."} {s.confirmado ? (s.nota ? "" : "Identificado por su rótulo.") : "Vínculo propuesto: confírmelo en la verificación anual."} {s.nota ?? ""}</span>
                       </li>
                     ))}
                   </ul>
